@@ -134,6 +134,7 @@ public struct StoryRoomFaces: View {
 ///     StoryRoomTile(room: room, colors: StoryRoomColors(fill: liveRed, ink: .white), onPress: { join(room.id) })
 public struct StoryRoomTile: View {
   public let room: StoryRoom
+  public var size: StoryTraySize = .normal
   /// The capsule's colours; none: the theme's accent (`.primary` under `.onPrimary`), read where the tile is drawn.
   public var colors: StoryRoomColors? = none
   public var onPress: (() -> Void)? = none
@@ -154,10 +155,13 @@ public struct StoryRoomTile: View {
     .frame(width: STORY_ROOM_BADGE, height: STORY_ROOM_BADGE)
   }
 
-  func capsule() -> View {
-    let box = storyRingBox(STORY_AVATAR)
+  func capsule(width: Double, height: Double) -> View {
     HStack(alignment: .center, spacing: .sm) {
-      StoryRoomFaces(people: room.people, size: STORY_ROOM_FACE, ring: colors?.ink ?? .onPrimary)
+      StoryRoomFaces(
+        people: room.people,
+        size: STORY_ROOM_FACE + (storyTrayAvatar(size) - STORY_AVATAR),
+        ring: colors?.ink ?? .onPrimary,
+      )
       if let others = storyRoomOthers(room) {
         Text("+\(others)")
         .font(.lg)
@@ -167,37 +171,38 @@ public struct StoryRoomTile: View {
       }
     }
     .padding(.all, .xs)
-    .frame(width: STORY_ROOM_WIDTH, height: box)
+    .frame(width: width, height: height)
     .background(colors?.fill ?? .primary)
     .corner(.full)
     // The disc and its gap cut out of the capsule, at its bottom-trailing corner where the disc sits.
     .cutout(
       diameter: STORY_ROOM_BADGE,
-      x: STORY_ROOM_WIDTH - STORY_ROOM_BADGE / 2.0,
-      y: box - STORY_ROOM_BADGE / 2.0,
+      x: width - STORY_ROOM_BADGE / 2.0,
+      y: height - STORY_ROOM_BADGE / 2.0,
     )
   }
 
   public var body: some View {
-    let box = storyRingBox(STORY_AVATAR)
+    let box = storyRingBox(storyTrayAvatar(size))
+    let width = storyTileWidth(size) * 2.0
     // Bloom's plain card: the pressable surface, the tile its content (the tray's "+" is one too).
     Card {
       VStack(alignment: .center, spacing: .xs) {
         ZStack {
-          capsule()
+          capsule(width: width, height: box)
           badge().layerAlignment(x: 1.0, y: 1.0)
         }
-        .frame(width: STORY_ROOM_WIDTH, height: box)
+        .frame(width: width, height: box)
         Text(storyRoomName(room))
         .font(.xs)
         .foregroundStyle(.foreground)
         .lineLimit(1)
         .textAlign(.center)
-        .frame(width: STORY_ROOM_WIDTH)
+        .frame(width: width)
       }
     }
     .style(.plain)
-    .frame(width: STORY_ROOM_WIDTH)
+    .frame(width: width)
     .label(storyRoomLabel(room))
     .onPress { onPress?.() }
   }

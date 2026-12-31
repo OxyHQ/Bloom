@@ -40,6 +40,8 @@ public struct ToolbarAction: Identifiable {
   /// False leaves it out (a Reply with nothing to reply to).
   public var visible: Bool = true
   public var disabled: Bool = false
+  /// Keep a destructive action identifiable when the toolbar folds it into More.
+  public var destructive: Bool = false
   /// A toggle's state (Star): announced as pressed; none for a command.
   public var selected: Bool? = none
   public let onPress: () -> Void
@@ -74,6 +76,8 @@ public func toolbarActionLayout(
   itemWidth: Double,
   gap: Double,
   reserved: Double = 0.0,
+  // Menu content supplied by the host needs the same More button even when every command fits.
+  hasMenu: Bool = false,
 ) -> ToolbarActionLayout {
   let visible = actions.filter { a in a.visible }
   var folded: Set<String> = []
@@ -85,7 +89,7 @@ public func toolbarActionLayout(
       a.element.priority != b.element.priority ? a.element.priority < b.element.priority : a.offset > b.offset
     }
     for (_, action) in order {
-      if rowWidth(visible, inlineIds(), folded: !folded.isEmpty, itemWidth: itemWidth, gap: gap, reserved: reserved) <= budget { break }
+      if rowWidth(visible, inlineIds(), folded: hasMenu || !folded.isEmpty, itemWidth: itemWidth, gap: gap, reserved: reserved) <= budget { break }
       if action.overflow == .never || folded.contains(action.id) { continue }
       folded.insert(action.id)
     }
@@ -116,6 +120,16 @@ public enum ToolbarRoom: Equatable {
 func commandButton(_ action: ToolbarAction, _ disabled: Bool, help: Bool, onWidth: (Double) -> Void) -> View {
   let off = disabled || action.disabled
   let glyph = action.icon ?? .more
+  // Only override the destructive glyph. Otherwise the button inherits the
+  // foreground of its group (including glass, disabled and on-image states).
+  if action.destructive && !off {
+    if let on = action.selected {
+      return Button(Icon(glyph).foregroundStyle(.destructive)).label(action.label).help(action.label).pressed(on).onPress { action.onPress() }
+        .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+    }
+    return Button(Icon(glyph).foregroundStyle(.destructive)).label(action.label).help(action.label).onPress { action.onPress() }
+      .onLayout { e in onWidth(e.nativeEvent.layout.width) }.id(action.id)
+  }
   if let on = action.selected {
     if help {
       return Button(Icon(glyph)).label(action.label).help(action.label).pressed(on).disabled(off).onPress { action.onPress() }
@@ -135,6 +149,20 @@ func commandButton(_ action: ToolbarAction, _ disabled: Bool, help: Bool, onWidt
 /// A command's row in More: checked or not only when it is a toggle.
 func commandRow(_ action: ToolbarAction, _ disabled: Bool) -> View {
   let off = disabled || action.disabled
+  // Item's icon, check mark and intent are node options, so declare them
+  // together on the item on each platform.
+  if action.destructive {
+    if let glyph = action.icon {
+      if let on = action.selected {
+        return Item(action.label).icon(glyph).destructive().checked(on).disabled(off).onPress { action.onPress() }.id(action.id)
+      }
+      return Item(action.label).icon(glyph).destructive().disabled(off).onPress { action.onPress() }.id(action.id)
+    }
+    if let on = action.selected {
+      return Item(action.label).destructive().checked(on).disabled(off).onPress { action.onPress() }.id(action.id)
+    }
+    return Item(action.label).destructive().disabled(off).onPress { action.onPress() }.id(action.id)
+  }
   if let glyph = action.icon {
     if let on = action.selected { return Item(action.label).icon(glyph).checked(on).disabled(off).onPress { action.onPress() }.id(action.id) }
     return Item(action.label).icon(glyph).disabled(off).onPress { action.onPress() }.id(action.id)
@@ -167,9 +195,9 @@ public struct ToolbarActions: View {
   @State private var itemWidth: Double = 0.0
   @State private var reserved: Double = 0.0
 
-  /// A glyph button measured: every command button is as wide as the first (the control size's, finer under a mouse than under touch).
+  /// Keep the common glyph width current when a window changes between compact and regular controls.
   func measured(_ width: Double) {
-    if itemWidth == 0.0 && width > 0.0 { itemWidth = width }
+    if width > 0.0 && itemWidth != width { itemWidth = width }
   }
 
   public var body: some View {

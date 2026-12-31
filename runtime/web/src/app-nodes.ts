@@ -5,8 +5,9 @@
 import { bind, type Child, el, insert, variant } from './core';
 import { marksAncestors, pageFlag } from './marks';
 import { Button, own, type BloomElement } from './nodes';
-import { Menu } from './menu';
+import { menuPanel } from './menu';
 import { choice } from './choice';
+import { applyAdaptiveControls } from './environment';
 import { pathSvg } from './svg-icon';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
@@ -33,15 +34,19 @@ function length(v: string | number | null | undefined): string {
  * and drag scrolls it, the cursor is a hand (`grab`, `grabbing` while held), and a drag does not end as a tap on what the pointer let go over.
  * A touch scrolls it natively; a keyboard click still goes through.
  */
-function dragToScroll(element: HTMLElement): void {
+function dragToScroll(element: HTMLElement, measure?: (extent: number) => void): void {
   let dragging = false;
-  const canDrag = () =>
-    (element.classList.contains('bl-scroll-area-horizontal') ||
-      element.classList.contains('bl-chip-row')) &&
-    element.scrollWidth > element.clientWidth;
+  const extent = () =>
+    element.classList.contains('bl-scroll-area-horizontal') ||
+    element.classList.contains('bl-chip-row')
+      ? element.scrollWidth - element.clientWidth
+      : 0;
+  const canDrag = () => extent() > 0;
   const updateCursor = () => {
-    if (dragging || canDrag()) element.dataset.blDragScroll = dragging ? 'grabbing' : 'grab';
+    const end = extent();
+    if (dragging || end > 0) element.dataset.blDragScroll = dragging ? 'grabbing' : 'grab';
     else delete element.dataset.blDragScroll;
+    measure?.(end);
   };
   let suppressClick = false;
   let startX = 0;
@@ -119,6 +124,7 @@ export function ScrollArea(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
   insert(e, children);
   marksAncestors(e);
+  let measureButtons: ((extent: number) => void) | undefined;
   // Its end, as a list's (`bl-vlist-end`): a mark after the content, put there once something asks for the end (`.defaultScrollAnchor(.bottom)`,
   // `.onAwayFromBottom`, `.scrollToEnd`). The browser's observer of it says whether the end is in the area's view (`data-at-end`), which the
   // stylesheet's anchoring reads: while it is, the mark is the scroll's anchor and output that arrives keeps the end in view; away from it, the
@@ -180,9 +186,13 @@ export function ScrollArea(...children: Child[]): BloomElement {
         e.classList.toggle('bl-scroll-area-horizontal', horizontal);
         if (horizontal && !e.dataset.drag) {
           e.dataset.drag = '1';
-          dragToScroll(e);
-        }
+          dragToScroll(e, (end) => measureButtons?.(end));
+        } else if (!horizontal) measureButtons?.(0);
       }),
+    // Share the drag affordance's observer of the viewport and the content row.
+    scrollButtons: (measure: (extent: number) => void) => {
+      measureButtons = measure;
+    },
     spacing: (v: Value<string | number>) => bind(v, (s) => e.style.setProperty('gap', length(s))),
     contentMargins: (a: Value<string | number>, b?: Value<string | number>) => {
       const edge = b === undefined ? 'all' : String($v(a));
@@ -514,6 +524,7 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   // The strip (its fill and its baseline), the box that scrolls the tabs and fades at its ends (`nodes.css`), and in it, in one cell, the row of tabs and
   // the indicator over its foot: both scroll with the tabs, and neither takes room from the other.
   const e: BloomElement = el('div', 'bl-tabs');
+  applyAdaptiveControls(e);
   const scroller = el('div', 'bl-tabs-scroll');
   const row = el('div', 'bl-tabs-row');
   row.setAttribute('role', 'tablist');
@@ -711,47 +722,104 @@ export function AiChatAssistantMessage(
 // ---- ContextMenu ----------------------------------------------------------------------------------
 
 /**
- * `ContextMenu(view, Item(…)…)`: the view as it is, with a menu that opens from a press: a right click, or a long press on touch (the
- * view's own presses and selection are kept). The menu is `Menu`'s, anchored where the press was.
+ * `ContextMenu(view, Item(…)…)` places a menu where the pointer pressed or beside the focused control when opened by keyboard.
+ * The view keeps its own presses and selection.
  */
 export function ContextMenu(view: Child, ...rows: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-context-menu');
   insert(e, view);
-  const anchor = el('span', 'bl-context-anchor');
-  anchor.tabIndex = -1;
-  const menu = Menu(anchor, ...rows);
-  menu.classList.add('bl-context-trigger');
-  e.appendChild(menu);
-  const open = (x: number, y: number) => {
-    const box = e.getBoundingClientRect();
-    menu.style.left = `${x - box.left}px`;
-    menu.style.top = `${y - box.top}px`;
-    anchor.click();
+  // Only the content takes focus. A plain view needs a visible keyboard stop,
+  // while a row with its own actions should keep exactly its existing stops.
+  const content = e.firstElementChild;
+  const stops = 'button, input, select, textarea, a[href], [contenteditable], [tabindex]';
+  const plain =
+    content instanceof HTMLElement && !content.matches(stops) && !content.querySelector(stops)
+      ? content
+      : null;
+  const anchor = el('span', 'bl-context-anchor bl-context-trigger');
+  anchor.setAttribute('aria-hidden', 'true');
+  e.appendChild(anchor);
+  let trigger: HTMLElement = e;
+  const menu = menuPanel(rows, {
+    anchor,
+    contextual: true,
+    control: () => trigger,
+    dismiss: () => menu.hide(),
+    closedWithOwner: () => {},
+  });
+  const targetOf = (event: Event) => {
+    const target = event.target;
+    if (
+      event.defaultPrevented ||
+      !(target instanceof Element) ||
+      target.closest(
+        'input, textarea, select, a[href], [contenteditable]:not([contenteditable="false"])',
+      ) ||
+      target.closest('.bl-context-menu') !== e ||
+      e.classList.contains('bl-context-disabled')
+    )
+      return;
+    const control = target.closest<HTMLElement>(stops);
+    return control && e.contains(control) ? control : (e.querySelector<HTMLElement>(stops) ?? e);
   };
-  e.addEventListener('contextmenu', (event) => {
-    if ((event.target as HTMLElement | null)?.closest('input, textarea, a[href]')) return;
+  const openAt = (control: HTMLElement, x: number, y: number) => {
+    trigger = control;
+    // The wrapper uses display:contents. The point's containing block may be
+    // a scrolled panel whose origin is far from the viewport's top left.
+    anchor.style.left = anchor.style.top = '0px';
+    const origin = anchor.getBoundingClientRect();
+    anchor.style.left = `${x - origin.left}px`;
+    anchor.style.top = `${y - origin.top}px`;
+    menu.show();
+  };
+  e.addEventListener('keydown', (event) => {
+    if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+    const target = targetOf(event);
+    if (!target) return;
     event.preventDefault();
-    open(event.clientX, event.clientY);
+    trigger = target;
+    menu.show('first');
+  });
+  e.addEventListener('contextmenu', (event) => {
+    const target = targetOf(event);
+    if (!target) return;
+    event.preventDefault();
+    openAt(target, event.clientX, event.clientY);
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancel = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
+  const setDisabled = (off: boolean) => {
+    e.classList.toggle('bl-context-disabled', off);
+    if (off) {
+      cancel();
+      menu.hide();
+    }
+    if (plain) {
+      plain.tabIndex = off ? -1 : 0;
+      if (off) plain.removeAttribute('aria-keyshortcuts');
+      else plain.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    }
+  };
+  setDisabled(false);
   e.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'touch') return;
+    const target = targetOf(event);
+    if (!target) return;
     const { clientX, clientY } = event;
     cancel();
-    timer = setTimeout(() => open(clientX, clientY), 450);
+    timer = setTimeout(() => openAt(target, clientX, clientY), 450);
   });
   for (const name of ['pointerup', 'pointercancel', 'pointermove', 'scroll'] as const)
     e.addEventListener(name, cancel, { passive: true });
+  onCleanup(cancel);
   return own(e, {
     // `presentedAt` and `actions` are the native menu's; a disabled menu opens nothing.
     presentedAt: () => {},
     actions: () => {},
-    disabled: (v: Value<boolean> = true) =>
-      bind(v, (off) => e.classList.toggle('bl-context-disabled', !!off)),
+    disabled: (v: Value<boolean> = true) => bind(v, setDisabled),
   });
 }
 

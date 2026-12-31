@@ -4,6 +4,7 @@
 import {
   cubicBezier,
   matchedCardFrame,
+  offerMenuOrigin,
   originSheetOutline,
   outlinedSheetExposure,
   outlinedSheetFrame,
@@ -175,6 +176,64 @@ test('the control lends its face and light to the outline, and gets them back wh
     delete win.Animation;
     root.remove();
     control.remove();
+  }
+});
+
+test('a selected menu lends its own bounds and inert rows once, then closes to its trigger', async () => {
+  const win = window as unknown as Record<string, unknown>;
+  win.KeyframeEffect = class {};
+  win.Animation = FakeAnimation;
+  const control = document.body.appendChild(document.createElement('div'));
+  const trigger = control.appendChild(document.createElement('button'));
+  const menu = document.body.appendChild(document.createElement('div'));
+  menu.className = 'bl-menu bl-menu-prominent';
+  menu.style.borderTopLeftRadius = '34px';
+  menu.innerHTML =
+    '<div class="bl-menu-list"><div id="lens" role="menuitem" tabindex="-1">Camera</div></div>';
+  const root = document.body.appendChild(document.createElement('section'));
+  root.className = 'bl-sheet-bleed';
+  const panel = root.appendChild(document.createElement('div'));
+  const identity = { id: 'lens', namespace: {} };
+  registerGlassSource(control, identity);
+  const motion = sheetGlassMotion();
+  const bounds = (el: HTMLElement, left: number, top: number, width: number, height: number) =>
+    jest
+      .spyOn(el, 'getBoundingClientRect')
+      .mockReturnValue({ left, top, width, height } as DOMRect);
+  bounds(control, 12, 716, 44, 44);
+  bounds(menu, 12, 560, 289, 208);
+  bounds(panel, 0, 312, 411, 468);
+  const outline = () => root.querySelector<HTMLElement>('.bl-sheet-morph-outline')!;
+  try {
+    offerMenuOrigin(trigger, menu);
+    const opening = motion.play(panel, identity, 'matchedGeometry', true);
+    expect(outline().style).toMatchObject({
+      left: '12px',
+      top: '560px',
+      width: '289px',
+      height: '208px',
+    });
+    expect(outline().style.borderRadius).toContain('34px');
+    expect(outline().querySelector('.bl-menu-prominent')?.textContent).toBe('Camera');
+    expect(outline().firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(outline().querySelector('[id],[role],[tabindex]')).toBeNull();
+    expect(menu.style.visibility).toBe('hidden');
+    expect(Number(panel.style.getPropertyValue('--bl-morph-scale'))).toBeCloseTo(289 / 411);
+    opening!.finish();
+    await opening!.finished;
+    expect(outline()).toBeNull();
+    const closing = motion.play(panel, identity, 'matchedGeometry', false);
+    closing!.finish();
+    await closing!.finished;
+    expect(outline().style.width).toBe('44px');
+    expect(outline().querySelector('.bl-menu')).toBeNull();
+  } finally {
+    motion.release();
+    root.remove();
+    menu.remove();
+    control.remove();
+    delete win.KeyframeEffect;
+    delete win.Animation;
   }
 });
 

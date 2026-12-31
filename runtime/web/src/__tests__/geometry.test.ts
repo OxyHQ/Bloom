@@ -1,5 +1,7 @@
 /** @jest-environment jsdom */
 // `.onLayout` on the DOM: the frame the runtime measured, handed over as React Native's `LayoutChangeEvent`, once per change.
+import { $nodes } from '../core';
+import { $r } from '../reactive';
 import { m$onLayout, m$onToolbarRoom, mount, Text } from '../index';
 
 test('hands the view’s frame over after each layout that changes it, in the next frame, never inside the observer', () => {
@@ -79,6 +81,34 @@ test('the event is the frame too: `.onLayout { size in size.width }`', () => {
   globalThis.requestAnimationFrame = raf;
 });
 
+test('a layout observer measures the actual column for a content slot, and keeps its children', () => {
+  const prior = globalThis.ResizeObserver;
+  const observed = new Set<Element>();
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe(element: Element) {
+      expect(element).toBeInstanceOf(Element);
+      observed.add(element);
+    }
+    disconnect() {
+      observed.clear();
+    }
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  try {
+    const stop = mount(
+      () => m$onLayout($nodes($r(() => [Text('Waterfront'), Text('Ferry Building')])), () => {}),
+      host,
+    );
+    expect(Array.from(observed)).toEqual([host.firstElementChild]);
+    expect(host.textContent).toBe('WaterfrontFerry Building');
+    stop();
+    expect(observed.size).toBe(0);
+  } finally {
+    host.remove();
+    globalThis.ResizeObserver = prior;
+  }
+});
+
 test('a toolbar action’s room is its width and the room between the actions and what leads, less the gap', async () => {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     observe() {}
@@ -114,6 +144,46 @@ test('a toolbar action’s room is its width and the room between the actions an
   dispose();
   row.remove();
 });
+
+test.each(['ltr', 'rtl'])(
+  'an overflowing first row reports only the space inside the toolbar (%s)',
+  async (dir) => {
+    const row = document.body.appendChild(document.createElement('div'));
+    row.className = 'bl-top-toolbar-row';
+    row.style.cssText = `direction: ${dir}; column-gap: 8px; padding: 0 16px`;
+    const box = (n: HTMLElement, start: number, width: number) => {
+      const left = 120 + (dir === 'rtl' ? 412 - start - width : start);
+      Object.defineProperty(n, 'offsetWidth', { value: width, configurable: true });
+      n.getBoundingClientRect = () => ({ left, right: left + width, width }) as DOMRect;
+    };
+    const leading = row.appendChild(document.createElement('div'));
+    leading.className = 'bl-top-toolbar-leading';
+    const trailing = row.appendChild(document.createElement('div'));
+    trailing.className = 'bl-top-toolbar-trailing';
+    box(row, 0, 412);
+    box(leading, 16, 44);
+    const title = row.insertBefore(document.createElement('div'), trailing);
+    title.className = 'bl-top-toolbar-title';
+    title.style.padding = '0 4px';
+    // Even an empty title keeps its insets and a gap on each side.
+    box(title, 68, 8);
+    box(trailing, 84, 552);
+    const seen: (number | undefined)[] = [];
+    const dispose = mount(
+      (() => {
+        const action = m$onToolbarRoom(Text('Reply'), (w) => seen.push(w));
+        box(action as HTMLElement, 84, 552);
+        return action;
+      }) as never,
+      trailing,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toEqual([312]);
+    dispose();
+    row.remove();
+  },
+);
 
 test('a toolbar action’s room ends at the title’s visual: a mark in the middle is never covered', async () => {
   const row = document.body.appendChild(document.createElement('div'));

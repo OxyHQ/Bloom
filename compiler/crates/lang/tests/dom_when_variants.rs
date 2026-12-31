@@ -112,6 +112,24 @@ fn a_live_condition_inside_a_variant_is_refused() {
 }
 
 #[test]
+fn the_dom_does_not_record_an_unreachable_platform_branch() {
+    for platform in ["native", "ios", "android"] {
+        let out = web(&format!(r#".when("{platform}") {{ v in v.screenScroll(.content) }}.padding(.sm)"#));
+        assert!(refused(&out).is_empty(), "{platform}: {:?}", refused(&out));
+        assert!(!out.code.contains("screenScroll"));
+    }
+    let out = web(r#".when("web") { v in v.screenScroll(.content) }"#);
+    assert!(!refused(&out).is_empty());
+}
+
+#[test]
+fn content_scroll_is_a_screen_option_on_the_dom() {
+    let out = web(".screenScroll(.content)");
+    assert!(refused(&out).is_empty());
+    assert!(out.code.contains("m$screenScroll"), "{}", out.code);
+}
+
+#[test]
 fn a_modifier_the_recorder_does_not_have_is_refused() {
     // A condition the view settles lets the chain take more (`variants.held`); the DOM's recorder records the list only.
     let out = web(".when(on) { v in v.accessibilityHidden() }");

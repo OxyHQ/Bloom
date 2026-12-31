@@ -13,6 +13,7 @@ public struct TextField: View {
   private var capitalization: Tokens.Autocapitalize?
   private var correction: Bool?
   private var fieldShape: Tokens.FieldShape = .rounded
+  private var fieldSize: Tokens.ControlSize?
   private var floating = false
   private var isDisabled = false
   private var isInvalid = false
@@ -93,7 +94,7 @@ public struct TextField: View {
     if let suffixText { SwiftUI.Text(verbatim: suffixText).font(BloomTextStyle.step(.body).font).foregroundStyle(palette.color(.muted)) }
     if let trailingGlyph { Icon(trailingGlyph).size(.sm).bloomForeground(BloomColor(.muted)) }
     }
-    .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled))
+    .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled, size: fieldSize))
     .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
     .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
     .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
@@ -143,8 +144,7 @@ public struct TextField: View {
   public func editable(_ value: Bool = true) -> Self { var f = self; f.readOnly = !value; return f }
   public func icon(_ value: Glyph?) -> Self { var f = self; f.leadingGlyph = value; return f }
   public func trailingIcon(_ value: Glyph?) -> Self { var f = self; f.trailingGlyph = value; return f }
-  /// `.size(…)`: the shell keeps the field's 36 (Kotlin's field is one size on a phone).
-  public func size(_ value: Tokens.ControlSize) -> Self { self }
+  public func size(_ value: Tokens.ControlSize) -> Self { var f = self; f.fieldSize = value; return f }
 }
 
 extension BloomInk {

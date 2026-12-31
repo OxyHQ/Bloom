@@ -20,6 +20,7 @@ import {
   m$floatingLabel,
   m$focused,
   m$font,
+  m$id,
   m$inputMode,
   m$invalid,
   m$keyboard,
@@ -41,7 +42,8 @@ import {
   localeChanged,
   provideCatalogLookup,
 } from '../index';
-import { $signal } from '../reactive';
+import { $r, $signal } from '../reactive';
+import { insert } from '../core';
 import { $provide, environmentValues } from '../environment';
 import { STYLESHEET } from '../styles.generated';
 
@@ -246,6 +248,50 @@ describe("TextField: Bloom's TextField on the DOM", () => {
     expect(wrong.classList.contains('bl-tf-invalid')).toBe(true);
   });
 
+  test('a newly inserted field takes focus before the next keystroke, without waiting for paint', async () => {
+    const [focused, setFocused] = $signal(true);
+    const field = placed(m$focused(TextField(text(), 'Next'), [focused, setFocused]));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(inputOf(field));
+    const [wanted, setWanted] = $signal(true);
+    placed(m$focused(TextField(text(), 'Cancelled'), [wanted, setWanted]));
+    setWanted(false);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(inputOf(field));
+  });
+
+  test('focus reaches a mounted search when a closing drawer releases the page', async () => {
+    const page = placed(document.createElement('main'));
+    page.setAttribute('inert', '');
+    const opener = document.createElement('button');
+    const search = Search(text());
+    page.append(opener, search);
+    const [wanted, setWanted] = $signal(true);
+    m$focused(search, [wanted, setWanted]);
+    expect(document.activeElement).not.toBe(inputOf(search));
+    page.removeAttribute('inert');
+    opener.focus();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(inputOf(search));
+  });
+
+  test('a withdrawn request or another open modal keeps the background field unfocused', async () => {
+    for (const cancel of [true, false]) {
+      const page = placed(document.createElement('main'));
+      page.setAttribute('inert', '');
+      const field = TextField(text(), 'Name');
+      page.append(field);
+      const [wanted, setWanted] = $signal(true);
+      m$focused(field, [wanted, setWanted]);
+      if (cancel) {
+        setWanted(false);
+        page.removeAttribute('inert');
+      }
+      await flush();
+      expect(document.activeElement).not.toBe(inputOf(field));
+    }
+  });
+
   test("a size is the shell's class; the focus binding is written and followed", async () => {
     expect(m$size(TextField(text(), 'Big'), 'lg').className).toBe('bl-tf bl-tf-lg');
     const [focused, setFocused] = $signal(false);
@@ -285,11 +331,11 @@ describe("SecureField: Bloom's secure entry and its reveal eye", () => {
 });
 
 describe("Search: Bloom's Search on the DOM", () => {
-  test('its own defaults: the search role, the common name, no autocorrect, the magnifier', () => {
+  test('its own defaults: a searchbox, the common name, no autocorrect, the magnifier', () => {
     const search = Search(text());
     const input = inputOf(search);
     expect(search.className).toBe('bl-tf bl-tf-pill bl-tf-md');
-    expect(input.getAttribute('role')).toBe('search');
+    expect(input.getAttribute('role')).toBe('searchbox');
     expect(input.getAttribute('aria-label')).toBe('Search');
     expect(input.getAttribute('placeholder')).toBe('Search');
     expect(input.getAttribute('enterkeyhint')).toBe('search');
@@ -300,6 +346,100 @@ describe("Search: Bloom's Search on the DOM", () => {
     const named = m$label(Search(text()), 'Search Mention');
     expect(inputOf(named).getAttribute('aria-label')).toBe('Search Mention');
     expect(inputOf(named).getAttribute('placeholder')).toBe('Search Mention');
+  });
+
+  test('a localized fallback never replaces the accessible name or a separate hint', async () => {
+    const [title, rename] = $signal('Buscar en guías');
+    const input = inputOf(m$placeholder(m$label(Search(text()), title), 'Buscar'));
+    const plain = inputOf(Search(text()));
+    provideCatalogLookup((key, _args, _count, _locale, english) =>
+      key === 'bloom.search' ? 'Buscar' : (english ?? key),
+    );
+    try {
+      localeChanged('es');
+      await flush();
+      expect(plain.getAttribute('aria-label')).toBe('Buscar');
+      expect(input.getAttribute('aria-label')).toBe('Buscar en guías');
+      rename('Buscar en álbum');
+      await flush();
+      expect(input.getAttribute('aria-label')).toBe('Buscar en álbum');
+      expect(input.getAttribute('placeholder')).toBe('Buscar');
+    } finally {
+      provideCatalogLookup((_key, _args, _count, _locale, english) => english ?? '');
+      localeChanged('en');
+    }
+  });
+
+  test('a search keyboard keeps native semantics, a text keyboard exposes a searchbox', () => {
+    const field = m$inputMode(Search(text()), 'search');
+    const input = inputOf(field);
+    expect(input.type).toBe('search');
+    expect(input.hasAttribute('role')).toBe(false);
+    expect(STYLESHEET).toContain(
+      '.bl-tf:has(>.bl-tf-clear)>.bl-tf-input[type=search]::-webkit-search-cancel-button',
+    );
+    m$inputMode(field, 'text');
+    expect(input.type).toBe('text');
+    expect(input.getAttribute('role')).toBe('searchbox');
+  });
+
+  test('Clear empties an unadorned binding without blurring the editor', async () => {
+    const query = text('Pier');
+    const field = placed(Search(query));
+    const input = inputOf(field);
+    const clear = field.querySelector('.bl-tf-clear') as HTMLButtonElement;
+    const blur = jest.fn();
+    input.addEventListener('blur', blur);
+    input.focus();
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    clear.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    clear.click();
+    await flush();
+    expect(query[0]()).toBe('');
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(blur).not.toHaveBeenCalled();
+    expect(clear.style.display).toBe('none');
+  });
+
+  test('Escape clears a nonempty query once and leaves an empty field to the dialog', async () => {
+    const query = text('Pier');
+    const clear = jest.fn(() => query[1](''));
+    const input = inputOf(placed(m$onClearText(Search(query), clear)));
+    input.focus();
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
+      expect(key(input, { key: 'Escape', ...init }).defaultPrevented).toBe(false);
+    }
+    input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    key(input, { key: 'Escape' });
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    await flush();
+    expect(clear).not.toHaveBeenCalled();
+    expect(key(input, { key: 'Escape' }).defaultPrevented).toBe(true);
+    await flush();
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(key(input, { key: 'Escape' }).defaultPrevented).toBe(false);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  test('Clear respects a locked field and the callback owns the whole edit', async () => {
+    const query = text('Pier');
+    const clear = jest.fn(() => query[1]('default'));
+    const field = placed(m$onClearText(Search(query), clear));
+    const button = field.querySelector('.bl-tf-clear') as HTMLButtonElement;
+    m$editable(field, false);
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(query[0]()).toBe('Pier');
+    m$editable(field, true);
+    button.focus();
+    button.click();
+    await flush();
+    expect(query[0]()).toBe('default');
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(inputOf(field));
   });
 
   test('the clear button shows with a query, asks the app to clear, and focuses the field', async () => {
@@ -431,6 +571,19 @@ describe("what is generated from Bloom's sources", () => {
     }
   });
 
+  test('xl fields keep the full control height and authored type on pointer and touch', () => {
+    const field = m$size(TextField(text(), 'Group name'), 'xl');
+    expect(field.classList.contains('bl-tf-xl')).toBe(true);
+    expect(STYLESHEET).toContain('.bl-tf-xl{padding:0 10px;--bl-tf-ph:var(--bl-tf-ph-lg)');
+    expect(STYLESHEET).toContain(
+      '.bl-tf-xl>.bl-tf-input{height:56px;font-size:var(--bl-tf-text-size,14px)',
+    );
+    expect(STYLESHEET).toContain('.bl-tf[data-bl-weight]>.bl-tf-input{font-weight:inherit}');
+    expect(STYLESHEET).toContain(
+      '.bl-tf[data-adaptive-controls]>input.bl-tf-input{min-height:var(--bl-row-edge, var(--bl-control-regular))}',
+    );
+  });
+
   test("each size's padding and input height are TEXT_FIELD_GEOMETRY's", () => {
     for (const [size, g] of Object.entries(
       textField.TEXT_FIELD_GEOMETRY as Record<
@@ -453,10 +606,16 @@ it('cancels a floating search once and keeps the grouped field free of extra con
     ),
   );
   const input = inputOf(field);
-  const cancel = field.querySelector<HTMLButtonElement>('.bl-search-cancel')!;
+  const cancel = field.querySelector('.bl-search-cancel') as HTMLButtonElement;
+  expect(cancel.getAttribute('aria-label')).toBe('Cancel');
   expect(cancel.hidden).toBe(true);
+  expect(STYLESHEET).toContain('.bl-tf[data-bottom-toolbar-editing]>.bl-tf-clear');
+  expect(STYLESHEET).not.toContain('[data-input-plate=floating]>.bl-tf-clear');
   input.focus();
   expect(cancel.hidden).toBe(false);
+  expect(key(input, { key: 'Escape', keyCode: 229 }).defaultPrevented).toBe(false);
+  expect(query[0]()).toBe('fixture');
+  expect(document.activeElement).toBe(input);
   cancel.click();
   expect(clear).toHaveBeenCalledTimes(1);
   expect(query[0]()).toBe('');
@@ -525,4 +684,66 @@ test("a field's words typed and its placeholder take the tracking it is given", 
   expect(STYLESHEET).toMatch(
     /\.bl-tf-input\{[^}]*letter-spacing:var\(--bl-text-tracking, normal\)/,
   );
+});
+
+it('does not undo an early tap or a withdrawn focus request on the first frame', async () => {
+  jest.useFakeTimers();
+  try {
+    const [editing, setEditing] = $signal(false);
+    const field = placed(m$focused(Search(text()), [editing, setEditing]));
+    const input = inputOf(field);
+    input.focus();
+    await jest.advanceTimersByTimeAsync(40);
+    expect(document.activeElement).toBe(input);
+    expect(editing()).toBe(true);
+    setEditing(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(document.activeElement).not.toBe(input);
+
+    const [wanted, setWanted] = $signal(true);
+    const other = m$focused(TextField(text(), 'Caption'), [wanted, setWanted]);
+    setWanted(false);
+    placed(other);
+    await jest.advanceTimersByTimeAsync(40);
+    expect(document.activeElement).not.toBe(inputOf(other));
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('an editor keeps its focus when a parent model notifies with the same page key', async () => {
+  const [key, setKey] = $signal({ page: 'journal' });
+  const host = placed(document.createElement('div'));
+  let builds = 0;
+  insert(
+    host,
+    $r(() => {
+      builds++;
+      return m$id(
+        TextEditor(text('First line')),
+        $r(() => key().page),
+      );
+    }),
+  );
+  const input = host.querySelector('textarea')!;
+  input.focus();
+  input.setSelectionRange(1, 4);
+  setKey({ page: 'journal' });
+  await flush();
+  expect(builds).toBe(1);
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart, input.selectionEnd]).toEqual([1, 4]);
+  setKey({ page: 'draft' });
+  await flush();
+  expect(builds).toBe(2);
+  expect(host.querySelector('[data-bl-id="draft"] textarea')).not.toBe(input);
+  host.remove();
+});
+
+test('an inline editor and its sizing mirror use the requested text ramp', () => {
+  const editor = m$font(TextEditor(text('My page')), 'display-3');
+  expect(editor.style.getPropertyValue('--bl-tf-text-size')).toBe('var(--bl-ramp-size)');
+  expect(editor.style.getPropertyValue('--bl-tf-text-leading')).toBe('var(--bl-ramp-leading)');
+  expect(STYLESHEET).toContain('font-size:var(--bl-tf-text-size, var(--bl-tf-font, 16px))');
+  expect(STYLESHEET).toContain('line-height:var(--bl-tf-text-leading, 1.4)');
 });

@@ -53,10 +53,14 @@ test('the selected destination supplies a single action; arrow keys switch tabs 
   await Promise.resolve();
   expect(home?.getAttribute('aria-selected')).toBe('true');
   action()!.click();
+  const glyph = alerts?.querySelector('path');
+  expect(glyph?.getAttribute('d')).toBe('M0 1');
   home?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   await Promise.resolve();
   // The tab pressed is marked before the app has it; the action is the app's, once it does.
   expect(alerts?.getAttribute('aria-selected')).toBe('true');
+  expect(alerts?.querySelector('path')).toBe(glyph);
+  expect(glyph?.getAttribute('d')).toBe('M1 1');
   expect(route()).toBe('home');
   await painted();
   expect(route()).toBe('alerts');
@@ -223,7 +227,7 @@ test('a bar handed its tabs as a list draws each by its glyph, and a badge and a
         icon: 'bell',
         marker: unread() > 0 ? { count: unread() } : null,
       },
-      { route: 'you', title: 'Profile', icon: 'accountCircle', picture: picture() },
+      { route: 'you', title: 'Profile', icon: 'accountCircle', picture: { ...picture() } },
     ];
   };
   const bar = BottomBar(...barTabs(tabs));
@@ -232,15 +236,38 @@ test('a bar handed its tabs as a list draws each by its glyph, and a badge and a
   expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Activity', 'Profile']);
   // The picture's place is the avatar's from the first frame (a skeleton while the person loads).
   expect(buttons[2]?.querySelector('.bl-bottom-avatar')).not.toBeNull();
-  const first = built;
+  expect(built).toBe(1);
   setUnread(4);
   await Promise.resolve();
   expect(buttons[1]?.querySelector('.bl-bottom-tab-badge')?.textContent).toBe('4');
   setPicture({ url: 'https://example.com/me.png' });
   await Promise.resolve();
-  // The same bar: its tabs are not built again, each reads the list where it draws it.
-  expect([...bar.querySelectorAll('[role="tab"]')]).toEqual(buttons);
-  expect(built).toBeGreaterThan(first);
+  const image = buttons[2]?.querySelector('img');
+  const path = buttons[0]?.querySelector('path');
+  expect(image).toBeTruthy();
+  expect(path).toBeTruthy();
+  buttons[1]?.focus();
+  const origin = buttons[0]!.querySelector('.bl-bottom-tab-label')!.firstChild;
+  const untouched: MutationRecord[] = [];
+  const observer = new MutationObserver((records) => untouched.push(...records));
+  for (const button of [buttons[0]!, buttons[2]!]) {
+    observer.observe(button, { attributes: true, childList: true, subtree: true });
+  }
+  setUnread(0);
+  await Promise.resolve();
+  untouched.push(...observer.takeRecords());
+  observer.disconnect();
+  expect(buttons[0]!.querySelector('.bl-bottom-tab-label')!.firstChild).toBe(origin);
+  expect(untouched.map((item) => item.attributeName ?? item.type)).toEqual([]);
+  expect(document.activeElement).toBe(buttons[1]);
+  expect(buttons[1]?.querySelector('.bl-bottom-tab-badge')).toBeNull();
+  expect(buttons[2]?.querySelector('img')).toBe(image);
+  expect(buttons[0]?.querySelector('path')).toBe(path);
+  // Once on mount, then once per update, regardless of how many tabs use the list.
+  expect(built).toBe(4);
+  setPicture({ url: '/other.jpg' });
+  await Promise.resolve();
+  expect(buttons[2]?.querySelector('img')?.getAttribute('src')).toBe('/other.jpg');
   bar.remove();
 });
 
@@ -407,6 +434,8 @@ test('search is the one Button, round on the glass, in the companion slot beside
   const accessory = bar.querySelector('.bl-bottom-accessory');
   expect(accessory?.textContent).toBe('Now playing');
   expect(accessory?.classList.contains('bl-glass')).toBe(true);
+  expect(accessory?.classList.contains('bl-toolbar-group')).toBe(true);
+  expect(accessory?.querySelector('.bl-glass')).toBeNull();
   // A search button is not one of the tabs.
   expect(bar.querySelectorAll('[role="tab"]')).toHaveLength(2);
   bar.remove();

@@ -84,6 +84,125 @@ fn an_environment_key_of_another_file_is_in_scope() {
     assert!(out.code.contains("feedMode } from \"./FeedSource.bloom\""), "{}", out.code);
 }
 
+#[test]
+fn an_imported_environment_key_keeps_the_type_of_its_private_default() {
+    let root = package(
+        "environment-private-default",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Rows.bloom",
+                r#"@Observable
+public final class SwipeRows {
+  public private(set) var viewportWidth = 0.0
+  public func measureViewport(_ width: Double) { viewportWidth = width }
+  public init() {}
+}
+
+private let noRows: SwipeRows? = none
+public let revealedRow = EnvironmentKey("revealedRow", default: noRows)
+"#,
+            ),
+            (
+                "Sources/Demo/App.bloom",
+                r#"import Feed
+
+public struct ThreadList: View {
+  @Environment(\.revealedRow) private var swipes
+  public var body: some View {
+    Text("Rows")
+      .onLayout { e in swipes?.measureViewport(e.nativeEvent.layout.width) }
+      .onAppear { if let swipes { swipes.measureViewport(0.0) } }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let provider = build(&root, "Sources/Feed/Rows.bloom", &Options::default());
+    assert!(provider.diagnostics.is_empty(), "{:?}", provider.diagnostics);
+    let dts = provider.dts.unwrap();
+    assert!(dts.contains("EnvironmentKey<SwipeRows | undefined>"), "{dts}");
+    for dev in [false, true] {
+        let out = build(&root, "Sources/Demo/App.bloom", &Options { dev, ..Options::default() });
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        assert!(out.code.contains("import { revealedRow, SwipeRows$measureViewport }"), "{}", out.code);
+        assert_eq!(out.code.matches("SwipeRows$measureViewport(").count(), 2, "{}", out.code);
+        assert!(out.code.contains("== null ? undefined : SwipeRows$measureViewport("), "{}", out.code);
+        assert_eq!(out.code.matches(" = swipes();").count(), 2, "{}", out.code);
+    }
+
+    let reader = compile(
+        "import { noRows } from \"./Sources/Feed/Rows.bloom\"\n",
+        &root.join("Read.bloom").to_string_lossy(),
+        &Options::default(),
+    );
+    assert!(codes(&reader).contains(&"B0603"), "{:?}", reader.diagnostics);
+}
+
+/// A computed property is a function in JS. Losing the environment value's type at the
+/// module boundary would read a field that the value never stores.
+#[test]
+fn an_imported_environment_key_infers_a_private_constructed_default() {
+    let root = package(
+        "environment-constructor-default",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Size.bloom",
+                r#"public struct PanelSize {
+  public let width: Double
+  public var side: Bool { width >= 600.0 }
+  public var panelWidth: Double { side ? 320.0 : width }
+}
+private let emptySize = PanelSize(width: 0.0)
+public let panelSize = EnvironmentKey("panelSize", default: emptySize)
+"#,
+            ),
+            (
+                "Sources/Demo/App.bloom",
+                r#"import Feed
+
+public struct Panel: View {
+  @Environment(\.panelSize) private var layout
+  public var body: some View {
+    Text(layout.side ? "side" : "bottom").frame(width: layout.panelWidth)
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let provider = root.join("Sources/Feed/Size.bloom");
+    let interface = bloom_lang::interface(
+        &std::fs::read_to_string(&provider).unwrap(),
+        &provider.to_string_lossy(),
+        &Options::default(),
+    );
+    assert!(interface.contains("EnvironmentKey<PanelSize>"), "{interface}");
+    assert!(!interface.contains("emptySize"), "{interface}");
+    for dev in [false, true] {
+        let options = Options { dev, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+        let out = build(&root, "Sources/Demo/App.bloom", &options);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        assert!(out.code.contains("PanelSize$side(layout())"), "{}", out.code);
+        assert!(out.code.contains("PanelSize$panelWidth(layout())"), "{}", out.code);
+    }
+}
+
+#[test]
+fn the_interface_tracks_the_type_of_an_optional_environment_key() {
+    let key = "public let current = EnvironmentKey(\"current\", default: fallback)\n";
+    let show = |ty: &str| {
+        let source = format!("{key}private let fallback: {ty}? = none\n");
+        bloom_lang::interface(&source, "Keys.bloom", &Options::default())
+    };
+    let a = show("String");
+    let b = show("Bool");
+    assert!(!a.contains("fallback"), "{a}");
+    assert_ne!(a, b);
+}
+
 /// A struct another module declares, built without a field whose default is no literal (a struct
 /// value, `WarningLabels()`): the field takes its default, which the declaring file exports as a
 /// function (`FeedPost$$default$warningLabels`) since only it can evaluate it (lang-native-host-1:

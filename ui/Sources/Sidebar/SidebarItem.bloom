@@ -19,39 +19,62 @@ public struct SidebarItem: View {
   public var square: Bool = false
   // In a destination group the selection is one moving shape under every row.
   var groupedSelection: Bool = false
+  @Environment(\.adaptiveControls) private var adaptive
 
   public var body: some View {
     let metrics = sidebarMetrics(size)
+    let trailing = item.trailingCount && !collapsed && (item.badge?.count ?? 0) > 0
+    let rowHeight = adaptive && !Viewport.shared.fits(865.0) ? max(
+      metrics.rowMinHeight,
+      48.0,
+    ) : metrics.rowMinHeight
     // The row sits in a box of its own: the caller's `.id(item.id)` (the row's identity in the list) names this box, and the row keeps the stylesheet's hook.
     let row = HStack(alignment: .center, spacing: .none) {
       HStack(alignment: .center, spacing: .sm) {
-        SidebarGlyph(item: item, selected: selected, side: metrics.rowIcon, avatarSize: metrics.rowAvatarSize, size: metrics.rowIconSize)
+        SidebarGlyph(
+          item: item,
+          selected: selected,
+          side: metrics.rowIcon,
+          avatarSize: metrics.rowAvatarSize,
+          size: metrics.rowIconSize,
+          showBadge: !trailing,
+        )
         SidebarLabel(collapsed: collapsed) {
           Text(item.label).font(metrics.rowLabel).weight(.medium).lines(1)
         }
       }
-        .when(collapsed) { v in v.spacing(.none) }
+      .when(collapsed) { v in v.spacing(.none) }
+      .shrink(.normal)
+      if !collapsed { Spacer() }
+      if trailing, let badge = item.badge {
+        Text(sidebarCount(badge.count))
+          .font(.body2).weight(.medium).lines(1)
+          .padding(.leading, .sm).shrink(.never)
+          .id("sidebar-item-count")
+      }
     }
-    .foreground(selected ? .onPrimary : .muted)
-    .padding(.horizontal, metrics.rowPadding)
-    .padding(.vertical, square ? metrics.rowPadding : metrics.rowPaddingVertical)
-    .frame(width: .full, minHeight: square ? metrics.rowSquare : metrics.rowMinHeight)
-    .background(selected && !groupedSelection ? .primary : .transparent)
-    // Round the selection and hover paint, leaving the glyph badge and its ring free of that mask.
-    .corner(.full)
-    .clipped(false)
-    .when(.focused) { v in v.ring(.primary, .thick) }
-    .id("sidebar-item")
-    .interactionStates(true)
-    .onPress { onPress() }
+      .justify(collapsed && adaptive ? .center : .start)
+      .foreground(selected ? .onPrimary : .muted)
+      .padding(.horizontal, metrics.rowPadding)
+      .padding(.vertical, square ? metrics.rowPadding : metrics.rowPaddingVertical)
+      .frame(width: .full, minHeight: square ? metrics.rowSquare : rowHeight)
+      .background(selected && !groupedSelection ? .primary : .transparent)
+      // Round the selection and hover paint, leaving the glyph badge and its ring free of that mask.
+      .corner(.full)
+      .clipped(false)
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .id("sidebar-item")
+      .interactionStates(true)
+      .help(collapsed && adaptive ? item.label : "")
+      .onPress { onPress() }
     // Its name, then what its badge says while it has one (the bottom bar's tab says it so).
     let name = sidebarItemName(item)
     VStack(alignment: .leading, spacing: .none) {
       // With an address the row is a link: it says what it is, and whether it is the current page, as a link does.
       if let href = item.href {
-        row.label(name).accessibilityState(selected: selected).link(href)
+        row.label(name).accessibilityState(current: selected).link(href)
       } else {
-        row.role(.button).label(name).accessibilityState(selected: selected)
+        row.role(.button).label(name).accessibilityState(current: selected)
       }
     }
     .frame(width: .full)
@@ -66,18 +89,28 @@ public struct SidebarLabel: View {
 
   public var body: some View {
     HStack(alignment: .center, spacing: .none) { content }
-      .clipped()
-      .shrink(.normal)
-      .when(collapsed) { v in v.hidden() }
-      .id("sidebar-slot")
+    .clipped()
+    .shrink(.normal)
+    .when(collapsed) { v in v.hidden() }
+    .id("sidebar-slot")
   }
+}
+
+private func sidebarCount(_ count: Int) -> String {
+  count > 99 ? "99+" : "\(count)"
+}
+
+private func badgeStatus(_ badge: TabBadge) -> String {
+  if badge.count <= 0 { return String(localized: "sidebar.activity", defaultValue: "New activity") }
+  if badge.count == 1 { return String(localized: "sidebar.newOne", defaultValue: "1 new") }
+  let count = sidebarCount(badge.count)
+  return String(localized: "sidebar.newCount", args: ["count": count], defaultValue: "{count} new")
 }
 
 /// What a row says of itself: its name, then what its badge says while it has one ("Activity, 3 new", "Activity, New activity"), as a bottom bar's tab does.
 public func sidebarItemName(_ item: SidebarNavItem) -> String {
   guard let badge = item.badge else { return item.label }
-  if badge.count <= 0 { return "\(item.label), New activity" }
-  return "\(item.label), \(badge.count > 99 ? "99+" : "\(badge.count)") new"
+  return "\(item.label), \(badgeStatus(badge))"
 }
 
 /// A row's glyph: the item's icon at the row's size, or the person's picture in its place (`SidebarNavItem.avatar`), round and `side` across (`avatarSize` as the avatar's size); the skeleton disc while
@@ -89,6 +122,8 @@ public struct SidebarGlyph: View {
   public let side: Double
   public let avatarSize: AvatarSize
   public let size: IconSize
+  public var filled: Bool = true
+  public var showBadge: Bool = true
 
   public var body: some View {
     HStack(alignment: .center, spacing: .none) {
@@ -102,7 +137,7 @@ public struct SidebarGlyph: View {
         item.icon(selected, size)
       }
     }
-    .glyphBadge(item.badge, selected)
+    .glyphBadge(showBadge ? item.badge : none, selected && filled)
     .frame(width: side, height: side)
   }
 }

@@ -109,7 +109,7 @@ for (const [w, h] of [
         edge: edge * (1 - fill),
         progress,
         stripFill: alpha(strip),
-        prefixFill: alpha(screen?.querySelector('[data-stack-prefix]')),
+        hasPrefix: Boolean(screen?.querySelector('[data-stack-prefix]')),
         live: strip?.hasAttribute('data-stack-live') ?? false,
         held: screen?.style.getPropertyValue('--bl-stack-pinned') ?? '',
         margin: probe ? parseFloat(getComputedStyle(probe).top) : null,
@@ -141,14 +141,16 @@ for (const [w, h] of [
   const state = (s) =>
     JSON.stringify({ ...s, toolbar: undefined, row: undefined, pill: undefined });
 
-  // At rest, one inset surface runs through the toolbar, any lead content and the live strip.
-  const grouped = (s) => near(s.fill, 0.65, 0.01) && near(s.stripFill, s.fill, 0.01);
+  // The reading edge belongs to the toolbar. Until the strip docks, the two
+  // backgrounds stay transparent. The edge ramps to the same 65% as a single bar.
+  const undocked = (s) => s.fill < 0.05 && near(s.stripFill, s.fill, 0.01) && !s.hasPrefix;
+  const readingEdge = (s) => near(s.progress, 0.65, 0.01) && near(s.edge, 0.65, 0.01);
   // Content scrolling underneath fills both layers.
   await go('go-tabs');
   let s = await scrollTo(0);
   check(
-    `${tag} toolbar + tabs, at rest: shared tint with no scroll edge`,
-    grouped(s) && s.edge < 0.05,
+    `${tag} toolbar + tabs, at rest: transparent without a scroll edge`,
+    undocked(s) && s.edge < 0.05,
     state(s),
   );
   check(
@@ -197,7 +199,7 @@ for (const [w, h] of [
   s = await scrollTo(600);
   check(
     `${tag} tabs folded, scrolled: the toolbar's edge, never the opaque fill`,
-    s.fill < 0.05 && s.edge > 0.95,
+    s.fill < 0.05 && readingEdge(s),
     state(s),
   );
   check(
@@ -253,7 +255,7 @@ for (const [w, h] of [
   s = await scrollTo(600);
   check(
     `${tag} toolbar only, scrolled: its edge, no opaque fill`,
-    s.fill < 0.05 && s.edge > 0.95,
+    s.fill < 0.05 && readingEdge(s),
     state(s),
   );
   check(
@@ -266,15 +268,15 @@ for (const [w, h] of [
   await go('go-content');
   s = await scrollTo(0);
   check(
-    `${tag} toolbar + content + tabs, at rest: one surface through the content`,
-    grouped(s) && s.edge < 0.05 && near(s.prefixFill, s.fill, 0.01),
+    `${tag} toolbar + content + tabs, at rest: no extra fill over the content`,
+    undocked(s) && s.edge < 0.05,
     state(s),
   );
   const under = s.strip.top - s.toolbar.bottom;
   s = await scrollTo(Math.max(30, under - 40));
   check(
     `${tag} toolbar + content + tabs, the content under the toolbar: its edge, the strip not held yet`,
-    grouped(s) && s.progress > 0.95 && near(s.edge, 0.35, 0.01) && s.strip.top > s.toolbar.bottom,
+    undocked(s) && readingEdge(s) && s.strip.top > s.toolbar.bottom,
     state(s),
   );
   s = await scrollTo(under + 400);

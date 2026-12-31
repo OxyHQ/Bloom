@@ -643,8 +643,9 @@ pub(super) fn compile_graph(
         let rel = file.strip_prefix(&base).unwrap_or(file);
         write(&out.join(format!("{}.ts", rel.to_string_lossy())), code)?;
         if let Some(stem) = file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".bloom")) {
-            let alternative =
-                ["web", "native"].iter().any(|p| file.with_file_name(format!("{stem}.{p}.bloom")).is_file());
+            let alternative = bloom_lang::modules::PLATFORMS
+                .iter()
+                .any(|p| file.with_file_name(format!("{stem}.{p}.bloom")).is_file());
             if alternative {
                 let shim = rel.with_file_name(format!("{stem}.ts"));
                 write(&out.join(shim), &format!("export * from './{stem}.bloom';\n"))?;
@@ -730,15 +731,11 @@ pub(super) fn compile_graph(
     Ok(ok)
 }
 
-/// `X.web.bloom` or `X.native.bloom` as the `X.bloom` they are alternatives of; any other file as it is.
+/// The logical module shared by every platform alternative, including a default
+/// file with just an Android or iOS sibling.
 pub(crate) fn base_of(file: &Path) -> PathBuf {
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    for platform in [".web.bloom", ".native.bloom"] {
-        if let Some(stem) = name.strip_suffix(platform) {
-            return file.with_file_name(format!("{stem}.bloom"));
-        }
-    }
-    file.to_path_buf()
+    let Some(stem) = bloom_lang::modules::platform_base(file) else { return file.to_path_buf() };
+    file.with_file_name(format!("{}.bloom", stem.file_name().unwrap().to_string_lossy()))
 }
 
 /// The roots of the packages `package` depends on by `path:`, transitively: their modules are built
@@ -1311,9 +1308,9 @@ fn woff2(font: &Path, cache: &Path) -> Result<Option<Vec<u8>>, String> {
     Ok(if encoded { std::fs::read(&kept).ok() } else { None })
 }
 
-/// The stylesheet with each `/*needs:a,b*/ … /*end*/` part kept only when the bundle names all it
-/// needs: a node's class as a word, a value (a button style, a tone) as a string literal. The
-/// paints a page can reach.
+/// A stylesheet block lists dependencies separated by commas. Each must
+/// be present. A pipe separates alternatives within one dependency, so
+/// independent parts of a component can share a rule (`/*needs:a|b,c*/`).
 fn prune_stylesheet(css: &str, bundle: &str) -> String {
     let words: std::collections::HashSet<&str> = bundle
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
@@ -1337,7 +1334,7 @@ fn prune_stylesheet(css: &str, bundle: &str) -> String {
                 ['"', '\'', '`'].iter().any(|q| bundle.contains(&format!("{q}{n}{q}")))
             }
         };
-        if names.split(',').all(present) {
+        if names.split(',').all(|need| need.split('|').any(present)) {
             out.push_str(&body_and_rest[..end]);
         }
         rest = &body_and_rest[end + "/*end*/".len()..];
@@ -1409,6 +1406,17 @@ fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn platform_dependencies_resolve_to_the_shared_module() {
+        use std::path::Path;
+        for platform in bloom_lang::modules::PLATFORMS {
+            let alternative = format!("ui/Chat.Rows.{platform}.bloom");
+            assert_eq!(super::base_of(Path::new(&alternative)), Path::new("ui/Chat.Rows.bloom"));
+        }
+        let plain = Path::new("ui/Chat.Rows.bloom");
+        assert_eq!(super::base_of(plain), plain);
+    }
+
     #[test]
     fn the_text_face_is_preloaded_with_the_page() {
         let faces = "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n@font-face{font-family:BlomusModernus;src:url(B.woff2) format('woff2');font-weight:400;font-display:swap}\n";
@@ -1897,6 +1905,20 @@ mod tests {
                 .any(|e| e.path().extension().is_some_and(|x| x == "woff2"))
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_card_body_keeps_its_insets_without_requiring_titles_or_a_footer() {
+        let css = bloom_lang::dom_runtime::stylesheet();
+        for part in
+            ["bl-card-header", "bl-card-body", "bl-card-footer", "bl-card-title", "bl-card-description"]
+        {
+            let kept = super::prune_stylesheet(css, part);
+            assert!(kept.contains(&format!(".{part}")), "{part}");
+        }
+        let body = super::prune_stylesheet(css, "bl-card-body");
+        assert!(body.contains("padding:8px 16px"));
+        assert!(!super::prune_stylesheet(css, "bl-card").contains(".bl-card-body"));
     }
 
     #[test]

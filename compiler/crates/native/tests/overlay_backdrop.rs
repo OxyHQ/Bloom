@@ -1,8 +1,7 @@
 //! Bloom has one backdrop on Android, as on the DOM (`backdrop.ts`): every overlay in a window of its own (a sheet, a dialog's
 //! card) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the scrim, spec.glass.scrim, over the window's blur), and no overlay
-//! paints a scrim of its own. A full-screen video's black stage and the media viewer's canvas (`Gallery.kt`, opaque: the page's text read
-//! through the scrim; `gallery_close_opaque.rs`) are a stage for the media, not a backdrop, and the screensaver's window (`Screensaver.kt`)
-//! is an opaque page of its own, over nothing the person still sees.
+//! paints a scrim of its own. A full-screen video has its own black stage. The screensaver is an opaque page.
+//! Gallery uses the same backdrop when the platform can blur.
 
 use std::path::Path;
 
@@ -25,7 +24,7 @@ fn runtime() -> Vec<(String, String)> {
 fn every_overlay_window_draws_the_one_backdrop() {
     for (name, text) in runtime() {
         let opens_a_window = text.lines().any(|l| l.trim_start().starts_with("Dialog("));
-        if !opens_a_window || ["VideoControls.kt", "Gallery.kt", "Screensaver.kt"].contains(&name.as_str()) {
+        if !opens_a_window || ["VideoControls.kt", "Screensaver.kt"].contains(&name.as_str()) {
             continue;
         }
         assert!(
@@ -54,6 +53,28 @@ fn no_overlay_paints_a_scrim_of_its_own() {
     }
     let navigation = runtime().into_iter().find(|(n, _)| n == "Navigation.kt").unwrap().1;
     assert!(navigation.contains(".bloomBackdrop {"), "a navigation sheet's backdrop is Bloom's");
+}
+
+/// Changing only the platform blur radius can leave the text sharp until the
+/// next window traversal. An accessibility dump caused that redraw on a Pixel
+/// 8a. The source window must participate in each frame and release on exit.
+#[test]
+fn overlay_blur_tracks_the_presenting_scene() {
+    for (name, text) in runtime() {
+        if name == "Material.kt" {
+            assert!(text.contains("val root = presenter.rootView"));
+            assert!(text.contains("root.setRenderEffect("));
+            assert!(text.contains("PresenterBlur.update(root, window, 0)"));
+            assert!(!text.contains(".blurBehindRadius ="));
+        } else if text.contains("BloomWindowBlur(") {
+            assert!(text.contains("BloomWindowBlur(window, presenter"), "{name} must blur its presenter");
+            let (host, _) = text.split_once("Dialog(").expect("an overlay dialog");
+            assert!(
+                host.contains("val presenter = LocalView.current"),
+                "capture {name}'s presenter before the dialog"
+            );
+        }
+    }
 }
 
 /// Every window Bloom presents (a Compose `Dialog`, the keyboard overlay's `ComponentDialog`) is edge to edge through

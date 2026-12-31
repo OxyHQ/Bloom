@@ -36,12 +36,18 @@ describe('parseChord', () => {
     expect(parseChord('Mod+Space')?.key).toBe(' ');
     expect(parseChord('Mod+Plus')?.key).toBe('+');
     expect(parseChord('Mod++')?.key).toBe('+');
+    expect(parseChord(' + ')?.key).toBe('+');
+    expect(parseChord(' ctrl + shift + + ')).toMatchObject({ ctrl: true, shift: true, key: '+' });
   });
 
   it('is null for what is no chord', () => {
     expect(parseChord('Ctrl')).toBeNull();
     expect(parseChord('Page Up')).toBeNull();
     expect(parseChord('Hyper+K')).toBeNull();
+    expect(parseChord('Mod+')).toBeNull();
+    expect(parseChord('Mod++K')).toBeNull();
+    expect(parseChord('constructor')).toBeNull();
+    expect(parseChord('constructor+k')).toBeNull();
     expect(parseChord('')).toBeNull();
   });
 });

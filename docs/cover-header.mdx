@@ -27,7 +27,8 @@ CoverHeader(image: profile.coverURL, actions: Button("Change cover") { pickCover
 | `cover` | `none` | A view drawn in the band in place of the photo (a gradient, an editor); it fills the band. |
 | `actions` | `none` | Controls at the band's bottom-trailing corner, 12 in and 4 apart, over the photo. |
 | `height` | 170 (`COVER_HEADER_HEIGHT`) | The band's height. |
-| `overlap` | 45 (`COVER_HEADER_OVERLAP`, half a 90 avatar) | How far the content rises into the band, clamped to `0…height`. |
+| `cutout` | `none` | `CoverCutout(diameter:leading:)` clears the avatar box, including its gap, from the band. Match the content row's leading inset. |
+| `overlap` | Half the cutout diameter or 45 (`COVER_HEADER_OVERLAP`) without a cutout | How far the content rises into the band, clamped to `0…height`. An explicit value wins. |
 | `content` | | The trailing builder: the avatar row first, then the rest. |
 
 ## The geometry

@@ -37,12 +37,14 @@ fn the_floating_bar_draws_the_given_action() {
         navigation.contains("    action = action,\n    appearance = tabBarStyle,"),
         "the stack does not hand its action to the bar"
     );
-    // The glass capsule 12 in from the window's sides, as the DOM's (`nodes.css`' `padding: 0 12px`): the same capsule and FAB on both.
+    // The default and the panel-owned bar are both 12 from the sides. A panel
+    // can give the safe area to the enclosing toolbar without adding it twice.
     assert!(chrome.contains("  val barInset = 12.dp"), "the glass bar's inset is not the DOM's");
+    let styles = std::fs::read_to_string(path.join("../../../../../web/src/nodes.css")).unwrap();
+    let css = styles.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        std::fs::read_to_string(path.join("../../../../../web/src/nodes.css"))
-            .unwrap()
-            .contains("  padding: 0 12px max(16px, env(safe-area-inset-bottom, 0px));"),
-        "the DOM's glass bar is no longer 12 from the window's sides: change Android's with it"
+        css.contains("padding: 0 var(--bl-dock-side, 12px) var(--bl-dock-foot, max(16px, env(safe-area-inset-bottom, 0px)));"),
+        "the DOM's default bar lost its side or safe-area inset"
     );
+    assert!(css.contains("--bl-dock-side: 12px;"), "the panel bar's inset differs from the floating bar");
 }

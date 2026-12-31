@@ -1,0 +1,25 @@
+/// One centred row of overlapping portraits. The diameter and the distance
+/// between centres determine the stack's actual footprint at every count.
+public struct AvatarRow: View {
+  let count: Int
+  var size: Double = 64.0
+  var limit: Int = 5
+  let portrait: (Int, Double) -> View
+
+  public var body: some View {
+    let visible = min(count, max(1, limit))
+    if visible > 0 {
+      let intervals = Double(visible - 1)
+      ZStack {
+        for index in 0..<visible {
+          portrait(index, size)
+          .corner(.full)
+          .clipped()
+          .border(.background, .thick)
+          .layerAlignment(x: visible == 1 ? 0.5 : Double(index) / intervals, y: 0.5)
+        }
+      }
+      .frame(width: size * (1.0 + intervals * 0.69), height: size)
+    }
+  }
+}

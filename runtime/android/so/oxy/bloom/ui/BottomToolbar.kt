@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Density
@@ -80,6 +83,8 @@ class BottomToolbarMode(
   val busy: Boolean = false,
   /** What search's close (×) does in place of Bloom's (`.onClose`): the screen decides what comes next. */
   val close: (() -> Unit)? = null,
+  /** Fold the tab row away and keep the accessory in reach when scrolling. */
+  val collapseToAccessory: Boolean = false,
 ) {
   /** The reader's picture at the reply's start. */
   fun avatar(picture: DestinationAvatar?): BottomToolbarMode = copy(picture = picture)
@@ -106,11 +111,15 @@ class BottomToolbarMode(
     expand: ((String) -> Unit)? = this.expand,
     busy: Boolean = this.busy,
     close: (() -> Unit)? = this.close,
-  ) = BottomToolbarMode(kind, prompt, text, onText, picture, actions, submit, expand, busy, close)
+  ) = BottomToolbarMode(kind, prompt, text, onText, picture, actions, submit, expand, busy, close, collapseToAccessory)
 }
 
 /** `BottomToolbarMode.tabs`: the tabs on the island, the companion button beside it. */
 val BottomToolbarMode__tabs: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.tabs)
+
+/** A mini player or another accessory remains while the tabs fold away. */
+val BottomToolbarMode__tabsWithAccessory: BottomToolbarMode
+  get() = BottomToolbarMode(BottomToolbarKind.tabs, collapseToAccessory = true)
 
 /** `BottomToolbarMode.hidden`: no toolbar. */
 val BottomToolbarMode__hidden: BottomToolbarMode get() = BottomToolbarMode(BottomToolbarKind.hidden)
@@ -274,12 +283,13 @@ class BottomToolbarHost internal constructor(internal val stack: Boolean) {
   }
 
   /** The mode the toolbar takes now ([resolveBottomToolbarKind]): the declared mode itself when it holds, else the kind it gives way to. */
-  internal fun mode(): BottomToolbarMode {
+  internal fun mode(embedded: Boolean = false): BottomToolbarMode {
     val at = front()
     val request = at.key?.let { requests[it] } ?: if (stack) null else loose
     val declared = request?.mode
     val kind = resolveBottomToolbarKind(
-      declared?.kind, request?.ownBar == true, request?.keepsTabs == true, at.sheet, presentations, request?.searchClosed == true,
+      // An owned bottom toolbar hides the window's tabs, never its own children.
+      declared?.kind, !embedded && request?.ownBar == true, request?.keepsTabs == true, at.sheet, presentations, request?.searchClosed == true,
     )
     return if (declared != null && declared.kind == kind) declared else BottomToolbarMode(kind)
   }
@@ -342,13 +352,13 @@ internal fun ClaimBottomToolbar(mode: BottomToolbarMode?, ownBar: Boolean, keeps
 /** The typography of a field's words in the island: 15 on 17, so one line stands in the 48 pill and four make it 92. */
 @Composable @androidx.compose.ui.UiComposable
 private fun islandWords(color: androidx.compose.ui.graphics.Color) =
-  Font.body.copy(fontSize = 15.sp, lineHeight = BottomToolbarMetrics.LINE.sp, color = color, fontFamily = BloomFonts.sans())
+  Font.body.copy(fontSize = if (adaptiveTouch) 16.sp else 15.sp, lineHeight = BottomToolbarMetrics.LINE.sp, color = color, fontFamily = BloomFonts.sans())
 
 /** A glyph-only Button of the island (an action, Expand): Bloom's Button, plain and neutral, round. */
 @Composable @androidx.compose.ui.UiComposable
 private fun IslandGlyph(icon: IconData, label: String, onPress: () -> Unit) {
   Button(
-    content = { Icon(icon, IconSize.md) },
+    content = { Icon(icon) },
     onPress = onPress,
     style = ButtonStyle.plain,
     tint = Tone.neutral,
@@ -365,10 +375,16 @@ private fun IslandGlyph(icon: IconData, label: String, onPress: () -> Unit) {
  * the keyboard leaving with none.
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun ReplyFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, onWordsHeight: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ReplyFace(
+  mode: BottomToolbarMode,
+  field: TextFieldState,
+  focused: MutableState<Boolean>,
+  onWordsHeight: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
   val m = BottomToolbarMetrics
   val palette = fieldPalette()
-  val words = mode.text
+  val words = field.text
   val parts = replyParts(focused.value, words.isNotEmpty(), mode.picture != null, mode.actions.isNotEmpty(), mode.expand != null, mode.submit != null)
   val focusManager = LocalFocusManager.current
   val requester = remember { FocusRequester() }
@@ -399,11 +415,10 @@ internal fun ReplyFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, 
     ) {
       if (words.isEmpty()) BasicText(mode.prompt, style = islandWords(palette.placeholder), maxLines = 1)
       BasicTextField(
-        value = words,
-        onValueChange = { mode.onText?.invoke(it) },
+        state = field,
         readOnly = mode.busy,
         textStyle = islandWords(palette.text),
-        maxLines = m.MAX_LINES,
+        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = m.MAX_LINES),
         cursorBrush = SolidColor(palette.ringFocus),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         // Its own height (one line to four), not the pill's: the pill is sized from it.
@@ -418,18 +433,72 @@ internal fun ReplyFace(mode: BottomToolbarMode, focused: MutableState<Boolean>, 
     }
     if (parts.actions) {
       for (action in mode.actions) {
-        Box(Modifier.size(40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (adaptiveTouch) ChromeMetrics.touchTarget else 40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
           IslandGlyph(Icons.named(action.icon).first, action.label, action.press)
         }
       }
     }
     if (parts.expand) {
       val expand = mode.expand!!
-      Box(Modifier.padding(end = 4.dp).size(40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
-        IslandGlyph(Icons.named("arrowRightUp").first, so.oxy.bloom.std.BloomWords.expand) { expand(words) }
+      Box(Modifier.padding(end = 4.dp).size(if (adaptiveTouch) ChromeMetrics.touchTarget else 40.dp, m.PILL.dp), contentAlignment = Alignment.Center) {
+        IslandGlyph(Icons.named("arrowRightUp").first, so.oxy.bloom.std.BloomWords.expand) { expand(field.text.toString()) }
       }
     }
   }
+}
+
+/**
+ * The IME owns one buffer across keystrokes, including selection and composing
+ * spans. A toolbar may be laid out before its screen publishes the latest edit.
+ * Treat delayed echoes as acknowledgements. Only a new value from the screen
+ * (clear, restoring a draft, etc.) should replace the buffer.
+ */
+private class ToolbarEditor(text: String) {
+  val field = TextFieldState(text)
+  private var published = text
+  private var sent = text
+  private val pending = ArrayDeque<String>()
+
+  fun changed(text: String, send: ((String) -> Unit)?) {
+    if (text == sent || send == null) return
+    sent = text
+    // Bound the history if a host stops publishing or coalesces many edits.
+    if (pending.size == 32) pending.removeFirst()
+    pending.addLast(text)
+    send(text)
+  }
+
+  fun accept(text: String) {
+    if (text == published) return
+    published = text
+    if (text == sent) {
+      pending.clear()
+      return
+    }
+    while (pending.isNotEmpty()) {
+      if (pending.removeFirst() == text) return
+    }
+    sent = text
+    if (text.contentEquals(field.text)) return
+    field.edit {
+      val before = toString()
+      val start = mapOffset(before, text, selection.start)
+      val end = mapOffset(before, text, selection.end)
+      replace(0, length, text)
+      selection = TextRange(start, end)
+    }
+  }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun rememberToolbarField(mode: BottomToolbarMode): TextFieldState {
+  val editor = remember { ToolbarEditor(mode.text) }
+  val send by rememberUpdatedState(mode.onText)
+  SideEffect { editor.accept(mode.text) }
+  LaunchedEffect(editor) {
+    snapshotFlow { editor.field.text.toString() }.collect { editor.changed(it, send) }
+  }
+  return editor.field
 }
 
 /**
@@ -441,33 +510,36 @@ internal fun SearchFace(mode: BottomToolbarMode, focused: MutableState<Boolean>,
   val palette = fieldPalette()
   val requester = remember { FocusRequester() }
   LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
-  Row(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    GlyphOf(Icons.named("search").first, ChromeMetrics.searchIcon, palette.icon)
-    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-      if (mode.text.isEmpty()) BasicText(mode.prompt, style = islandWords(palette.placeholder), maxLines = 1)
-      BasicTextField(
-        value = mode.text,
-        onValueChange = { mode.onText?.invoke(it) },
-        singleLine = true,
-        textStyle = islandWords(palette.text),
-        cursorBrush = SolidColor(palette.ringFocus),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onSearch = { mode.submit?.invoke(mode.text) }),
-        modifier = Modifier
-          .padding(vertical = 4.dp)
-          .focusRequester(requester)
-          .onFocusChanged { if (focused.value != it.isFocused) focused.value = it.isFocused }
-          .semantics { contentDescription = mode.prompt },
-      )
-    }
-  }
+  val field = rememberToolbarField(mode)
+  // BasicTextField owns the full island. Its decoration shares pointer input
+  // and the IME session with the text, even over the glyph or the padding.
+  BasicTextField(
+    state = field,
+    lineLimits = TextFieldLineLimits.SingleLine,
+    textStyle = islandWords(palette.text),
+    cursorBrush = SolidColor(palette.ringFocus),
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+    onKeyboardAction = { mode.submit?.invoke(field.text.toString()) },
+    modifier = modifier.fillMaxSize().focusRequester(requester)
+      .onFocusChanged { if (focused.value != it.isFocused) focused.value = it.isFocused }
+      .semantics { contentDescription = mode.prompt },
+    decorator = { inner ->
+      Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GlyphOf(Icons.named("search").first, ChromeMetrics.searchIcon, palette.icon)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+          if (field.text.isEmpty()) BasicText(mode.prompt, style = islandWords(palette.placeholder), maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+          inner()
+        }
+      }
+    },
+  )
 }
 
 /** The companion button of a field: Bloom's Button, a 48 circle on the toolbar's glass. */
 @Composable @androidx.compose.ui.UiComposable
 internal fun IslandClose(onPress: () -> Unit) {
   Button(
-    content = { Icon(Icons.close, IconSize.md) },
+    content = { Icon(Icons.close) },
     onPress = onPress,
     style = ButtonStyle.glass,
     tint = Tone.neutral,
@@ -480,10 +552,10 @@ internal fun IslandClose(onPress: () -> Unit) {
 
 /** Send, in the companion slot while the reply has words: a 48 circle in the accent, an up arrow; it waits while [BottomToolbarMode.busy]. */
 @Composable @androidx.compose.ui.UiComposable
-internal fun IslandSend(mode: BottomToolbarMode) {
+internal fun IslandSend(mode: BottomToolbarMode, field: TextFieldState) {
   Button(
-    content = { Icon(Icons.named("arrowUp").first, IconSize.md) },
-    onPress = { mode.submit?.invoke(mode.text) },
+    content = { Icon(Icons.named("arrowUp").first) },
+    onPress = { mode.submit?.invoke(field.text.toString()) },
     style = ButtonStyle.glassProminent,
     tint = Tone.primary,
     loading = mode.busy,

@@ -119,7 +119,12 @@ export function observeDialogSize(panel: HTMLElement, content: HTMLElement): () 
     }
     panel.toggleAttribute('data-dialog-toolbar', !!(viewport && footer));
     const scroller = viewport ?? content.parentElement;
-    const heading = scroller?.querySelector('h1,h2,h3,[role="heading"]')?.textContent ?? '';
+    // A toolbar follows its content in the DOM. Its title names the step,
+    // even when the page begins with a changing balance or result count.
+    const heading =
+      scroller?.querySelector('.bl-top-toolbar-title-name')?.textContent ||
+      scroller?.querySelector('h1,h2,h3,[role="heading"]')?.textContent ||
+      '';
     const step = title !== undefined && title !== heading;
     if (scroller && step) scroller.scrollTop = 0;
     title = heading;

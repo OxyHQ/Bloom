@@ -415,7 +415,7 @@ public struct Chip: View {
   public func selected(_ value: Bool = true) -> Self { var c = self; c.isSelected = value; return c }
   /// `.onClose { remove() }`, `.onClose({ remove() }, "Remove tag")`.
   public func onClose(_ action: @escaping @MainActor () -> Void) -> Self { var c = self; c.close = action; return c }
-  public func onClose(_ action: @escaping @MainActor () -> Void, _ label: String?) -> Self {
+  public func onClose(_ action: (@MainActor () -> Void)?, _ label: String?) -> Self {
     var c = self
     c.close = action
     if let label { c.closeLabel = label }

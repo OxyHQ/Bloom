@@ -75,7 +75,8 @@ fun InputGroup(
   val shape = RoundedCornerShape(FIELD_RADIUS)
   val fill = if (isInvalid) palette.backgroundInvalid else palette.background
   val ring = if (!isInvalid && !isDisabled && focused) palette.ringFocus else Colors.transparent
-  var shell = modifier.fillMaxWidth().heightIn(min = fieldHeight(size)).bloomMaterial(shape, fill)
+  val edge = if (adaptiveTouch) maxOf(fieldHeight(size), ChromeMetrics.touchTarget) else fieldHeight(size)
+  var shell = modifier.fillMaxWidth().heightIn(min = edge).bloomMaterial(shape, fill)
   if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
   shell = shell.border(2.dp, ring, shape).onFocusChanged { focused = it.hasFocus }
   if (isDisabled) shell = shell.semantics { disabled() }
@@ -114,7 +115,7 @@ fun InputGroup(
       val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
       // An addon is at most the shell's rung tall: a Button's larger touch target never makes the shell taller (the kit's group is
       // its rung high).
-      val loose = Constraints(maxHeight = minOf(constraints.maxHeight, fieldHeight(size).roundToPx()))
+      val loose = Constraints(maxHeight = minOf(constraints.maxHeight, edge.roundToPx()))
       // The addons first, at their own width; the controls share what is left (the first one takes it all, as the kit's
       // middle child stretches).
       val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)

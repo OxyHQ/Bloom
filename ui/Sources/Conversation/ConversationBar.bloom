@@ -1,3 +1,5 @@
+import ToolbarActions
+
 // A conversation's messaging bar (docs/conversation.mdx): the screen's bottom toolbar. Over the app's `Composer` (its `chat` or `pill`
 // layout, its "+" and its microphone are the app's), the line that says why a send did not go or what the microphone is doing, and the
 // quote of the message the next one replies to; all in the reading column, centred.
@@ -12,6 +14,7 @@ public struct ConversationReply {
 
 /// The messaging bar: a notice, the reply's quote and the composer.
 public struct ConversationBar: View {
+  @Environment(\.inPanelToolbar) private var inDock
   /// The line over the composer (a failed send, the microphone transcribing); none draws no line.
   var notice: String? = none
   /// The notice is an error (in the destructive tone), not a state (muted).
@@ -22,27 +25,84 @@ public struct ConversationBar: View {
   var reply: ConversationReply? = none
   var cancelReplyLabel: String = ""
   var onCancelReply: () -> Void = {}
+  /// A bar in an overlay keeps its notice and quote legible over the conversation.
+  var floating: Bool = false
+  /// Optional compact attachment and its controls. Shares the reply row.
+  var attachment: View? = none
   /// The app's composer.
   let composer: () -> View
 
   public var body: some View {
+    let overContent = inDock || floating
     VStack(alignment: .center, spacing: .xs) {
       if let said = notice {
-        HStack(alignment: .center, spacing: .sm) {
-          Text(said).font(.sm).foreground(noticeFails ? "destructive" : "muted")
-          if let action = noticeAction { action() }
+        ConversationAccessory(floating: overContent) {
+          HStack(alignment: .center, spacing: .sm) {
+            Text(said).font(.sm).foreground(noticeFails ? "destructive" : "muted")
+            if let action = noticeAction { action() }
+          }
+          .padding(.horizontal, .md)
+          .frame(maxWidth: CONVERSATION_COLUMN)
         }
-        .padding(.horizontal, .md)
-        .frame(maxWidth: CONVERSATION_COLUMN)
       }
       if let quoted = reply {
-        ConversationReplyBar(reply: quoted, cancelLabel: cancelReplyLabel, onCancel: onCancelReply)
+        ConversationAccessory(floating: overContent, leading: attachment) {
+          ConversationReplyBar(
+            reply: quoted,
+            cancelLabel: cancelReplyLabel,
+            onCancel: onCancelReply,
+            floating: overContent,
+          )
+        }
+      } else if let attachment {
+        ConversationAccessory(floating: overContent) { attachment }
       }
-      VStack(alignment: .center, spacing: .none) { composer() }
-      .padding(.horizontal, .md)
-      .frame(maxWidth: CONVERSATION_COLUMN)
+      // Centre the column, stretch the field inside it. A drop target, overlay or focus
+      // wrapper around the composer must not turn its placeholder into its ideal width.
+      VStack(alignment: .stretch, spacing: .none) { composer() }
+      .padding(.horizontal, inDock ? .none : .md)
+      .frame(width: .full, maxWidth: CONVERSATION_COLUMN)
     }
     .frame(width: .full)
+  }
+}
+
+/// Keep each removable item on its own surface, on one line above the editor.
+private struct ConversationAccessory: View {
+  @Environment(\.inPanelToolbar) private var inDock
+  let floating: Bool
+  var leading: View? = none
+  let content: View
+
+  var body: some View {
+    if floating {
+      HStack(alignment: .center, spacing: .xs) {
+        if let leading {
+          VStack(spacing: .none) { leading }
+          .padding(.vertical, .xs)
+          .corner(.xl)
+          .glass()
+          .shrink(.never)
+        }
+        VStack(spacing: .none) { content }
+        .padding(.vertical, .xs)
+        .corner(.xl)
+        .glass()
+        .grow()
+        .basis(.none)
+        .shrink(.normal)
+      }
+      .padding(.horizontal, inDock ? .none : .md)
+      .frame(maxWidth: CONVERSATION_COLUMN)
+    } else if let leading {
+      HStack(alignment: .center, spacing: .xs) {
+        leading
+        content
+      }
+      .frame(maxWidth: CONVERSATION_COLUMN)
+    } else {
+      content
+    }
   }
 }
 
@@ -51,6 +111,7 @@ public struct ConversationReplyBar: View {
   let reply: ConversationReply
   let cancelLabel: String
   let onCancel: () -> Void
+  var floating: Bool = false
 
   public var body: some View {
     HStack(alignment: .center, spacing: .sm) {
@@ -63,11 +124,11 @@ public struct ConversationReplyBar: View {
       Button(Icon(.close).size(.sm))
       .style(.plain)
       .tint(.neutral)
-      .size(.compact)
+      .size(floating ? .regular : .compact)
       .label(cancelLabel)
       .onPress { onCancel() }
     }
-    .padding(.horizontal, .lg)
+    .padding(.horizontal, floating ? .sm : .lg)
     .frame(maxWidth: CONVERSATION_COLUMN)
   }
 }

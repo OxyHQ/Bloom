@@ -68,6 +68,13 @@ describe.each([
   });
 });
 
+it('insets both toolbar control rows on physical edges without moving their backgrounds', () => {
+  const css = flat(nodes);
+  expect(css).toContain(
+    '.bl-top-toolbar:not([data-safe-area="off"]), .bl-bottom-toolbar-screen:not([data-bottom-toolbar-foot="bleed"]) > .bl-screen-bottom-toolbar { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }',
+  );
+});
+
 describe('the formula', () => {
   const formula = topInsetAfterGap('var(--bl-panel-gap)');
 

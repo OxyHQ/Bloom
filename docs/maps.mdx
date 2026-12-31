@@ -91,6 +91,54 @@ one at the bottom leading corner, across from it, whatever `overlayAlignment` sa
 provider's package draws them (a layer of the stack, `.layerAlignment(x: 0, y: 1)`, which takes no press outside its view). Controls and buttons a screen
 lays over its map (zoom, a "Search this area") are the screen's own stack around the `MapView`.
 
+## Offline tiles and independent controls
+
+Import `MapOverlays` for a bounded, north-up `RasterMap` on the web, Android and iOS.
+All of the images and coordinates come from the app. It can draw a route supplied
+as a sequence of points. The caller computes the route and provides its attribution.
+
+```bloom
+RasterMap(
+  camera: camera,
+  bounds: coverage,
+  layers: [
+    RasterMapLayer(source: "coast", bounds: coverage, columns: 4, rows: 4),
+    RasterMapLayer(source: "port", bounds: detail, columns: 3, rows: 3, minimumZoom: 13.0),
+  ],
+  padding: layout.insets(visible: showingPlaces),
+  obscured: layout.coversCanvas,
+  zoomAtGesture: true,
+  markers: places,
+  selectedId: selection,
+  minimumSeparation: 50.0,
+  markerHitRadius: 22.0,
+  route: path,
+) { point in PlaceButton(point: point) }
+```
+
+Use Web Mercator bounds. A single image uses the source name. A grid uses
+`coast-0-0` for the north-west tile, then increments the column toward the east and the
+row toward the south. `tilePixels` gives the nominal edge in pixels and `gutter` the
+extra image border at each edge. Layers are drawn in order once the camera reaches
+their `minimumZoom`. The view mounts only tiles near the viewport. The app can switch
+the layer array for night artwork while keeping its camera.
+
+Keep a `RasterCamera(center:zoom:)` in state. `move(to:zoom:)`, `fitBounds(_:margin:)`
+and `zoom(by:)` change its position. `canZoomIn` and `canZoomOut` let the controls
+reflect its limits. A `RasterMapRoute(points:color:width:)` follows the same projection
+as the tiles and markers.
+
+By default, zoom uses the camera center. Set `zoomAtGesture: true` to keep the
+point under a double tap, the start of a pinch or a Ctrl-wheel gesture in
+place. Zoom limits and the coverage bounds still apply. The zoom buttons
+continue to use the camera center.
+
+Add the width of any floating controls to the corresponding padding edge.
+`markerHitRadius` protects the entire hit target at that edge. The selected marker
+has priority when projected points are close together. Set `obscured` while a full
+inspector covers the canvas. [CanvasPanels](app-shell-panels.mdx#a-floating-inspector-on-a-canvas)
+shares the available rectangle with the inspector and its search toolbar.
+
 ## Platforms
 
 - **Web**: maplibre-gl 6.21.0, vendored (`runtime/web/src/vendor`), loaded as a chunk of its own the first time a map is drawn, with its

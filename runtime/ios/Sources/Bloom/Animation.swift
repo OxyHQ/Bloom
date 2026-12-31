@@ -2,6 +2,36 @@
 // and keyframes (`KeyframeTrack.opacity(from:_:)`): values, which BloomUI's `.animation` and `.keyframes` play. Named `BloomAnimation`,
 // `BloomKeyframe` and `BloomKeyframeTrack` here (Renames.swift): SwiftUI has its own.
 import Foundation
+#if canImport(QuartzCore) && os(iOS)
+import QuartzCore
+
+@MainActor
+private final class DisplayFrame: NSObject {
+  let completion: CheckedContinuation<Double, Never>
+
+  init(_ completion: CheckedContinuation<Double, Never>) {
+    self.completion = completion
+    super.init()
+    // The link retains its target until the one callback invalidates it.
+    CADisplayLink(target: self, selector: #selector(tick(_:))).add(to: .main, forMode: .common)
+  }
+
+  @objc func tick(_ link: CADisplayLink) {
+    let ms = link.timestamp * 1000
+    link.invalidate()
+    completion.resume(returning: ms)
+  }
+}
+#endif
+
+@MainActor public func nextDisplayFrame() async throws -> Double {
+  #if canImport(QuartzCore) && os(iOS)
+  return await withCheckedContinuation { _ = DisplayFrame($0) }
+  #else
+  try? await Task.sleep(nanoseconds: 16_000_000)
+  return ProcessInfo.processInfo.systemUptime * 1000
+  #endif
+}
 
 public struct BloomAnimation: Sendable, Equatable, Hashable {
   public let duration: Double

@@ -37,7 +37,7 @@ fn a_group_is_exactly_as_high_as_a_button_alone() {
     }
     let button = function(&text, "internal fun ChromeButton(");
     assert!(
-        button.contains("val control = chromeControl"),
+        button.contains("val control = toolbarControl(joined)"),
         "a button's side is not the control size where it stands:\n{button}"
     );
     assert!(button.contains("val side = control.roundToPx()"), "{button}");
@@ -50,8 +50,33 @@ fn the_control_size_is_the_regular_buttons_and_md_in_a_search_plate() {
     // beside it on Mention's profile were 44 and 36 on Android.
     let text = chrome();
     let at = text.find("internal val chromeControl: Dp").expect("chromeControl");
-    let body: String = text[at..].lines().take(3).collect::<Vec<_>>().join("\n");
-    assert!(body.contains("if (LocalBottomToolbarSearchControls.current) Space._36 else buttonRung(ButtonSize.regular).first"), "{body}");
+    let body = text[at..].split("\n}").next().unwrap();
+    assert!(body.contains("@Composable get() = toolbarControl()"), "{body}");
+    assert!(
+        body.contains("LocalBottomToolbarSearchControls.current -> buttonRung(ButtonSize.md).first"),
+        "{body}"
+    );
+    assert!(body.contains("LocalFloatingBottomToolbarInput.current -> dockControlEdge.dp"), "{body}");
+    assert!(body.contains("joined -> dockActionEdge.dp"), "{body}");
+    assert!(body.contains("else -> ChromeMetrics.control"), "{body}");
+    assert!(text.contains("if (adaptiveTouch) touchTarget else buttonRung(ButtonSize.regular).first"));
+    assert!(text.contains("if (adaptiveTouch) islandEdge else outerDiscEdge"));
+    assert!(text.contains("topToolbarTop + control + topToolbarGap"));
+    assert!(text.contains("val touchTarget = 48.dp"));
+}
+
+#[test]
+fn the_tab_rail_reserves_the_scaled_line_and_the_folded_targets() {
+    let text = chrome();
+    for part in [
+        "if (adaptiveTouch) touchTarget else foldedBarHeight",
+        "navWidth - m.touchTarget * items.size - m.rowPad * 2",
+        "if (bare || touch) m.bareIcon else m.tabIcon",
+        "if (touch) 11.sp else m.tabLabel.sp",
+        "with(LocalDensity.current) { labelLine.toDp() }",
+    ] {
+        assert!(text.contains(part), "{part} missing in Chrome.kt");
+    }
 }
 
 #[test]
@@ -63,11 +88,29 @@ fn a_quiet_button_in_a_toolbar_or_a_group_is_one_component() {
     )
     .unwrap();
     assert!(
-        views.contains("if (LocalButtonGroup.current || (LocalTopToolbarControls.current && !prominent)) {\n    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)"),
+        views.contains("if (LocalButtonGroup.current || (LocalTopToolbarControls.current && !prominent)) {\n    ChromeButton("),
         "a quiet Button alone in a toolbar and a Button in a group are not the same ChromeButton"
     );
+    assert!(
+        views.contains(
+            "iconSize = iconSize, disabled = disabled, loading = loading, onLongPress = onLongPress"
+        )
+    );
+    assert!(chrome().contains("body.bloomNodePress(onPress, onLongPress, enabled = !disabled && !loading"));
     assert!(
         views.contains("val prominent = ((style == ButtonStyle.solid || style == ButtonStyle.glassProminent) && tint != Tone.neutral) || colors != null || inverted"),
         "a prominent Button in a toolbar loses its tint"
     );
+}
+
+#[test]
+fn a_menu_follows_its_row_when_the_editor_grows() {
+    let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
+    let flex = std::fs::read_to_string(ui.join("FlexRow.kt")).unwrap();
+    let anchor = flex.split("fun Modifier.menuTriggerAlignment()").nth(1).unwrap().lines().next().unwrap();
+    assert!(anchor.contains("alignX = Alignment.Start") && !anchor.contains("align ="), "{anchor}");
+    for engine in ["Controls.kt", "GlassMenu.kt"] {
+        let file = std::fs::read_to_string(ui.join(engine)).unwrap();
+        assert!(file.contains("modifier.menuTriggerAlignment()"), "{engine}");
+    }
 }

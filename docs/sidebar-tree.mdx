@@ -10,6 +10,16 @@ Two parts of BloomUI's `Sidebar` module (`ui/Sources/Sidebar`, `import Sidebar`)
 
 ## Logo above the controls
 
+For a list-and-detail workspace, [use the panel's navigation](app-shell-panels.mdx#sidebar-list-and-reader)
+to keep the sidebar, rail and reading pane in sync. When you own the column yourself,
+`Sidebar(columnToolbar:)` provides a header slot in docked and rail layouts.
+The closure receives the visible collapsed state. `SidebarToggle` uses the same
+`SidebarState` as the column. With `held: true` it opens the temporary menu
+without changing the preferred width. The button keeps its symbol and changes
+its accessible name and expanded state. Reserve Close for the temporary menu.
+See [choosing a rail](app-shell-panels.mdx#choosing-a-rail) for the spacing
+between a compact column and the first panel.
+
 Use `contentAlignment: .top` to keep the logo in its own row above the controls when the sidebar expands or collapses.
 Declare the main action on the sidebar so it can size the collapsed column. The account menu can stay in `footer`.
 
@@ -29,6 +39,15 @@ Use `sidebarWidth(.md, collapsed: sidebar.collapsed)` for the shell's column. At
 sidebar with a primary action is 64 wide. Its 40-square destinations, mode toggle and expand control
 share the centre of the 50-wide action. Pass `glyph:` for its centred 28-point icon. The compact action uses a 20-point glyph. A custom `icon:` builder still works for a nonstandard mark. Without a primary action, pass `hasAction: false` to
 `sidebarWidth` for a 54-wide column. The existing `.start` and `.center` arrangements keep their sizing.
+
+To group a short library under named destinations, pass `railLabels: .visible`
+to both `Sidebar` and `sidebarWidth`. The labelled rail is 72 points wide.
+Use `SidebarNavItem.railLabel` for a shorter caption and `railParent` for the
+destination that represents a nested folder or album. A row with `inRail: false`
+remains available from the menu. Without a parent, it joins the rail while current.
+The accessible name retains the full label and unread status. A positive badge
+with `trailingCount: true` appears at the end of the expanded row and follows
+the icon when folded.
 
 ## The menu button
 

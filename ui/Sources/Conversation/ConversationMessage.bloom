@@ -1,0 +1,218 @@
+import AppShell
+import JumboEmoji
+
+/// The speaker image occupies the outer column of a group message.
+public let CONVERSATION_AUTHOR_SIZE = 32.0
+
+/// A turn's check never gets a second, competing press target.
+public struct MessageSelectionMark: View {
+  public let marked: Bool
+
+  public var body: some View {
+    Icon(marked ? .checkboxCircleFill : .checkboxBlankCircle)
+    .size(.xl)
+    .foreground(marked ? .primary : .muted.opacity(0.6))
+    .accessibilityHidden(true)
+    .keyframes(BUBBLE_GROW, marked)
+  }
+}
+
+/// One keyed direct or group message. Only the last balloon in a run has
+/// a tail and a portrait. The message, lifted preview and reaction share
+/// the same measured content. The delivery animation includes its status.
+public struct ConversationMessage: View {
+  public let key: String
+  public let mine: Bool
+  public let continues: Bool
+  public let endsRun: Bool
+  public var entering: Bool = false
+  public var date: String = ""
+  public var author: String = ""
+  public var portrait: (() -> View)? = none
+  public var portraitLabel: String = ""
+  public var onPortrait: (() -> Void)? = none
+  public let text: String
+  public var quote: String = ""
+  /// Additional content within the text balloon, such as a voice note.
+  public var inlineContent: (() -> View)? = none
+  /// Media without the padding of a balloon, such as a photograph.
+  public var media: (() -> View)? = none
+  public var footer: (() -> View)? = none
+  public var allowJumbo: Bool = false
+  public let label: String
+  public let menuLabel: String
+  public let actions: [MessageMenuAction]
+  public let selection: ItemSelection
+  @Binding public var menu: String
+  public var reactions: [String] = []
+  public var reaction: String = ""
+  public var reactionLabel: String = ""
+  public var editReactionLabel: String = ""
+  public var picker: MessageReactionPicker? = none
+  public var onReact: ((String) -> Void)? = none
+  public var onOpen: (() -> Void)? = none
+
+  private func present(_ visible: Bool) {
+    if visible { menu = key } else if menu == key { menu = "" }
+  }
+
+  private func content() -> some View {
+    let jumbo = allowJumbo &&
+      quote.isEmpty &&
+      inlineContent == none &&
+      media == none ? jumboEmojiCount(text) : 0
+    VStack(alignment: mine ? .trailing : .leading, spacing: .xs) {
+      if jumbo > 0 {
+        ThreadJumboEmoji(words: text, count: jumbo)
+      } else if !text.isEmpty || !quote.isEmpty || inlineContent != none {
+        MessageBalloon(mine: mine, tail: endsRun && media == none) {
+          if !quote.isEmpty { Text(quote).font(.body2).lineLimit(1).opacity("85") }
+          if !text.isEmpty { Text(text).font(.headline).weight(.regular) }
+          if let inlineContent { inlineContent() }
+        }
+      }
+      if let media { media() }
+    }
+  }
+
+  private func speaker() -> some View {
+    if let portrait {
+      if let open = onPortrait {
+        Button { portrait().accessibilityHidden(true) }
+        .iconOnly()
+        .style(.plain)
+        .shape(.circle)
+        .label(portraitLabel)
+        .onPress { open() }
+      } else {
+        portrait().accessibilityHidden(true)
+      }
+    } else {
+      EmptyView()
+    }
+  }
+
+  private func message(_ selecting: Bool, _ marked: Bool) -> some View {
+    VStack(alignment: mine ? .trailing : .leading, spacing: .xs) {
+      if !author.isEmpty {
+        Text(author)
+        .font(.caption1)
+        .foreground(.muted)
+        .lines(1)
+        .padding(.leading, .lg)
+        .opacity(menu == key ? .transparent : .opaque)
+      }
+      MessageContextMenu(
+        content(),
+        actions,
+        {
+          label: menuLabel,
+          reactionLabel: reactionLabel,
+          speaker: !mine && endsRun ? portrait : none,
+          reactions: reactions,
+          selected: reaction,
+          selection: selecting ? marked : none,
+          picker: picker,
+          mine: mine,
+          onReact: onReact,
+          onOpen: selecting ? { selection.toggle(key) } : onOpen,
+        },
+      )
+      .label(label)
+      .presented(Binding(get: (menu == key), set: { visible in present(visible) }))
+    }
+    .padding(.top, reaction.isEmpty || !author.isEmpty ? .none : .lg)
+    .padding(mine ? .leading : .trailing, .xxl)
+    .overlay(
+      Group {
+        if menu != key && !reaction.isEmpty {
+          MessageReaction(
+            mark: reaction,
+            selecting: selecting,
+            mine: mine,
+            label: editReactionLabel,
+            onPress: { if selecting { selection.toggle(key) } else { present(true) } },
+          )
+        }
+      },
+      mine ? .topLeading : .topTrailing,
+    )
+  }
+
+  public var body: some View {
+    let selecting = !selection.ids.isEmpty
+    let marked = selection.ids.contains(key)
+    let beforeBubble: Space = !author.isEmpty ? .xl : (reaction.isEmpty ? .none : .lg)
+    VStack(alignment: .center, spacing: .sm) {
+      if !date.isEmpty { ChatTranscript(label: date, style: .plain) }
+      MessageLine(
+        mine: mine,
+        group: portrait != none,
+        endsRun: endsRun,
+        selecting: selecting,
+        selectionControl: { MessageSelectionMark(marked: marked).padding(.top, beforeBubble) },
+        portrait: { speaker() },
+      ) { message(selecting, marked) }
+      if let footer { footer() }
+    }
+    .padding(.horizontal, .lg)
+    .padding(.top, continues ? .xxs : .sm)
+    .padding(.bottom, .xxs)
+    .frame(width: .full)
+    .onTap { _ in if selecting { selection.toggle(key) } }
+    .anchor(mine ? .bottomTrailing : .bottomLeading)
+    .keyframes(mine ? OUTGOING_LIFT : INCOMING_LIFT, entering)
+    .keyframes(BUBBLE_GROW, entering)
+    .keyframes(BUBBLE_APPEAR, entering)
+    .selectionItem(key)
+  }
+}
+
+/// A photograph in the reader uses the same dimensions in a local album
+/// and after an attachment download. Ratio comes from the media metadata.
+public func conversationPhotoWidth() -> Double {
+  threadSplit() ? 288.0 : (Viewport.shared.fits(370.0) ? 242.0 : 198.0)
+}
+
+public struct ConversationPhoto: View {
+  public let source: String
+  public let ratio: Double
+
+  public var body: some View {
+    Image(source)
+    .contentFit(.cover)
+    .frame(width: conversationPhotoWidth())
+    .aspectRatio(ratio)
+    .corner(.xl)
+    .clipped()
+  }
+}
+
+/// Product actions sit between copying and selecting. Hiding a row also
+/// removes its separator. Unsupported operations must not open a dead menu.
+public func conversationMessageActions(
+  _ words: ConversationMenuWords,
+  reply: (() -> Void)? = none,
+  copy: (() -> Void)? = none,
+  extra: [MessageMenuAction] = [],
+  select: () -> Void,
+) -> [MessageMenuAction] {
+  var actions: [MessageMenuAction] = []
+  if let reply {
+    actions.append(MessageMenuAction(label: words.reply, icon: .replyLine, onPress: reply))
+  }
+  if let copy {
+    actions
+    .append(
+      MessageMenuAction(
+        label: words.copy,
+        icon: .fileCopy,
+        startsGroup: !actions.isEmpty,
+        onPress: copy,
+      ),
+    )
+  }
+  return actions +
+    extra +
+    [MessageMenuAction(label: words.select, icon: .checkboxCircleLine, onPress: select)]
+}

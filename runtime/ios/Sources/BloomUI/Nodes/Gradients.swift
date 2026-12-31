@@ -22,6 +22,17 @@ public typealias Gradient = SwiftUI.Gradient
 /// SwiftUI's unit point, for a `RadialGradient`'s `center: UnitPoint(x: 0.37, y: 0.32)` off the named points.
 public typealias UnitPoint = SwiftUI.UnitPoint
 
+/// A stop made in Bloom retains its colour role until the paint resolves
+/// in the current view. Native SwiftUI stops remain usable by system views.
+public struct BloomGradientStop: Hashable, Sendable {
+  let color: BloomColor
+  let location: Double
+  public init(color: BloomColor, location: Double) {
+    self.color = color
+    self.location = location
+  }
+}
+
 /// `LinearGradient(colors: [.vivid, end], startPoint: .top, endPoint: .bottom)`: Bloom's gradient node, a view and a shape style.
 public struct LinearGradient: View, ShapeStyle {
   enum Paint: Hashable, Sendable {
@@ -29,6 +40,7 @@ public struct LinearGradient: View, ShapeStyle {
     case colors([BloomColor])
     /// SwiftUI's stops, as given.
     case stops([SwiftUI.Gradient.Stop])
+    case themed([BloomGradientStop])
   }
 
   private let paint: Paint
@@ -37,6 +49,12 @@ public struct LinearGradient: View, ShapeStyle {
 
   public init(colors: [BloomColor], startPoint: UnitPoint, endPoint: UnitPoint) {
     self.paint = .colors(colors)
+    self.startPoint = startPoint
+    self.endPoint = endPoint
+  }
+
+  public init(stops: [BloomGradientStop], startPoint: UnitPoint, endPoint: UnitPoint) {
+    self.paint = .themed(stops)
     self.startPoint = startPoint
     self.endPoint = endPoint
   }
@@ -77,6 +95,8 @@ public struct LinearGradient: View, ShapeStyle {
     switch paint {
     case .colors(let colors):
       given = zip(colors.map { palette.color($0) }, BloomGradientStops.even(colors.count)).map { ($0, $1) }
+    case .themed(let stops):
+      given = stops.map { (palette.color($0.color), $0.location) }
     case .stops(let stops):
       given = stops.map { ($0.color, Double($0.location)) }
     }
@@ -109,6 +129,13 @@ public struct RadialGradient: View, ShapeStyle {
 
   public init(colors: [BloomColor], center: UnitPoint, startRadius: Double, endRadius: Double) {
     self.paint = .colors(colors)
+    self.center = center
+    self.startRadius = startRadius
+    self.endRadius = endRadius
+  }
+
+  public init(stops: [BloomGradientStop], center: UnitPoint, startRadius: Double, endRadius: Double) {
+    self.paint = .themed(stops)
     self.center = center
     self.startRadius = startRadius
     self.endRadius = endRadius

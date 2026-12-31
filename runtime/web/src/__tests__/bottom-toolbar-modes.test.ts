@@ -11,16 +11,21 @@ import {
   $signal,
   BottomBar,
   BottomSheet,
+  BottomToolbar,
   Button,
   barTab,
   coverBottomToolbar,
   installRoutes,
   localeChanged,
+  m$accessory,
   m$bottomToolbar,
   m$bottomToolbarMode,
   m$colorPreset,
   m$colorScope,
+  m$id,
   m$onSearch,
+  m$selection,
+  m$padding,
   m$safeAreaPadding,
   m$sizing,
   m$stepsAsideForFullScreen,
@@ -32,6 +37,7 @@ import {
   TopToolbar,
   VStack,
 } from '../index';
+import { bottomAccessoryHide, bottomAccessoryShow } from '../bottom-accessory';
 import type { BottomToolbarModeValue } from '../bottom-toolbar-mode';
 import type { Getter } from '../reactive';
 import { Gallery, m$fullScreenCover } from '../gallery';
@@ -106,6 +112,39 @@ function reply(
 ): Getter<BottomToolbarModeValue> {
   return $r(() => ({ kind: 'reply', prompt: 'Reply to @nate', text: text(), onText, ...extra }));
 }
+
+describe('safe area padding', () => {
+  it('adds cutouts to directional margins before or after regular padding', () => {
+    const first = m$safeAreaPadding(m$padding(VStack(), 'horizontal', 20), 'horizontal');
+    const second = m$padding(m$safeAreaPadding(VStack(), 'horizontal'), 'horizontal', 20);
+    for (const v of [first, second]) {
+      expect(v.style.paddingInlineStart).toContain('20px + var(--bl-safe-inline-start)');
+      expect(v.style.paddingInlineEnd).toContain('20px + var(--bl-safe-inline-end)');
+      expect(v.style.getPropertyValue('--bl-safe-left')).toBe('env(safe-area-inset-left, 0px)');
+      expect(v.style.getPropertyValue('--bl-safe-right')).toBe('env(safe-area-inset-right, 0px)');
+    }
+  });
+
+  it('keeps the base length when the edge or the padding changes', async () => {
+    const [edge, change] = $signal('top');
+    const [length, resize] = $signal(8);
+    const view = m$safeAreaPadding(m$padding(VStack(), 'top', length), edge);
+    // jsdom reorders env() arguments inside calc(). Check the axis and the
+    // base here. The browser geometry test checks the actual computed sum.
+    expect(view.style.paddingTop).toMatch(/8px \+ env\(.*safe-area-inset-top/);
+    resize(16);
+    await settle();
+    expect(view.style.paddingTop).toMatch(/16px \+ env\(.*safe-area-inset-top/);
+    change('bottom');
+    await settle();
+    expect(view.style.paddingTop).toBe('16px');
+    expect(view.style.paddingBottom).toContain('safe-area-inset-bottom');
+    change('top');
+    await settle();
+    expect(view.style.paddingBottom).toBe('');
+    expect(view.style.paddingTop.match(/env/g)).toHaveLength(1);
+  });
+});
 
 describe('one toolbar', () => {
   it('lends the active screen theme to external tabs without recolouring the shell', async () => {
@@ -360,14 +399,16 @@ describe('the reply composer', () => {
   });
 
   it('is drawn as §10 measures it: a 48 pill 8 from the sides and 22 above the gesture area, growing to 4 lines, riding the keyboard 12 above it', () => {
-    expect(css).toMatch(
-      /\.bl-bottom-bar:is\(\[data-shape="search"\], \[data-shape="reply"\]\) > \.bl-bottom-dock \{ align-items: flex-end; gap: 8px; padding: 0 8px calc\(22px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
+    // A standalone bar keeps its original geometry. A panel supplies its
+    // own values for the same variables when it hosts the bar.
+    expect(css).toContain(
+      '.bl-bottom-bar:is([data-shape="search"], [data-shape="reply"]) > .bl-bottom-dock { align-items: flex-end; gap: 8px; padding: 0 var(--bl-dock-side, 8px) var(--bl-dock-foot, calc(22px + env(safe-area-inset-bottom, 0px))); }',
     );
-    expect(css).toMatch(
-      /\.bl-bottom-bar:is\(\[data-shape="search"\], \[data-shape="reply"\]\) \.bl-bottom-island \{ --bl-island-basis: 100%; --bl-island-height: 48px; --bl-island-radius: 24px;/,
+    expect(css).toContain(
+      '.bl-bottom-bar:is([data-shape="search"], [data-shape="reply"]) .bl-bottom-island { --bl-island-basis: 100%; --bl-island-height: var(--bl-field-edge, 48px); --bl-island-radius: calc(var(--bl-field-edge, 48px) / 2);',
     );
-    expect(css).toMatch(
-      /\.bl-bottom-bar\[data-shape="reply"\] \.bl-bottom-island \{ --bl-island-height: auto; min-block-size: 48px; \}/,
+    expect(css).toContain(
+      '.bl-bottom-bar[data-shape="reply"] .bl-bottom-island { --bl-island-height: auto; min-block-size: var(--bl-field-edge, 48px); }',
     );
     expect(css).toMatch(
       /\.bl-bottom-reply-field \{[^}]*field-sizing: content;[^}]*max-block-size: calc\(22px \* 4\);/,
@@ -376,11 +417,13 @@ describe('the reply composer', () => {
     expect(css).toMatch(
       /\.bl-bottom-search-field, \.bl-bottom-reply \{[^}]*padding-inline: 12px 4px;/,
     );
-    expect(css).toMatch(
-      /\.bl-bottom-companion :is\(\.bl-bottom-send, \.bl-bottom-close\) \{ inline-size: 48px; block-size: 48px;/,
+    expect(css).toContain(
+      '.bl-bottom-companion :is(.bl-bottom-send, .bl-bottom-close) { inline-size: var(--bl-field-edge, 48px); block-size: var(--bl-field-edge, 48px);',
     );
-    expect(css).toMatch(
-      /\.bl-bottom-bar\[data-focused\]:is\(\[data-shape="search"\], \[data-shape="reply"\]\) > \.bl-bottom-dock \{ translate: 0 calc\(-1 \* max\(0px, var\(--bl-keyboard-inset, 0px\) \+ 12px - 22px - env\(safe-area-inset-bottom, 0px\)\)\);/,
+    expect(css).toContain('--bl-toolbar-foot: max(env(safe-area-inset-bottom, 0px), 12px);');
+    expect(css).toContain('padding-bottom: var(--bl-toolbar-foot);');
+    expect(css).toContain(
+      '.bl-bottom-bar[data-focused]:is([data-shape="search"], [data-shape="reply"]) > .bl-bottom-dock { translate: 0 calc(-1 * max(0px, var(--bl-keyboard-inset, 0px) + 12px - var(--bl-toolbar-foot, 0px) - var(--bl-dock-foot, calc(22px + env(safe-area-inset-bottom, 0px)))));',
     );
   });
 });
@@ -420,6 +463,7 @@ describe('the companion slot', () => {
     expect(bar().dataset.companion).toBe('search');
     expect(companion('tabs')?.hasAttribute('data-shown')).toBe(false);
     const input = layer('.bl-bottom-search-field')!.querySelector('input')!;
+    expect(input.labels?.[0]).toBe(layer('.bl-bottom-search-field'));
     expect(document.activeElement).toBe(input);
     input.value = 'bloom';
     input.dispatchEvent(new Event('input'));
@@ -827,6 +871,297 @@ describe('the content’s safe area at the foot', () => {
   });
 });
 
+describe('folding to an accessory', () => {
+  const playerTabs: BottomToolbarModeValue = { kind: 'tabs', collapseToAccessory: true };
+  const part = (selector: string) => {
+    const element = bar().querySelector<HTMLElement>(selector);
+    if (!element) throw new Error(`Missing bottom toolbar part ${selector}`);
+    return element;
+  };
+  const scroll = (y: number) => {
+    document.documentElement.scrollTop = y;
+    document.dispatchEvent(new Event('scroll'));
+  };
+
+  it.each(['direct', 'wrapped'])(
+    'the %s panel bar follows only its viewport and restores search focus',
+    async (kind) => {
+      const [mode, setMode] = $signal(playerTabs);
+      const shelf = ScrollView(Text('Albums'));
+      shelf.classList.add('bl-scroll-area-horizontal');
+      const pane = ScrollView(shelf);
+      const other = ScrollView(Text('Queue'));
+      const pan = (box: HTMLElement, y: number) => {
+        box.scrollTop = y;
+        box.dispatchEvent(new Event('scroll'));
+      };
+      for (const box of [shelf, pane, other]) {
+        Object.defineProperty(box, 'clientHeight', { value: innerHeight });
+      }
+      const dispose = mount(() => {
+        const toolbar = BottomBar(barTab('Home', 'home', 'M0 0'));
+        m$accessory(toolbar, Button('Play'));
+        m$onSearch(toolbar, () =>
+          setMode({ kind: 'search', prompt: 'Search', close: () => setMode(playerTabs) }),
+        );
+        const dock = kind === 'direct' ? toolbar : m$id(BottomToolbar(toolbar), 'app-shell-dock');
+        return VStack(
+          m$bottomToolbar(m$bottomToolbarMode(pane, mode), dock, {
+            scope: 'panel',
+            placement: 'overlay',
+          }),
+          other,
+        );
+      }, document.body);
+      try {
+        await settle();
+        const folded = () => bar().hasAttribute('data-accessory-only');
+        scroll(140);
+        pan(other, 150);
+        pan(shelf, 160);
+        expect(folded()).toBe(false);
+        pan(pane, 180);
+        expect(folded()).toBe(true);
+        pan(shelf, 0);
+        pan(other, 0);
+        scroll(0);
+        expect(folded()).toBe(true);
+        pan(pane, 0);
+        expect(folded()).toBe(false);
+        const trigger = part('.bl-bottom-search-button');
+        trigger.click();
+        await settle();
+        const field = part('.bl-bottom-island input');
+        expect(document.activeElement).toBe(field);
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settle();
+        expect(bar().dataset.mode).toBe('tabs');
+        expect(document.activeElement).toBe(trigger);
+      } finally {
+        scroll(0);
+        dispose();
+      }
+    },
+  );
+
+  it('leaves a covered tab in charge of its own scrolling content', async () => {
+    const [route, select] = $signal('photos');
+    const photos = ScrollView(Text('Photos'));
+    const albums = ScrollView(Text('Albums'));
+    const dispose = mount(() => {
+      const toolbar = m$selection(
+        BottomBar(barTab('Photos', 'photos', 'M0 0'), barTab('Albums', 'albums', 'M1 1')),
+        [route, select],
+      );
+      return m$bottomToolbar(VStack(photos, albums), toolbar, {
+        scope: 'panel',
+        placement: 'overlay',
+      });
+    }, document.body);
+    try {
+      await settle();
+      Object.defineProperty(photos, 'clientHeight', { value: innerHeight });
+      photos.scrollTop = 390;
+      photos.dispatchEvent(new Event('scroll'));
+      expect(bar().hasAttribute('data-minimized')).toBe(true);
+      select('albums');
+      photos.hidden = true;
+      await settle();
+      expect(bar().hasAttribute('data-minimized')).toBe(false);
+      expect(photos.scrollTop).toBe(390);
+      expect(albums.scrollTop).toBe(0);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('opens on an accepted tab change and restores each position inside a shared pane', async () => {
+    const [route, select] = $signal('home');
+    const pane = ScrollView(Text('Feed'));
+    const other = ScrollView(Text('Neighbouring panel'));
+    for (const box of [pane, other]) {
+      Object.defineProperty(box, 'clientHeight', { value: innerHeight });
+    }
+    const dispose = mount(() => {
+      const toolbar = m$selection(
+        BottomBar(barTab('Home', 'home', 'M0 0'), barTab('Activity', 'activity', 'M1 1')),
+        [route, select],
+      );
+      return VStack(
+        m$bottomToolbar(pane, toolbar, { scope: 'panel', placement: 'overlay' }),
+        other,
+      );
+    }, document.body);
+    const read = (box: HTMLElement, top: number) => {
+      box.scrollTop = top;
+      box.dispatchEvent(new Event('scroll'));
+    };
+    try {
+      await settle();
+      read(pane, 480);
+      read(other, 700);
+      const original = bar();
+      expect(original.hasAttribute('data-minimized')).toBe(true);
+      select('activity');
+      await settle();
+      expect(bar()).toBe(original);
+      expect(original.hasAttribute('data-minimized')).toBe(false);
+      expect(pane.scrollTop).toBe(0);
+      read(pane, 320);
+      select('home');
+      await settle();
+      expect(pane.scrollTop).toBe(480);
+      // The resulting scroll event is a restoration, not a downward gesture.
+      pane.dispatchEvent(new Event('scroll'));
+      expect(original.hasAttribute('data-minimized')).toBe(false);
+      select('activity');
+      await settle();
+      expect(pane.scrollTop).toBe(320);
+      expect(other.scrollTop).toBe(700);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each(['Escape', 'Close'])(
+    'returns focus to the tab that opened search via %s',
+    async (way) => {
+      const [mode, setMode] = $signal<BottomToolbarModeValue>({ kind: 'tabs' });
+      const dispose = mount(() => {
+        const toolbar = BottomBar(
+          barTab('Mail', 'mail', 'M0 0'),
+          barTab('Search', 'search', 'M1 1'),
+        );
+        return m$bottomToolbar(m$bottomToolbarMode(ScrollView(Text('Inbox')), mode), toolbar, {
+          scope: 'panel',
+          placement: 'overlay',
+        });
+      }, document.body);
+      try {
+        await settle();
+        const tab = part('[role="tab"][aria-label="Search"]');
+        tab.focus();
+        setMode({ kind: 'search', prompt: 'Search mail', close: () => setMode({ kind: 'tabs' }) });
+        await settle();
+        const field = part('.bl-bottom-island input');
+        expect(document.activeElement).toBe(field);
+        if (way === 'Escape') {
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        } else {
+          const close = part('.bl-bottom-close');
+          close.focus();
+          close.click();
+        }
+        await settle();
+        expect(bar().dataset.mode).toBe('tabs');
+        expect(document.activeElement).toBe(tab);
+      } finally {
+        dispose();
+      }
+    },
+  );
+
+  it('keeps the player and the column widths, protects keyboard focus and reopens for search', async () => {
+    const [mode, setMode] = $signal(playerTabs);
+    const dispose = mount(() => {
+      const toolbar = BottomBar(barTab('Home', 'home', 'M0 0'));
+      m$accessory(toolbar, Button('Play'));
+      m$onSearch(toolbar, () =>
+        setMode({ kind: 'search', prompt: 'Search', close: () => setMode(playerTabs) }),
+      );
+      return VStack(m$bottomToolbarMode(Text('Music'), mode), toolbar);
+    }, document.body);
+    try {
+      await settle();
+      const island = part('.bl-bottom-island');
+      const companionSlot = part('.bl-bottom-dock > .bl-bottom-companion');
+      const player = part('.bl-bottom-accessory');
+      const tab = part('.bl-bottom-tabs button');
+      const search = part('.bl-bottom-search-button');
+      scroll(0);
+      tab.focus();
+      scroll(120);
+      expect(document.activeElement).toBe(tab);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      search.focus();
+      scroll(160);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      search.blur();
+      scroll(200);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(true);
+      expect(bar().hasAttribute('data-minimized')).toBe(false);
+      expect(island.inert).toBe(true);
+      expect(companionSlot.inert).toBe(true);
+      expect(player.inert).toBeFalsy();
+      expect(player.textContent).toBe('Play');
+      // The opening track follows the island's own height, closing just that track and its gap.
+      expect(css).toContain(
+        '.bl-bottom-bar[data-fold-to-accessory] > .bl-bottom-dock { grid-template-rows: auto var(--bl-tab-height);',
+      );
+      expect(css).toContain(
+        '.bl-bottom-bar[data-accessory-only] > .bl-bottom-dock { grid-template-rows: auto 0px; row-gap: 0; }',
+      );
+      scroll(125);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      expect(island.inert).toBe(false);
+      expect(companionSlot.inert).toBe(false);
+      search.click();
+      await settle();
+      expect(bar().hasAttribute('data-fold-to-accessory')).toBe(false);
+      expect(island.inert).toBe(false);
+      expect(companionSlot.inert).toBe(false);
+      expect(document.activeElement).toBe(island.querySelector('input'));
+      scroll(500);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      part('.bl-bottom-companion-layer[data-for="search"] button').click();
+      await settle();
+      expect(bar().dataset.mode).toBe('tabs');
+      expect(bar().hasAttribute('data-fold-to-accessory')).toBe(true);
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      expect(bar().querySelector('.bl-bottom-accessory')).toBe(player);
+    } finally {
+      scroll(0);
+      dispose();
+    }
+  });
+
+  it('keeps the ordinary fold with no player, a shell accessory, or plain tabs', async () => {
+    const [mode, setMode] = $signal(playerTabs);
+    const dispose = mount(
+      () =>
+        VStack(m$bottomToolbarMode(Text('Music'), mode), BottomBar(barTab('Home', 'home', 'M0 0'))),
+      document.body,
+    );
+    try {
+      await settle();
+      scroll(0);
+      scroll(200);
+      expect(bar().hasAttribute('data-minimized')).toBe(true);
+      ownCall(bar() as never, 'accessory', [Text('Play')]);
+      await settle();
+      expect(bar().hasAttribute('data-accessory-only')).toBe(true);
+      bottomAccessoryShow('call', () => Text('Call'));
+      await settle();
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      expect(bar().hasAttribute('data-minimized')).toBe(true);
+      bottomAccessoryHide('call');
+      await settle();
+      expect(bar().hasAttribute('data-accessory-only')).toBe(true);
+      setMode({ kind: 'tabs' });
+      await settle();
+      expect(bar().hasAttribute('data-accessory-only')).toBe(false);
+      expect(bar().hasAttribute('data-minimized')).toBe(true);
+      setMode({ kind: 'docked' });
+      await settle();
+      expect(bar().hasAttribute('data-minimized')).toBe(false);
+    } finally {
+      bottomAccessoryHide('call');
+      scroll(0);
+      dispose();
+    }
+  });
+});
+
 describe('the page under it', () => {
   it('`.docked`: the tabs never fold while the screen is in front, so the page is the room above the resting bar and never changes size', async () => {
     const [reel, setReel] = $signal(true);
@@ -927,6 +1262,70 @@ describe('the page under it', () => {
     scroll(0);
     expect(bar().hasAttribute('data-minimized')).toBe(false);
     dispose();
+  });
+});
+
+describe('a panel bar around a navigation stack', () => {
+  function panel(mode: Getter<BottomToolbarModeValue>) {
+    return mount(
+      (() =>
+        m$bottomToolbarMode(
+          m$bottomToolbar(
+            navigationRoot([], [], undefined, (route: string) => {
+              const page = VStack(Text(route));
+              return route === 'detail' ? m$bottomToolbarMode(page, { kind: 'docked' }) : page;
+            }),
+            () => BottomBar(barTab('Home', 'home', 'M0 0')),
+            { placement: 'overlay', scope: 'panel' },
+          ),
+          mode,
+        )) as never,
+      document.body,
+    );
+  }
+
+  it('uses the panel mode when a route has no request and restores it on Back', async () => {
+    const [mode, change] = $signal<BottomToolbarModeValue>({ kind: 'hidden' });
+    const dispose = panel(mode);
+    try {
+      await settle();
+      const mounted = bar();
+      expect(mounted.dataset.mode).toBe('hidden');
+      change({ kind: 'search', prompt: 'Find mail' });
+      await settle();
+      expect(mounted.dataset.mode).toBe('search');
+      navigationPush({ kind: 'detail' });
+      await until(() => mounted.dataset.mode === 'docked');
+      expect(mounted.dataset.mode).toBe('docked');
+      history.back();
+      await until(() => mounted.dataset.mode === 'search');
+      expect(mounted.dataset.mode).toBe('search');
+      expect(bar()).toBe(mounted);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('closes the panel search that supplied the mode and reopens it after a tab change', async () => {
+    const clear = jest.fn();
+    const search: BottomToolbarModeValue = { kind: 'search', text: 'flora', onText: clear };
+    const [mode, change] = $signal(search);
+    const dispose = panel(mode);
+    try {
+      await settle();
+      expect(bar().dataset.mode).toBe('search');
+      companion('search')!.querySelector<HTMLElement>('.bl-bottom-close')!.click();
+      await settle();
+      expect(clear).toHaveBeenCalledWith('');
+      expect(bar().dataset.mode).toBe('tabs');
+      change({ kind: 'tabs' });
+      await settle();
+      change(search);
+      await settle();
+      expect(bar().dataset.mode).toBe('search');
+    } finally {
+      dispose();
+    }
   });
 });
 

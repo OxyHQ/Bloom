@@ -142,3 +142,27 @@ func maybe(_ name: String?) -> View? {
     );
     assert!(!js.contains("@oxy.so/bloom-language/core"), "{js}");
 }
+
+#[test]
+fn library_chat_views_take_live_bindings_and_keep_message_actions_in_the_dom() {
+    let source = r#"public struct Chat: View {
+  @Binding var draft: String
+  @State private var choosing = false
+
+  public var body: some View {
+    VStack {
+      MessageContextMenu(Text("Hello"), [{ label: "Reply", onPress: { draft = "Hello" } }])
+        .presented($choosing)
+      TextEditor($draft, "Message")
+    }
+  }
+}
+"#;
+    let file = "Sources/Settings/Chat.bloom";
+    let root = package("live-message", &[("Package.bloom", MANIFEST), (file, source)]);
+    let options = Options { root: Some(root.clone()), library: true, ..dom() };
+    let out = build(&root, file, &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("readonly [Value<string>, (value: string) => void]"), "{}", out.code);
+    assert!(out.code.contains("m$presented(MessageContextMenu("), "{}", out.code);
+}

@@ -330,6 +330,12 @@ public struct FileWriter: Sendable {
     try await Task.detached { try writer.write(contentsOf: bytes) }.value
   }
 
+  /// Appends the text as UTF-8 without a byte order mark.
+  public func appendText(_ text: String) async throws {
+    let writer = try handle()
+    try await Task.detached { try writer.write(contentsOf: Data(text.utf8)) }.value
+  }
+
   /// The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.
   public func finish() async throws -> PickedDocument {
     guard let writer = Self.open.withLock({ $0.removeValue(forKey: file.path) }) else {

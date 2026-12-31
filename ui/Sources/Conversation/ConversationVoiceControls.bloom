@@ -1,0 +1,79 @@
+import AppShell
+import MediaParts
+
+/// The leading and trailing controls keep the same footprint in every phase.
+struct ConversationVoiceControls: View {
+  let session: VoiceDraft
+  let labels: ConversationInputLabels
+  let send: (VoiceClip) -> Void
+  private let playback = VoicePlayback.shared
+
+  var body: some View {
+    IslandRow {
+      Button(Icon(.close))
+      .shape(.circle)
+      .style(.glass)
+      .label(labels.discard)
+      .onPress { session.cancel() }
+      .keyboardShortcut("Escape")
+      HStack(spacing: .none) {
+        ToolbarGroup {
+          if let clip = session.preview {
+            let active = playback.playing == clip.source
+            Button(Icon(active ? .pauseFill : .playFill))
+            .label(active ? labels.pause : labels.preview)
+            .style(.plain)
+            .onPress { playback.toggle(clip) }
+            HStack(alignment: .center, spacing: .sm) {
+              VoiceWave(levels: clip.levels)
+              Text(clip.duration).font(.sm).weight(.medium).lineLimit(1)
+            }
+            .justify(.center)
+            .grow()
+            .basis(.none)
+            .padding(.trailing, .sm)
+          } else if session.phase == .recording {
+            HStack(alignment: .center, spacing: .md) {
+              VoiceWave(levels: session.levels, recording: true)
+              Text(voiceTime(session.elapsed))
+              .font(.headline)
+              .foreground("destructive")
+              .lineLimit(1)
+            }
+            .justify(.center)
+            .grow()
+            .basis(.none)
+          } else {
+            HStack(alignment: .center) {
+              Text(session.phase == .requesting ? labels.opening : labels.preparing)
+              .font(.sm)
+              .lines(1)
+            }
+            .justify(.center)
+            .grow()
+            .basis(.none)
+          }
+        }
+      }
+      .grow()
+      .basis(.none)
+      if session.phase == .preview {
+        Button(Icon(.arrowUp))
+        .shape(.circle)
+        .style(.glassProminent)
+        .label(labels.sendVoice)
+        .onPress { if let message = session.take() { send(message) } }
+      } else {
+        Button(Icon(.stopFill))
+        .shape(.circle)
+        .style(.glassProminent)
+        .tint(.danger)
+        .label(labels.stopRecording)
+        .disabled(session.phase != .recording)
+        .onPress { session.finish() }
+      }
+    }
+    .frame(width: .full)
+    .when("native") { v in v.onBack({ session.cancel() }) }
+  }
+}

@@ -75,11 +75,17 @@ fn a_screen_in_front_always_takes_the_focus() {
     assert!(screen.contains("LaunchedEffect(inFront, keys, key)"), "{screen}");
     // The stack's base is keyed by its route: a TV's rail destination replacing it takes the focus as a screen brought in front.
     let nav = runtime("Navigation.kt");
-    assert!(
-        nav.contains("Layer(shown = { cover < 0 }, inFront = nav.top() == null, key = nav.base, frame = if (detail == 0) above else Modifier)"),
-        "{nav}"
-    );
+    let base = nav.split_once("shown = { cover < 0 }").expect("root layer").1;
+    let base = base.split_once(") {").expect("layer content").0;
+    assert!(base.contains("inFront = parentInFront && nav.top() == null"), "{base}");
+    assert!(base.contains("key = nav.base"), "{base}");
+    assert!(base.contains("frame = if (detail == 0) above else Modifier"), "{base}");
     assert!(nav.contains("Modifier.screenFocus(inFront, focus, key)"), "{nav}");
+    assert!(
+        nav.contains("inFront = parentInFront && nav.top() === entry"),
+        "a covered detail cannot take focus"
+    );
+    assert!(screen.contains("!inFront && !keys && state.holds"), "the old screen releases text input");
     // No timer: with nothing focusable yet, the screen waits for a focusable view to join it (`FocusLookNode`, a Button), then enters.
     assert!(screen.contains("snapshotFlow { state.joined }.first { it != joined }"), "{screen}");
     assert!(!screen.contains("delay("), "{screen}");

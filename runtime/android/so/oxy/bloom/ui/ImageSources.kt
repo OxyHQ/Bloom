@@ -41,6 +41,13 @@ fun isImageUrl(value: String): Boolean =
  * resolver has no URL for), so the view draws its fallback (an avatar's initials) as React does.
  */
 fun resolveImageSource(source: String, variant: String? = null): String {
+  // A gallery can refer to an app resource with the same relative path as
+  // the DOM. Only expand names present in the app, leaving external URLs alone.
+  val resource = source.removePrefix("/")
+  if (resource.startsWith("resources/")) {
+    val name = resource.removePrefix("resources/")
+    bundledImage(name.substringBeforeLast('.'))?.takeIf { it == "asset:$resource" }?.let { return it }
+  }
   if (source.isEmpty() || isImageUrl(source)) return source
   return bundledImage(source) ?: appImageResolver?.resolve(source, variant).orEmpty()
 }

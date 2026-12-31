@@ -138,7 +138,12 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
     let screen = content.environment(\.bloomToastHost, nil)
     switch placement {
     case .inset:
-      screen.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
+      // Propose the pane's width, but measure the bar at its natural height.
+      // A flexible search field can otherwise claim the entire scroll viewport.
+      SwiftUI.VStack(spacing: 0) {
+        screen.bloomInsetEdge(.bottom, enabled: showsBar && scrollEdge == .soft && !reduceTransparency)
+        visibleBar.fixedSize(horizontal: false, vertical: true)
+      }
     case .overlay:
       if #available(iOS 26.0, macOS 26.0, *) {
         // The system extends the scroll view's own material up to the controls.

@@ -38,6 +38,25 @@ public struct ConversationTurnMenu: View {
   }
 }
 
+/// An action under the selected message. Hidden rows are left out before
+/// the menu is measured, so text and photos can share one action list.
+public struct MessageMenuAction {
+  public let label: String
+  public let icon: Glyph
+  public var hidden: Bool = false
+  public var destructive: Bool = false
+  public var startsGroup: Bool = false
+  public let onPress: () -> Void
+}
+
+/// The button beside a lifted message reveals this view in place of its
+/// actions. The caller builds it only on demand, normally an EmojiPanel.
+public struct MessageReactionPicker {
+  public let label: String
+  public var icon: Glyph = .chatSmile2
+  public let content: () -> View
+}
+
 /// "Quick reactions", where the message takes them.
 public struct ConversationReactionRows: View {
   let label: String
@@ -47,9 +66,7 @@ public struct ConversationReactionRows: View {
     Group {
       if let react = onReact {
         Submenu(label) {
-          for emoji in CONVERSATION_QUICK_REACTIONS {
-            Item(emoji).onPress { react(emoji) }
-          }
+          for emoji in CONVERSATION_QUICK_REACTIONS { Item(emoji).onPress { react(emoji) } }
         }
       }
     }
@@ -63,11 +80,7 @@ struct ConversationActionRow: View {
   let action: (() -> Void)?
 
   var body: some View {
-    Group {
-      if let run = action {
-        Item(label).icon(icon).onPress { run() }
-      }
-    }
+    Group { if let run = action { Item(label).icon(icon).onPress { run() } } }
   }
 }
 
@@ -76,8 +89,6 @@ struct ConversationExtraRows: View {
   let extra: (() -> View)?
 
   var body: some View {
-    Group {
-      if let rows = extra { rows() }
-    }
+    Group { if let rows = extra { rows() } }
   }
 }

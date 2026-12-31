@@ -1,0 +1,231 @@
+/// A voice note stays local until its owner transfers it. Store one bounded
+/// envelope with the recording, independent of the length of the conversation.
+public struct VoiceClip {
+  public let audio: RecordedAudio
+  public let levels: [Double]
+
+  public var source: String {
+    audio.url.absoluteString
+  }
+  public var duration: String {
+    voiceTime(audio.durationMs)
+  }
+  public func release() { audio.release() }
+}
+
+public func voiceTime(_ milliseconds: Int) -> String {
+  let seconds = max(0, milliseconds / 1000)
+  let rest = seconds % 60
+  return "\(seconds / 60):" + (rest < 10 ? "0" : "") + String(rest)
+}
+
+/// A single voice can be heard at a time, including the unsent preview.
+@Observable
+public final class VoicePlayback {
+  public static let shared = VoicePlayback()
+  public var playing = ""
+  public var failed = ""
+  @ObservationIgnored private var source = ""
+  @ObservationIgnored private var player: SoundPlayer? = none
+  @ObservationIgnored private var generation = 0
+
+  public init() {}
+
+  public func stop() {
+    generation += 1
+    source = ""
+    playing = ""
+    if let old = player { old.stop() }
+    player = none
+  }
+
+  public func leave(_ clip: VoiceClip) { if source == clip.source { stop() } }
+
+  public func toggle(_ clip: VoiceClip) {
+    let key = clip.source
+    if let current = player, source == key {
+      if playing == key {
+        current.pause()
+        playing = ""
+      } else {
+        playing = key
+        current.resume()
+      }
+      return
+    }
+    stop()
+    let ticket = generation
+    failed = ""
+    source = key
+    playing = key
+    let created = SoundPlayer(
+      key,
+      use: .speech,
+      onEnded: {
+        if ticket == generation {
+          if let active = player, active.failed { failed = key }
+          playing = ""
+          source = ""
+          player = none
+        }
+      },
+    )
+    player = created
+    created.play()
+  }
+}
+
+public enum VoicePhase: String {
+  case idle
+  case requesting
+  case recording
+  case finishing
+  case preview
+}
+
+/// The pending permission, recording and unsent file belong to one composer.
+/// A late result after navigation cannot re-open it or target another thread.
+@Observable
+public final class VoiceDraft {
+  public var phase: VoicePhase = .idle
+  public var preview: VoiceClip? = none
+  public var error = ""
+  public var levels: [Double] = []
+  public var elapsed = 0
+  @ObservationIgnored private var recorder: AudioRecorder? = none
+  @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var bucket = 1
+  @ObservationIgnored private var samples = 0
+  @ObservationIgnored private var peak = 0.0
+
+  public init() {}
+
+  private func receive(_ level: Double, token: Int) {
+    if token != generation || phase != .recording { return }
+    peak = max(peak, level)
+    samples += 1
+    if samples < bucket { return }
+    if levels.count >= 48 {
+      var smaller: [Double] = []
+      for i in 0..<24 { smaller.append(max(levels[i * 2], levels[i * 2 + 1])) }
+      levels = smaller
+      bucket *= 2
+    }
+    levels = levels + [peak]
+    samples = 0
+    peak = 0.0
+  }
+
+  public func begin() {
+    if phase != .idle { return }
+    VoicePlayback.shared.stop()
+    generation += 1
+    let token = generation
+    samples = 0
+    bucket = 1
+    peak = 0.0
+    elapsed = 0
+    levels = []
+    error = ""
+    phase = .requesting
+    let microphone = AudioRecorder(
+      onLevel: { value in receive(value, token: token) },
+      maxDuration: 301,
+    )
+    recorder = microphone
+    Task {
+      let answer = await microphone.start()
+      if token != generation {
+        microphone.cancel()
+        return
+      }
+      if answer != .started {
+        phase = .idle
+        recorder = none
+        error = answer ==
+          .unavailable ? "No hay un micrófono disponible." : "Permite el acceso al micrófono para grabar."
+        return
+      }
+      phase = .recording
+      let start = Date().timeIntervalSince1970
+      while token == generation && phase == .recording {
+        do { try await sleep(for: .milliseconds(100)) } catch { return }
+        if token != generation || phase != .recording { return }
+        elapsed = Int((Date().timeIntervalSince1970 - start) * 1000.0)
+        if elapsed >= 300000 { finish() }
+      }
+    }
+  }
+
+  public func finish() {
+    guard phase == .recording, let current = recorder else { return }
+    let token = generation
+    phase = .finishing
+    Task {
+      let result = await current.stop()
+      if token != generation {
+        if let stale = result { stale.release() }
+        return
+      }
+      recorder = none
+      if let saved = result {
+        preview = VoiceClip(audio: saved, levels: levels)
+        phase = .preview
+      } else {
+        phase = .idle
+        error = "No se ha podido grabar. Inténtalo de nuevo."
+      }
+    }
+  }
+
+  /// Transfer ownership without deleting the file.
+  public func take() -> VoiceClip? {
+    guard phase == .preview, let clip = preview else { return none }
+    VoicePlayback.shared.leave(clip)
+    preview = none
+    phase = .idle
+    return clip
+  }
+
+  public func cancel() {
+    generation += 1
+    if let current = recorder { current.cancel() }
+    recorder = none
+    if let clip = preview {
+      VoicePlayback.shared.leave(clip)
+      clip.release()
+    }
+    phase = .idle
+    preview = none
+    error = ""
+    levels = []
+    elapsed = 0
+  }
+}
+
+/// Fixed number of samples and equal gaps in the draft, preview and bubble.
+public struct VoiceWave: View {
+  public let levels: [Double]
+  public var recording: Bool = false
+  public var ink: Color = .primary
+
+  private func height(_ i: Int) -> Double {
+    let count = levels.count
+    if count == 0 { return 2.0 }
+    let sample = recording && count < 24 ? i - 24 + count : i * count / 24
+    if sample < 0 || sample >= count { return 2.0 }
+    return 2.0 + 20.0 * max(0.0, min(1.0, levels[sample]))
+  }
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xxs) {
+      for i in 0..<24 {
+        VStack {}
+        .frame(width: .xxs, height: height(i))
+        .background(recording ? .destructive : ink)
+        .corner(.full)
+      }
+    }
+    .frame(height: .xxl)
+  }
+}

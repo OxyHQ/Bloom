@@ -4,7 +4,7 @@
 //
 // - **Who scrolls** (`ShellScroll`, the model of docs/dom-web-app/screen-and-chrome.md). A shell of ONE main panel is `.document`, the
 //   default: the root has no height of its own, the browser scrolls the page (its own bar, restoration, the wheel anywhere), the
-//   sidebar and the context panel are `sticky` columns beside the main panel, and the bottom bar is sticky. A shell of SEVERAL main
+//   sidebar and the context panel are `sticky` columns beside the main panel. Compact tabs overlay the page. A shell of SEVERAL main
 //   panels (a Deck, a split) asks for `.bounded`: the root fills the window's height and each column is a bounded cell holding a
 //   screen with its own scroller and soft edge, and the document has no vertical bar.
 // - **Behaviour** (the same in every style), by the window's size class. Compact (narrower than `lg`, 1024) is the main panel
@@ -76,7 +76,7 @@ public enum ShellDrawer {
 
 /// Who scrolls.
 public enum ShellScroll {
-  /// The page scrolls: the root has no height of its own, the sidebar and the context panel are sticky columns, the bottom bar is sticky.
+  /// The page scrolls. The side columns stay sticky. Compact tabs reserve their height at the end of the content.
   case document
   /// Every panel is a bounded viewport with its own scroller: the root fills the window's height.
   case bounded
@@ -188,6 +188,9 @@ public struct AppShell: View {
   /// The sidebar docked between 768 and `lg` under the reveal drawer: its narrow form (a rail), in a column `railWidth` wide.
   public var rail: View? = none
   public var railWidth: Double = 64.0
+  /// A bounded split can keep its rail instead of switching to the overlay
+  /// drawer. Pass the same decision that shows the list beside its reader.
+  public var keepRail: Bool = false
   /// How the sidebar arrives in a window narrower than `lg`.
   public var drawer: ShellDrawer = .overlay
   /// Whether every root screen's top toolbar leads with the sidebar's menu button while the sidebar is a drawer (`SidebarMenuButton`, opening `drawerOpen`), in Back's
@@ -212,6 +215,9 @@ public struct AppShell: View {
   public var gap: Space = .sm
   /// The room between the window's edge and the panels (a space token): a framed panel keeps it from each edge. Mention's is 8 (`gutter={8}`), Bloom's own 12.
   public var gutter: Space = .md
+  /// On the web, contain a screen's palette in the reader. Navigation and
+  /// sibling columns keep the app palette, just as they do in a Deck.
+  public var independentPanelColors: Bool = false
 
   private let viewport = Viewport.shared
   /// The action slot a screen's primary action claims (`ScreenPrimaryAction`): drawn at the main panel's foot where there is no bar to hold it.
@@ -224,8 +230,9 @@ public struct AppShell: View {
   ///
   /// With `menuButton`, the root screens' toolbars in it lead with the menu button (`.rootToolbarLeading`), drawn below the width from which the sidebar is docked.
   @State private var kept: View = VStack(spacing: .none) { main }.grow().environment(deckChannel, channel)
+    .id(independentPanelColors ? "app-shell-panel-colors" : "app-shell-screen")
     .rootToolbarLeading(
-      menuButton && sidebar != none
+      menuButton && sidebar != none && !(keepRail && drawer == .overlay && rail != none && scroll == .bounded)
         ? {
           SidebarMenuButton(
             label: menuLabel ?? String.common(.menu),
@@ -245,10 +252,15 @@ public struct AppShell: View {
   /// The context column's room in the row: its width when there is one.
   func contextRoom() -> Double { context != none ? contextWidth : 0.0 }
 
+  func compactColumn() -> Bool {
+    keepRail && !viewport.wide && drawer == .overlay && rail != none && sidebar != none && scroll == .bounded
+  }
+
   /// Whether a window from `lg` holds the sidebar folded to its rail for want of room (the kit's `capacityCollapsed`): narrower than the expanded sidebar, the main panel
   /// (its width), the context panel and a gutter at each edge. Only a shell that has a rail folds.
   func folded() -> Bool {
-    rail != none && viewport.wide && !viewport.fits(expandedNavWidth + mainWidth + contextRoom() + compactGutter * 2.0)
+    compactColumn() ||
+      (rail != none && viewport.wide && !viewport.fits(expandedNavWidth + mainWidth + contextRoom() + compactGutter * 2.0))
   }
 
   /// The sidebar column's width from `lg`: the rail's while folded, else `navWidth`.
@@ -268,8 +280,10 @@ public struct AppShell: View {
         .frame(width: width)
         .shrink(.never)
         .id(contextColumn ? "app-shell-context-column" : "app-shell-column")
-        .hidden()
-        .when(.lg) { v in v.hidden(false) }
+        // The branches in columns() already mount exactly one navigation
+        // column. Hiding it first via CSS would blur its focused control
+        // before the new column can take over on a width change.
+        .hidden(contextColumn && !viewport.wide)
     } else {
       VStack(spacing: .none) { view }
         .frame(width: width)
@@ -355,10 +369,10 @@ public struct AppShell: View {
   /// panels: `flex: 0 1 <width>`); and `footer` at its foot.
   func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
+      ShellPanel { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)
         .id("app-shell-main")
     } else if presentation == .framed && bounded() {
-      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).grow()
+      ShellPanel { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.grow()
         .id("app-shell-main")
     } else if presentation == .framed && style == .centered {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
@@ -409,8 +423,12 @@ public struct AppShell: View {
       // Framed, the row keeps the gutter after its last column, from the window's end (the old kit's `outerEnd`): the sidebar, the panels and
       // that gutter are the centred group.
       HStack(spacing: gap) {
-        if viewport.wide, let sidebar {
-          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        if viewport.wide || compactColumn(), sidebar != none {
+          if folded(), let rail {
+            column(rail, railWidth)
+          } else {
+            column(sidebar, navWidth)
+          }
         }
         panel(screen)
         if let context { aside(context) }
@@ -423,8 +441,12 @@ public struct AppShell: View {
       .grow()
     } else {
       HStack(spacing: .none) {
-        if viewport.wide, let sidebar {
-          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        if viewport.wide || compactColumn(), sidebar != none {
+          if folded(), let rail {
+            column(rail, railWidth)
+          } else {
+            column(sidebar, navWidth)
+          }
         }
         panel(screen)
         if let context { aside(context) }
@@ -435,25 +457,33 @@ public struct AppShell: View {
     }
   }
 
-  /// The columns and the compact bar under them.
-  func page(_ screen: View) -> View {
-    VStack(spacing: .none) {
-      columns(screen)
-      // The compact bar is sticky at the foot in every mode: in a bounded shell (as tall as the window) it is the last row and never leaves its place, in the document it is held at the window's foot.
-      if let bar { bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() } }
+  /// A compact bar overlays the same reading viewport as a panel's tabs.
+  /// Its measured height clears the last item without shortening the list.
+  /// Read the breakpoint in the branch. A keyboard resizing the window
+  /// must leave the page and its focused control mounted in the same mode.
+  func withTabs(_ page: View, compact: () -> Bool) -> View {
+    if compact(), let bar {
+      PanelTabs(content: page, bar: bar)
+    } else {
+      page
     }
-    .frame(width: .full)
-    .panelGap(gutter)
+  }
+
+  func page(_ screen: View) -> View {
+    withTabs(
+      VStack(spacing: .none) { columns(screen) }.frame(width: .full).panelGap(gutter),
+      compact: { !viewport.wide && !compactColumn() },
+    )
   }
 
   // The overlay drawer is a layer of a ZStack over the page, drawn later and so over it, there only while it is open: closed, nothing lies over
   // the columns (a layer that holds nothing would take the wheel from a scroller where it is hit). A reveal drawer's shell draws no ZStack.
   func shell(_ screen: View) -> View {
-    if drawer == .overlay, let sidebar {
+    if drawer == .overlay && sidebar != none {
       ZStack {
         // A bounded shell's page is as tall as the stack (the window), as it is where no ZStack holds it; in the document it is its own height.
         if bounded() { page(screen).frame(maxHeight: .full) } else { page(screen) }
-        if drawerOpen {
+        if drawerOpen && !compactColumn() {
           // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
           Spacer()
             .frame(width: .full, height: .full)
@@ -474,16 +504,14 @@ public struct AppShell: View {
     }
   }
 
-  /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
-  /// The bar is the column's last row, sticky at the window's foot: the page passes under it and ends above it.
+  /// The reveal drawer gives way to the docked rail at the medium breakpoint.
   func compactPage(_ screen: View) -> View {
-    VStack(spacing: .none) {
-      // Below `md` the bar's FAB holds a screen's action; from `md` (the docked rail, no bar) the page's foot draws it.
-      ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromMd).grow()
-      if let bar { bar.frame(width: .full).sticky(.bottom).when(.md) { v in v.hidden() } }
-    }
-    // The page fills the pane the chat shell gives it: the footer is at the pane's foot, and the screen's list is as tall as the pane.
-    .grow()
+    withTabs(
+      VStack(spacing: .none) {
+        ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromMd).grow()
+      }.grow(),
+      compact: { !viewport.fits(768.0) },
+    )
   }
 
   /// The compact window with one sidebar for the drawer and the docked column (no rail).

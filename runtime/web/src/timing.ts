@@ -35,6 +35,27 @@ export function timingOf(motion: string | AnimationValue | null | undefined): Ti
   };
 }
 
+// Starting a size animation immediately restores its initial width/height. In a
+// stack this changes the space available to every other view. Read the resting
+// layout once for the whole frame before any of its animations start.
+type PrepareResize = () => (() => void) | undefined;
+const pendingResizes = new Set<PrepareResize>();
+let resizeFrame: number | undefined;
+
+function scheduleResize(prepare: PrepareResize): void {
+  pendingResizes.add(prepare);
+  resizeFrame ??= requestAnimationFrame(() => {
+    resizeFrame = undefined;
+    const starts: (() => void)[] = [];
+    for (const measure of pendingResizes) {
+      const start = measure();
+      if (start) starts.push(start);
+    }
+    pendingResizes.clear();
+    for (const start of starts) start();
+  });
+}
+
 function reducedMotion(e: HTMLElement): boolean {
   return Boolean(
     e.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
@@ -90,9 +111,7 @@ export function animate(
       ? { width: Number.parseFloat(shown.width), height: Number.parseFloat(shown.height) }
       : { width: e.offsetWidth, height: e.offsetHeight };
   };
-  let frame = 0;
-  const playResize = () => {
-    frame = 0;
+  const prepareResize: PrepareResize = () => {
     const start = from;
     from = undefined;
     if (!start || !e.isConnected) return;
@@ -106,16 +125,19 @@ export function animate(
       ...(wide ? { width: `${s.width}px` } : {}),
       ...(tall ? { height: `${s.height}px` } : {}),
     });
-    const resize = e.animate([box(start), box(next)], {
-      duration: play.duration,
-      delay: play.wait,
-      easing: play.easing,
-      fill: 'backwards',
-    });
-    flight = resize;
-    observer?.unobserve(e);
-    resize.onfinish = () => land(resize);
-    resize.oncancel = () => land(resize);
+    const { duration, easing, wait } = play;
+    return () => {
+      const resize = e.animate([box(start), box(next)], {
+        duration,
+        delay: wait,
+        easing,
+        fill: 'backwards',
+      });
+      flight = resize;
+      observer?.unobserve(e);
+      resize.onfinish = () => land(resize);
+      resize.oncancel = () => land(resize);
+    };
   };
   const observer =
     typeof ResizeObserver === 'undefined'
@@ -143,8 +165,7 @@ export function animate(
       flight.cancel();
       land(playing);
     } else from = size;
-    if (from && typeof requestAnimationFrame === 'function')
-      frame ||= requestAnimationFrame(playResize);
+    if (from && typeof requestAnimationFrame === 'function') scheduleResize(prepareResize);
     const wait =
       (Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0) + (play?.wait ?? 0);
     e.style.setProperty('--bl-motion-on', '1');
@@ -164,7 +185,10 @@ export function animate(
   });
   onCleanup(() => {
     clearTimeout(shut);
-    if (frame) cancelAnimationFrame(frame);
+    if (pendingResizes.delete(prepareResize) && !pendingResizes.size && resizeFrame !== undefined) {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = undefined;
+    }
     observer?.disconnect();
     flight?.cancel();
   });

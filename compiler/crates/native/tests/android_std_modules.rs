@@ -109,7 +109,10 @@ fn an_app_that_uses_the_camera_declares_it_and_links_camerax() {
     }
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
     assert!(p.files.iter().any(|f| f.ends_with("std/CameraExterns.kt")), "{:?}", p.files);
-    // A photo's `dataURL` reads the file through `FileData` (Documents.bloom): the camera links it.
+    // The camera uses Documents for both reading and writing. Even a camera-only app
+    // needs the encoder referenced by FileWriter.appendText.
+    assert!(p.std.contains("fun base64Encoded("), "{}", p.std);
+    assert!(!p.manifest.contains("RECORD_AUDIO"), "{}", p.manifest);
     assert!(p.files.iter().any(|f| f.ends_with("std/DocumentsExterns.kt")), "{:?}", p.files);
     assert!(!p.gradle.contains("okhttp"), "{}", p.gradle);
 }
@@ -139,7 +142,9 @@ fn an_app_that_records_declares_the_microphone_and_links_it_only_then() {
     );
     assert!(!p.manifest.contains("android.permission.CAMERA"), "{}", p.manifest);
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
-    for file in ["std/AudioExterns.kt", "std/PermissionsExterns.kt"] {
+    assert!(p.std.contains("class PickedDocument("), "{}", p.std);
+    assert!(p.std.contains("fun base64Encoded("), "{}", p.std);
+    for file in ["std/AudioExterns.kt", "std/PermissionsExterns.kt", "std/DocumentsExterns.kt"] {
         assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
     }
     assert!(!p.gradle.contains("androidx.camera"), "{}", p.gradle);
@@ -939,6 +944,24 @@ fn an_app_that_asks_whether_it_can_call_names_the_dialer_s_intents() {
 const AVATAR_FLIGHT: &str = "public struct App: View {\n  @State private var flights = AvatarFlights()\n  @State private var started = false\n  public var body: some View {\n    ZStack {\n      VStack {\n        AvatarAnchor(flights: flights, key: \"participants\") { Text(\"P\") }\n        if !started {\n          AvatarAnchor(flights: flights, key: \"lead:welcome\") { Text(\"L\") }\n        }\n        Button(\"Begin\") {\n          task {\n            _ = await flights.launch([AvatarFlightSpec(key: \"lead\", from: \"lead:welcome\", to: \"participants\")])\n            _ = await flights.launch(avatarJoinFlights([\"a\", \"b\"], from: { k in \"reply:\\(k)\" }, to: \"participants\"))\n            started = true\n          }\n        }\n      }\n      AvatarFlightLayer(flights: flights)\n    }\n  }\n}\n";
 
 #[test]
+fn gallery_shares_the_activity_surface_only_when_linked() {
+    let app = r#"public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    Text("Photo").fullScreenCover($open, Gallery([GalleryMedia(uri: "photo")]))
+  }
+}
+"#;
+    let gallery = project("gallery-cover", app, &["Gallery"]);
+    assert!(gallery.std.contains("GalleryCover("));
+    assert!(gallery.files.iter().any(|f| f.ends_with("so/oxy/bloom/ui/CoverHost.kt")));
+    assert_eq!(gallery.activity.matches("BloomCoverHost {").count(), 1);
+    let plain = project("no-gallery-cover", PLAIN, &["JSON"]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("so/oxy/bloom/ui/CoverHost.kt")));
+    assert!(!plain.activity.contains("BloomCoverHost"));
+}
+
+#[test]
 fn an_app_that_flies_avatars_links_the_flight_runtime() {
     // `AvatarFlight.bloom`: the anchors, the layer and the launch are the runtime's (`AvatarFlightExterns.kt`), linked with the module.
     let p = project("avatar-flight", AVATAR_FLIGHT, &["AvatarFlight"]);
@@ -950,4 +973,53 @@ fn an_app_that_flies_avatars_links_the_flight_runtime() {
     // An app with no flights links none of it.
     let plain = project("no-avatar-flight", PLAIN, &["JSON"]);
     assert!(!plain.files.iter().any(|f| f.contains("AvatarFlightExterns")), "{:?}", plain.files);
+}
+
+#[test]
+fn an_ongoing_call_links_only_local_notification_controls() {
+    let source = r#"public struct App: View {
+  public var body: some View {
+    Text("Demo").onPress {
+      if CallNotification.isSupported {
+        let id = CallNotification.show(
+          title: "Test", channel: "Demo", startedAt: Date.now,
+          returnToCall: "Open", endCall: "Hang up",
+          onReturn: {}, onEnd: {},
+        )
+        if let id { CallNotification.hide(id) }
+      }
+    }
+  }
+}
+"#;
+    let call = project("local-call", source, &["CallNotification"]);
+    let plain = project("local-call-none", PLAIN, &[]);
+    assert_eq!(call.gradle, plain.gradle, "a local call does not link messaging or Telecom");
+    assert!(call.manifest.contains("android.permission.POST_NOTIFICATIONS"));
+    assert!(
+        call.manifest
+            .contains(r#"<receiver android:name="so.oxy.bloom.std.BloomCallEnd" android:exported="false""#)
+    );
+    for name in [
+        "MANAGE_OWN_CALLS",
+        "CALL_PHONE",
+        "READ_CONTACTS",
+        "READ_CALL_LOG",
+        "WRITE_CALL_LOG",
+        "USE_FULL_SCREEN_INTENT",
+        "RECEIVE_BOOT_COMPLETED",
+        "FOREGROUND_SERVICE_SPECIAL_USE",
+        "BloomMessagingService",
+    ] {
+        assert!(!call.manifest.contains(name), "{name}\n{}", call.manifest);
+    }
+    assert!(call.activity.contains("BloomCallNotifications.attach(this)"));
+    assert!(call.files.iter().any(|f| f.ends_with("std/CallNotificationExterns.kt")));
+    for function in ["callNotificationSupported(", "callNotificationShow(", "callNotificationHide("] {
+        assert!(call.std.contains(function), "{function}\n{}", call.std);
+    }
+    assert!(!plain.activity.contains("BloomCallNotifications"));
+    assert!(!plain.manifest.contains("BloomCallEnd"));
+    assert!(!plain.manifest.contains("POST_NOTIFICATIONS"));
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/CallNotificationExterns.kt")));
 }

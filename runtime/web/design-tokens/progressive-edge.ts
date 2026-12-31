@@ -41,7 +41,7 @@ export function edgeFade(
   edgeStops: ReadonlyArray<readonly [number, number]> = PROGRESSIVE_EDGE_STOPS,
   length = PROGRESSIVE_EDGE_LENGTH,
 ): string {
-  const surface = direction === 'top' ? `var(--bl-edge-canvas,${EDGE_SURFACE})` : EDGE_SURFACE;
+  const surface = `var(--bl-edge-canvas,${EDGE_SURFACE})`;
   const stops = edgeStops.map(([position, opacity]) => {
     // A tall status/navigation region stays covered. Only its reading edge fades.
     const remaining = `${Number(((1 - position) * length).toFixed(2))}px`;
@@ -124,7 +124,7 @@ export function readingEdgeStyles(
   `;
 }
 
-const BOTTOM_LAYER = `.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"],[data-bottom-toolbar-scroll-edge="softToolbar"])>.bl-screen-bottom-toolbar::before`;
+const BOTTOM_LAYER = `.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"],[data-bottom-toolbar-scroll-edge="always"],[data-bottom-toolbar-scroll-edge="softToolbar"])>.bl-screen-bottom-toolbar::before`;
 
 /**
  * A bottom toolbar's fade goes out as the end of the scroll comes (the kit's `BottomToolbar` `scrim="auto"`: `min(1, remainingScrollDistance / threshold)`): over the last

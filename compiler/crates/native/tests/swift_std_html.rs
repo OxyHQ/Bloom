@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 const SOURCE: &str = include_str!("../../../../stdlib/Bloom/HTML.bloom");
+const DOCUMENTS: &str = include_str!("../../../../stdlib/Bloom/Documents.bloom");
 /// Where the view's platform surface starts, and its end (the extern block).
 const EXTERN_START: &str = "// ---- The view";
 const EXTERN_END: &str = "/// Nodes as the web's renderer builds them";
@@ -18,6 +19,19 @@ const VIEW_START: &str = "/// A document from a stranger, drawn safely in the th
 
 fn generated() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios/Sources/Bloom/HTML.generated.swift")
+}
+
+/// The first documentation byte and the declaration of a top-level function.
+fn function(source: &str, file: &str, name: &str) -> (usize, bloom_lang::Span) {
+    let (ast, comments, errors) = bloom_lang::parse(source, file);
+    assert!(errors.is_empty(), "{file} does not parse: {errors:?}");
+    let item = ast
+        .items
+        .iter()
+        .find(|item| matches!(&item.kind, bloom_lang::ast::ItemKind::Fn(f) if f.name.name == name))
+        .unwrap_or_else(|| panic!("{file} has no function {name}"));
+    let docs = comments.docs_before(source, item.span);
+    (docs.first().map_or(item.span.start, |doc| doc.span.start) as usize, item.span)
 }
 
 /// HTML.bloom without its view: the sanitizer and the helpers the view hands the platform (`htmlTreeJSON`, `htmlLoadedHosts`).
@@ -29,7 +43,16 @@ fn sanitizer_source() -> String {
         .expect("HTML.bloom's helpers follow its extern block");
     let view = SOURCE.find(VIEW_START).expect("HTML.bloom ends with HTMLContent");
     assert!(end < view, "HTMLContent is the last thing HTML.bloom declares");
-    format!("{}{}", &SOURCE[..start], &SOURCE[end..view])
+    let mut sanitizer = format!("{}{}", &SOURCE[..start], &SOURCE[end..view]);
+
+    // The standalone sanitizer shares utf8Bytes with FileWriter. Keep its real definition private
+    // alongside the URL helpers in this single-file module, without pulling in the file APIs.
+    let (at, _) = function(&sanitizer, "HTML.bloom", "isInternalHost");
+    let (doc, span) = function(DOCUMENTS, "Documents.bloom", "utf8Bytes");
+    let docs = &DOCUMENTS[doc..span.start as usize];
+    let helper = &DOCUMENTS[span.start as usize..span.end as usize];
+    sanitizer.insert_str(at, &format!("{docs}private {helper}\n\n"));
+    sanitizer
 }
 
 /// The Swift the backend writes for the sanitizer, as a file of the runtime's `Bloom` module (which imports nothing of its own).

@@ -102,18 +102,16 @@ function scrollersOf(screen: Element): Scroller[] {
     [...screen.querySelectorAll<HTMLElement>('.bl-vlist')].find(
       (list) => !scrolls(list) && list.getClientRects().length > 0,
     );
-  const host = hostOf(screen);
+  const scroller = (view: HTMLElement, list: Scroller['list']): Scroller => ({
+    view,
+    edge: () => (view === page() ? 0 : view.getBoundingClientRect().top),
+    list,
+  });
   return [
-    {
-      view: host,
-      edge: () => (host === page() ? 0 : host.getBoundingClientRect().top),
-      list: flowing,
-    },
-    ...boxesOf(screen).map((view) => ({
-      view,
-      edge: () => view.getBoundingClientRect().top,
-      list: () => (view.classList.contains('bl-vlist') ? view : undefined),
-    })),
+    scroller(hostOf(screen), flowing),
+    ...boxesOf(screen).map((view) =>
+      scroller(view, () => (view.classList.contains('bl-vlist') ? view : undefined)),
+    ),
   ];
 }
 
@@ -275,8 +273,17 @@ function followEnd(screen: Element): void {
     () => {
       const end = endOf(screen);
       if (!end) return false;
-      const sight = () =>
-        end.getBoundingClientRect().bottom <= (end.ownerDocument.defaultView?.innerHeight ?? 0) + 1;
+      // A list in a bounded conversation ends above its composer. Its last
+      // row can be inside the window and still below the list's visible edge.
+      const sight = () => {
+        const windowEdge = end.ownerDocument.defaultView?.innerHeight ?? 0;
+        const list = end.parentElement;
+        const edge =
+          list && scrolls(list)
+            ? Math.min(windowEdge, list.getBoundingClientRect().bottom)
+            : windowEdge;
+        return end.getBoundingClientRect().bottom <= edge + 1;
+      };
       if (sight()) return true;
       end.scrollIntoView({
         block: 'end',

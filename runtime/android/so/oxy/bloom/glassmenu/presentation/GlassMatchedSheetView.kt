@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
+import so.oxy.bloom.glassmenu.overlay.GlassMenuOverlay
+import so.oxy.bloom.glassmenu.overlay.MenuSelection
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
@@ -62,6 +64,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private val renderer by lazy { GlassRenderer(density, 2f * density) }
   private val surface = GlassSurfaceState()
   private val sourceRect = RectF()
+  private var selection: MenuSelection? = null
   private val targetRect = RectF()
   private val limits = Rect()
   private val xy = IntArray(2)
@@ -192,17 +195,20 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     val pageRoot = (button.rootView as? ViewGroup) ?: root
     pageRoot.getLocationOnScreen(base)
     limits.set(0, 0, pageRoot.width, pageRoot.height)
-    boundsOf(button, sourceRect)
+    selection = if (!captured && expanded) GlassMenuOverlay.takeSelection(button, sourceNode, sourceRect, base) else null
+    if (selection == null) {
+      boundsOf(button, sourceRect)
+      record(sourceNode, button)
+    }
     boundsOf(sheet, targetRect)
     if (!captured) {
-      motion.initialize(sourceRect, targetRect, radius * density)
+      motion.initialize(sourceRect, targetRect, radius * density, selection?.radius)
     } else {
       motion.updateEndpoints(sourceRect, targetRect, radius * density)
     }
-    record(sourceNode, button)
     record(targetNode, sheet)
-    surface.dark = dark
-    surface.config = GlassMenuConfigRecord(tintColor = sheetTint)
+    surface.dark = selection?.dark ?: dark
+    surface.config = selection?.config ?: GlassMenuConfigRecord(tintColor = sheetTint)
     surface.trigger = GlassTriggerConfigRecord(tintColor = originTint)
     if (page == null) {
       if (paintLayer.parent !== root) {
@@ -240,8 +246,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private fun retarget() {
     if (!captured) return
     target?.let { boundsOf(it, targetRect) }
-    source?.let { boundsOf(it, sourceRect) }
-    motion.updateEndpoints(sourceRect, targetRect, radius * density)
+    if (selection == null) source?.let { boundsOf(it, sourceRect) }
+    motion.updateEndpoints(sourceRect, targetRect, radius * density, selection?.radius)
   }
 
   private fun boundsOf(view: View, out: RectF) {
@@ -308,37 +314,48 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     }
     val position = motion.progress
     val contour = motion.bounds
-    val sourceOpacity = (1f - position / MatchedSheetMotion.SourceHandoff).coerceIn(0f, 1f)
+    val menu = selection != null
+    val sourceOpacity = if (menu) (1f - (position - .2f) / .65f).coerceIn(0f, 1f)
+      else (1f - position / MatchedSheetMotion.SourceHandoff).coerceIn(0f, 1f)
     val sheetOpacity = (position / .65f).coerceIn(0f, 1f)
     val save = canvas.save()
     paintLayer.getLocationOnScreen(offset)
     canvas.translate((base[0] - offset[0]).toFloat(), (base[1] - offset[1]).toFloat())
     try {
-      // Both captures already contain their authored material. Only paint the exposed
-      // glass between them, at the current contour's size. At either end the live
-      // material is fully represented by its own display list.
-      surface.surfaceOpacity = 1f - max(sourceOpacity, sheetOpacity)
+      // A button already carries its own fill. A menu records only its rows:
+      // continue drawing its original glass across the growing contour.
+      surface.surfaceOpacity = 1f - if (menu) sheetOpacity else max(sourceOpacity, sheetOpacity)
       if (surface.surfaceOpacity > 0f) {
         surface.incoming.set(contour)
         surface.captureBounds.set(contour)
         surface.radiusX = motion.radius
         surface.radiusY = motion.radius
-        surface.materialProgress = position
+        surface.materialProgress = if (menu) 1f else position
         renderer.prepare(surface)
         renderer.drawGlass(canvas, backdrop, surface, limits)
       }
-      if (sourceOpacity > 0f) {
+      if (!menu && sourceOpacity > 0f) {
         // The origin owns its decoration. Drawing it once preserves exterior light
         // and prevents a second outlined control from lingering at the start.
         place(sourceNode, contour, sourceOpacity)
         canvas.drawRenderNode(sourceNode)
       }
-      if (sheetOpacity > 0f) {
+      if (sheetOpacity > 0f || menu) {
         sheetOutline.rewind()
         sheetOutline.addRoundRect(contour, motion.radius, motion.radius, Path.Direction.CW)
         canvas.clipPath(sheetOutline)
-        place(targetNode, contour, sheetOpacity)
-        canvas.drawRenderNode(targetNode)
+        if (sheetOpacity > 0f) {
+          place(targetNode, contour, sheetOpacity)
+          canvas.drawRenderNode(targetNode)
+        }
+        if (menu && sourceOpacity > 0f) {
+          sourceNode.scaleX = 1f
+          sourceNode.scaleY = 1f
+          sourceNode.translationX = contour.left
+          sourceNode.translationY = contour.top
+          sourceNode.alpha = sourceOpacity
+          canvas.drawRenderNode(sourceNode)
+        }
       }
     } finally { canvas.restoreToCount(save) }
   }
@@ -399,6 +416,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     sourceView = null
     destinationView = null
     captured = false
+    selection = null
     pending = false
     running = false
     backPreview = BackPreview.Idle

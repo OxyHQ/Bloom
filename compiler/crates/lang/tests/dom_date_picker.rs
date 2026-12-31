@@ -31,3 +31,18 @@ fn a_fields_caret_and_key_commands_are_the_runtimes_modifiers() {
     assert!(out.code.contains("m$onKeyCommand(m$caret(TextEditor("), "{}", out.code);
     assert!(out.code.contains("[at, setAt] as const)"), "{}", out.code);
 }
+
+#[test]
+fn a_search_can_carry_the_insertion_point_between_panels() {
+    let source = r#"public struct Box: View {
+  @State private var query = ""
+  @State private var at = 0
+  public var body: some View { Search($query).caret($at) }
+}
+"#;
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, "Box.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$caret(Search("), "{}", out.code);
+    assert!(out.code.contains("[at, setAt] as const)"), "{}", out.code);
+}

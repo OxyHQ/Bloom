@@ -4,6 +4,14 @@ import Testing
 @testable import BloomUI
 
 @Suite @MainActor struct TopToolbarTests {
+  @Test func aWideVariantCanRevealThePanelHiddenOnCompactScreens() {
+    let compact = SwiftUI.Text("Albums").bloomHidden()
+    let wide = compact.bloomHidden(false)
+    #expect(compact.hidden)
+    #expect(!wide.hidden)
+    #expect(wide.content == compact.content)
+  }
+
   @Test func aFloatingTopToolbarDefaultsToTheSystemScrollEdge() {
     let topToolbar = TopToolbar("Explore")
     #expect(topToolbar.presentationStyle == .floating)
@@ -11,6 +19,33 @@ import Testing
     let bar = topToolbar.presentation(.bar).bloomScrollEdge(.none)
     #expect(bar.presentationStyle == .bar && bar.edge == .none)
     #expect(topToolbar.presentationStyle == .floating && topToolbar.edge == .auto)
+  }
+
+  @Test func panelActionsUseToolbarSizingWithoutRequestingSystemGlass() {
+    var values = EnvironmentValues()
+    #expect(!values.bloomUsesToolbarSize)
+    values.bloomInPanelToolbar = true
+    #expect(values.bloomUsesToolbarSize)
+    #expect(!values.bloomInSystemToolbar)
+    #expect(!values.bloomFloatingBottomToolbarInput)
+    values.bloomInPanelToolbar = false
+    values.bloomInSystemToolbar = true
+    #expect(values.bloomUsesToolbarSize)
+    values.bloomInSystemToolbar = false
+    values.bloomFloatingBottomToolbarInput = true
+    #expect(values.bloomUsesToolbarSize)
+  }
+
+  @Test func inPageBarsLeaveImplicitCompactNavigationToTheSystem() {
+    let top = TopToolbar("Inbox")
+    #expect(!top.usesPanelBar(inRow: true, regular: true))
+    let pane = top.inPage()
+    #expect(pane.usesPanelBar(inRow: true, regular: true))
+    #expect(!pane.usesPanelBar(inRow: true, regular: false))
+    #expect(!pane.usesPanelBar(inRow: false, regular: true))
+    #expect(pane.bloomNavigationBarBackButtonHidden().usesPanelBar(inRow: true, regular: false))
+    #expect(pane.bloomOnBack({}).usesPanelBar(inRow: true, regular: false))
+    #expect(!pane.bloomTitleDisplay(.large).usesPanelBar(inRow: true, regular: true))
   }
 
   @Test func leadingAndTrailingGroupsRetainTheirControls() {

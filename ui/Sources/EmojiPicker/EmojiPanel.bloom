@@ -1,11 +1,11 @@
 // An emoji picker (Mention's `EmojiPickerSheet`, its curated set from `utils/emojiData.ts`): a row of category tabs, then each
-// category under its heading as a grid eight across, the recently used first. A tab scrolls its category to the top; a press
+// category under its heading as a grid up to eight across, the recently used first. A tab scrolls its category to the top; a press
 // chooses the emoji, remembers it among the recent (32 at most, newest first, in the app's own store) and hands it to the caller,
 // who inserts it and closes whatever presented the picker.
 //
 //     BottomSheet { EmojiPanel(onSelect: { emoji in insert(emoji); open = false }) }
 //
-// The categories' names are the set's own (English), as Mention's are. Pure flow: a scroller of rows, no measuring.
+// Use the set’s names unless the caller supplies translations. The grid owns wrapping at the available width.
 
 /// One category of the set.
 public struct EmojiCategory: Equatable {
@@ -17,7 +17,7 @@ public struct EmojiCategory: Equatable {
 
 /// How many recent emojis are kept (`MAX_RECENT_EMOJIS`).
 public let EMOJI_RECENT_MAX = 32
-/// The grid's columns (`NUM_COLUMNS`).
+/// The grid's maximum number of columns (`NUM_COLUMNS`).
 public let EMOJI_COLUMNS = 8
 /// The recent category's id, name and tab.
 public let EMOJI_RECENT_ID = "recent"
@@ -97,7 +97,7 @@ public let EMOJI_CATEGORIES: [EmojiCategory] = [
     name: "Symbols",
     icon: "✨",
     emojis: [
-      "✨", "🌟", "💫", "🔥", "💥", "💯", "❗", "❓", "✅", "❌", "🚫", "💤", "💨", "💦", "🎵", "🎶",
+      "✨", "🌟", "💫", "🔥", "💥", "💯", "‼️", "❗", "❓", "✅", "❌", "🚫", "💤", "💨", "💦", "🎵", "🎶",
       "♻️", "⚛️", "🔯", "☮️", "☢️", "☣️", "📴", "🔈", "⭐", "🌠", "⚡", "🌈", "☀️", "🌤️", "⛅", "🌧️",
     ],
   ),
@@ -146,16 +146,29 @@ public struct EmojiPanel: View {
   var key: String = "recent"
   /// The list's height (the original's sheet: 350 at least).
   var height: Double = 360.0
+  /// Optional translations for the tabs and headings, keyed by category id.
+  var labels: [String: String] = [:]
 
   @State private var active: String = "smileys"
+  @State private var tabFocus: String? = none
   @State private var recent: [String] = []
   @State private var started: Bool = false
   @State private var target: String? = none
 
+  private func moveTab(_ step: Int) {
+    let tabs = emojiCategoriesShown(recent)
+    guard let index = tabs.firstIndex(where: { $0.id == active }) else { return }
+    let next = tabs[min(max(0, index + step), tabs.count - 1)].id
+    active = next
+    target = next
+    tabFocus = next
+  }
+
   func choose(_ emoji: String) {
     let next = emojiRecentAdding(recent, emoji)
     recent = next
-    KeyValueStore(name: store).set(JSON.stringify(Array.encode(next, { String.encode($0) })), for: key)
+    KeyValueStore(name: store)
+    .set(JSON.stringify(Array.encode(next, { String.encode($0) })), for: key)
     onSelect(emoji)
   }
 
@@ -165,62 +178,73 @@ public struct EmojiPanel: View {
       ScrollArea {
         HStack(alignment: .center, spacing: .xs) {
           for category in categories {
-            Text(category.icon)
-              .font(.xl)
-              .leading("28px")
-              .padding(.all, .smPlus)
-              .border(active == category.id ? .primary : .transparent, .thick, .bottom)
-              .role(.tab)
-              .label(category.name)
-              .pressFade()
-              .onPress {
-                active = category.id
-                target = category.id
-              }
-              .id(category.id)
+            Button(Text(category.icon).font(.xl))
+            .style(.plain)
+            .tint(.neutral)
+            .shape(.circle)
+            .iconOnly()
+            .selected(active == category.id)
+            .label(labels[category.id] ?? category.name)
+            .onPress {
+              active = category.id
+              target = category.id
+            }
+            .focusable(active == category.id)
+            .focused(
+              Binding(
+                get: tabFocus == category.id,
+                set: {
+                  on in
+                  tabFocus = on ? category.id : (tabFocus == category.id ? none : tabFocus)
+                },
+              ),
+            )
+            .id(category.id)
           }
         }
+        .onMoveCommand { direction in
+          if direction == .left { moveTab(-1) }
+          if direction == .right { moveTab(1) }
+        }
         .padding(.horizontal, .sm)
+        .padding(.vertical, .xs)
       }
       .axis(.horizontal)
       .scrollbar(.never)
       .border(.border, .thin, .bottom)
-      VirtualList(emojiRows(categories)) { row in
-        if let heading = row.heading {
-          Text(heading)
-            .font(.sm)
-            .weight(.semibold)
-            .textCase(.uppercase)
-            .tracking(.wide)
-            .foregroundStyle(.muted)
-            .padding(.horizontal, .lg)
-            .padding(.top, .md)
-            .padding(.bottom, .xsPlus)
-            .frame(width: .full)
-        } else {
-          HStack(alignment: .center, spacing: .none) {
-            for (column, emoji) in row.emojis.enumerated() {
-              Text(emoji)
-                .font("3xl")
-                .textAlign(.center)
-                .frame(width: .full)
-                .aspectRatio(1.0)
-                .flex("1")
-                .role(.button)
-                .label(emoji)
-                .pressFade("60")
-                .onPress { choose(emoji) }
-                .id(column)
-            }
-            // The last row's empty cells keep the grid's columns.
-            for pad in 0..<(EMOJI_COLUMNS - row.emojis.count) {
-              VStack(spacing: .none) {}.aspectRatio(1.0).flex("1").id("pad-\(pad)")
+      // Each heading is the scroll target of its entire category. Let the grid
+      // wrap inside a narrow menu without shrinking touch targets or padding
+      // the last row with dummy cells.
+      VirtualList(categories) {
+        category in
+        VStack(alignment: .leading, spacing: .xs) {
+          Text(labels[category.id] ?? category.name)
+          .font(.sm)
+          .weight(.semibold)
+          .textCase(.uppercase)
+          .tracking(.wide)
+          .foregroundStyle(.muted)
+          .padding(.leading, .sm)
+          Grid {
+            for emoji in category.emojis {
+              Button(Text(emoji).font("3xl"))
+              .style(.plain)
+              .label(emoji)
+              .onPress { choose(emoji) }
+              .focusable(active == category.id)
+              .id(emoji)
             }
           }
-          .padding(.horizontal, .sm)
-          .frame(width: .full)
+          .columns(EMOJI_COLUMNS)
+          .minCellWidth("48")
+          .spacing(.none)
+          .frame(width: .full, maxWidth: Double(category.emojis.count) * 48.0)
         }
+        .padding(.horizontal, .sm)
+        .padding(.top, .md)
+        .frame(width: .full)
       }
+      .itemKey { category, _ in category.id }
       .scrollPosition(id: $target)
       .frame(height: height)
     }
@@ -230,7 +254,9 @@ public struct EmojiPanel: View {
         started = true
         if let saved = KeyValueStore(name: store).string(key) {
           if let list = try? JSON.decode(JSONValue.self, from: saved) {
-            recent = (list.array ?? []).compactMap { $0.string }
+            let savedEmoji = (list.array ?? []).compactMap { $0.string }
+            recent = savedEmoji
+            if !savedEmoji.isEmpty { active = EMOJI_RECENT_ID }
           }
         }
       }

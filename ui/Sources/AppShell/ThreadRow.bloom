@@ -1,0 +1,139 @@
+import SwipeActions
+
+/// The same leading column is used for mail, messages and the selection control.
+public let THREAD_PORTRAIT_EDGE = 48.0
+
+/// One list row with a fixed reading order. An action replaces metadata
+/// within its own column. Its appearance leaves the preview in place.
+public struct ThreadRow: View {
+  public let name: String
+  public let preview: String
+  public var subject: String = ""
+  public let timestamp: String
+  public let unread: Bool
+  public let selected: Bool
+  public var thumbnail: String = ""
+  /// Use an attachment mark when there is no thumbnail to present.
+  public var hasAttachment: Bool = false
+  /// A short, localized status immediately before the preview.
+  public var draftLabel: String = ""
+  /// Extra lines stay in the text column. Their controls remain accessible.
+  public var extra: View? = none
+  public var starred: Bool = false
+  public var count: Int = 1
+  public var selecting: Bool = false
+  /// A contacts list can give a sender and two lines of preview more room.
+  public var expandedPreview: Bool = false
+  /// Keep row actions visible for touch editing without relying on hover.
+  public var actionsVisible: Bool = false
+  public let accessibleName: String
+  public let portrait: () -> View
+  public let actions: () -> View
+  public let onOpen: () -> Void
+  public let onHold: () -> Void
+  /// A read-only row has no menu to swap in for the time.
+  public var hasActions: Bool = true
+  public var muted: Bool = false
+  public var swipes: RowSwipes? = none
+  @Environment(\.revealedRow) private var rows
+  @State private var hovered = false
+  @State private var focused = false
+
+  private func attachment() -> View {
+    Image(thumbnail)
+    .contentFit(.cover)
+    .frame(width: .xxxl, height: .xxxl)
+    .corner(.sm)
+    .clipped()
+    .accessibilityHidden(true)
+  }
+
+  private func showingActions() -> Bool { hasActions && !selecting && (actionsVisible || hovered || focused) }
+
+  private func metadata() -> View {
+    // Keep the measured width for long dates even while the menu is visible.
+    ZStack {
+      VStack(alignment: .trailing, spacing: .xs) {
+        HStack(alignment: .center, spacing: .xxs) {
+          Text(timestamp).font(.body2).foreground(unread ? .primaryText : .muted).lines(1)
+          if expandedPreview { Icon(.arrowRightS).size(.sm).foreground(.muted) }
+        }
+        if !thumbnail.isEmpty || hasAttachment || muted || starred || count > 1 {
+          HStack(alignment: .center, spacing: .xs) {
+            if count > 1 { Badge("\(count)").size(.sm).style(.subtle) }
+            if muted { Icon(.volumeMute).size(.sm).foreground(.muted) }
+            if starred { Icon(.starFill).size(.sm).foreground(.primary) }
+            if !thumbnail.isEmpty {
+              attachment()
+            } else if hasAttachment {
+              Icon(.attachment).size(.sm).foreground(.muted)
+            }
+          }
+        }
+      }
+      .opacity(showingActions() ? .transparent : .opaque)
+      .accessibilityHidden(true)
+      if showingActions() { actions() }
+    }
+    .alignment(.trailing)
+    .frame(minWidth: THREAD_PORTRAIT_EDGE, minHeight: THREAD_PORTRAIT_EDGE)
+  }
+
+  private func row() -> View {
+    ListItem(name)
+    .density(.spacious)
+    .prefix(
+      VStack(alignment: .center, spacing: .none) { portrait() }
+        .frame(width: THREAD_PORTRAIT_EDGE, height: THREAD_PORTRAIT_EDGE)
+        .overlay(
+          Group { if unread && !selecting { Badge().dot().size(.md).tint(.accent) } },
+          .bottomTrailing,
+        ),
+    )
+    .content(
+      VStack(alignment: .leading, spacing: .xxs) {
+        Text(name)
+        .font(.headline)
+        .weight(unread ? .bold : .semibold)
+        .foreground(.foreground)
+        .lines(1)
+        if draftLabel.isEmpty {
+          Text(
+            Text(subject).weight(unread ? .semibold : .regular),
+            Text((subject.isEmpty || preview.isEmpty ? "" : " · ") + preview).foreground(.muted),
+          )
+          .font(.body)
+          .foreground(unread || selected ? .foreground : .muted)
+          .lines(expandedPreview ? 2 : 1)
+        } else {
+          Text(
+            Text(subject).weight(unread ? .semibold : .regular),
+            Text(subject.isEmpty ? "" : " · ").foreground(.muted),
+            Text(draftLabel).foreground(.error),
+            Text(preview.isEmpty ? "" : " " + preview).foreground(.muted),
+          )
+          .font(.body)
+          .foreground(unread || selected ? .foreground : .muted)
+          .lines(1)
+        }
+        if let extra { extra }
+      }.frame(width: .full),
+    )
+    .trailing(metadata())
+    .active(selected)
+    .label(accessibleName)
+    .onPress { if let rows, rows.open != "" { rows.close() } else { onOpen() } }
+    .onLongPress { onHold() }
+    .onHover({ hovered = true }, { hovered = false })
+    .onFocusChange { value in focused = value }
+  }
+
+  public var body: some View {
+    if let swipes {
+      // Keep the pointer target mounted while a hold takes over from a swipe.
+      SwipeRow(swipes: swipes, enabled: !selecting && !actionsVisible, content: row())
+    } else {
+      row()
+    }
+  }
+}

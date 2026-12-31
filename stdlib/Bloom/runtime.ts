@@ -1236,6 +1236,14 @@ export function httpErrorFrom(
 
 // ---- concurrency --------------------------------------------------------------
 
+/** A display frame in monotonic milliseconds, with a clock for a headless program. */
+export function displayFrameMs(): Promise<number> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resolve);
+    else setTimeout(() => resolve(performance.now()), 16);
+  });
+}
+
 /** Resolves after `ms`; rejects with a `CancellationError` when `signal` aborts first. */
 export function sleepMs(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -1520,24 +1528,23 @@ type Media = (query: string) => MediaQueryList;
 
 export function viewportRegular(): boolean {
   const match = (globalThis as { matchMedia?: Media }).matchMedia;
-  return match ? match(REGULAR).matches : false;
+  return match ? viewportMatches(REGULAR) : false;
 }
 
 export function viewportWide(): boolean {
   const match = (globalThis as { matchMedia?: Media }).matchMedia;
-  return match ? match(WIDE).matches : false;
+  return match ? viewportMatches(WIDE) : false;
 }
 
 /** The window's own listener (`Viewport.update`), which each threshold a view asks `viewportFits` about also tells. */
 let viewportChanged: (() => void) | undefined;
 /** One media query for each threshold asked, kept for the window's life. */
-const fitQueries = new Map<number, MediaQueryList>();
+const fitQueries = new Map<string, { query: MediaQueryList; reported: boolean }>();
 
 export function observeViewport(onChange: () => void): void {
-  const match = (globalThis as { matchMedia?: Media }).matchMedia;
   viewportChanged = onChange;
-  match?.(REGULAR).addEventListener('change', onChange);
-  match?.(WIDE).addEventListener('change', onChange);
+  viewportMatches(REGULAR);
+  viewportMatches(WIDE);
 }
 
 /** A TV: a screen with no pointer at all, which a remote's D-pad drives (a TV's browser). Without media queries (a test's document), not one. */
@@ -1546,17 +1553,32 @@ export function viewportTv(): boolean {
   return match ? match('(pointer: none)').matches : false;
 }
 
-/** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
-export function viewportFits(width: number): boolean {
+/** Share each query across views. Without media queries (a test document) everything fits. */
+function viewportMatches(condition: string): boolean {
   const match = (globalThis as { matchMedia?: Media }).matchMedia;
   if (!match) return true;
-  let query = fitQueries.get(width);
-  if (!query) {
-    query = match(`(min-width: ${width}px)`);
-    query.addEventListener('change', () => viewportChanged?.());
-    fitQueries.set(width, query);
-  }
-  return query.matches;
+  const existing = fitQueries.get(condition);
+  if (existing) return existing.query.matches;
+  const query = match(condition);
+  const entry = { query, reported: query.matches };
+  fitQueries.set(condition, entry);
+  query.addEventListener('change', () => {
+    // A resize can cross many thresholds, even on both axes at once.
+    // Each query already reflects the new layout on the first event.
+    // Publish it synchronously once, keeping input and focus in this frame.
+    if (entry.reported === query.matches) return;
+    for (const item of fitQueries.values()) item.reported = item.query.matches;
+    viewportChanged?.();
+  });
+  return entry.reported;
+}
+
+export function viewportFits(width: number): boolean {
+  return viewportMatches(`(min-width: ${width}px)`);
+}
+
+export function viewportFitsHeight(height: number): boolean {
+  return viewportMatches(`(min-height: ${height}px)`);
 }
 
 export function isDevelopment(): boolean {

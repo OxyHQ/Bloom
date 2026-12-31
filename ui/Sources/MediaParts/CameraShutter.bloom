@@ -40,6 +40,8 @@ public struct CameraShutter: View {
   public var limit: Double = 0.0
   /// A photo is being taken: the disc dims and a tap waits.
   public var busy: Bool = false
+  /// A dark surround keeps the white disc legible directly over a bright live preview.
+  public var overPreview: Bool = false
   public let onPhoto: () -> Void
   public var onRecordStart: (() -> Void)? = none
   public var onRecordEnd: (() -> Void)? = none
@@ -86,11 +88,19 @@ public struct CameraShutter: View {
         .corner(.sm)
         .layerAlignment(x: 0.5, y: 0.5)
       } else {
-        ZStack {}
-        .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
-        .border(.white, .thick)
-        .corner(.full)
-        .layerAlignment(x: 0.5, y: 0.5)
+        if overPreview {
+          ZStack {}
+          .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
+          .background(.black.opacity(0.55))
+          .corner(.full)
+          .layerAlignment(x: 0.5, y: 0.5)
+        } else {
+          ZStack {}
+          .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
+          .border(.white, .thick)
+          .corner(.full)
+          .layerAlignment(x: 0.5, y: 0.5)
+        }
         ZStack {}
         .frame(width: CAMERA_SHUTTER_DISC, height: CAMERA_SHUTTER_DISC)
         .background(.white)

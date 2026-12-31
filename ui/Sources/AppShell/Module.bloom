@@ -1,1 +1,1 @@
-let module = Module(dependencies: ["Deck", "MediaParts", "Sidebar"])
+let module = Module(dependencies: ["Deck", "MediaParts", "Sidebar", "SwipeActions", "ToolbarActions"])

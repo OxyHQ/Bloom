@@ -201,3 +201,99 @@ fn a_root_toolbar_leading_is_accepted() {
     ));
     assert!(modifiers.contains("public func bloomRootToolbarLeading(_ none: Never?) -> some View"));
 }
+
+#[test]
+fn a_trays_trailing_body_precedes_its_named_toolbar_builders() {
+    let out = emit(
+        "tray-content",
+        r#"public struct Tray: View {
+  public let content: View
+  public let header: () -> View
+  public let footer: () -> View
+  public var body: some View { VStack { header(); content; footer() } }
+}
+
+public struct Gallery: View {
+  public var body: some View {
+    Tray(header: { Text("Photos") }, footer: { Text("Search") }) { Text("Grid") }
+  }
+}
+"#,
+    );
+    let call = out.split("Tray(").nth(1).expect("tray call");
+    assert!(call.find("content:").unwrap() < call.find("header:").unwrap(), "{out}");
+    assert!(call.find("header:").unwrap() < call.find("footer:").unwrap(), "{out}");
+}
+
+#[test]
+fn the_message_menu_keeps_its_bindings_and_each_bubble_owns_its_anchor() {
+    let out = emit(
+        "message-menu",
+        r#"
+struct MessageMenuAction {
+  let label: String
+  let icon: Glyph
+  var hidden: Bool = false
+  var destructive: Bool = false
+  var startsGroup: Bool = false
+  let onPress: () -> Void
+}
+struct Message: View {
+  let mine: Bool
+  let react: (String) -> Void
+  let respond: () -> Void
+  @State private var menu = false
+  var body: some View {
+    let actions = [MessageMenuAction(label: "Reply", icon: .replyLine, onPress: respond)]
+    VStack {
+      MessageContextMenu(Text("Bubble"), actions, { label: "Message", mine: mine, reactions: ["❤️", "👍"], onReact: react })
+        .presented($menu)
+        .anchor(mine ? .bottomTrailing : .bottomLeading)
+        .scale(.swell)
+      Text("Unrelated").scale(.swell)
+    }.screenScroll(.content)
+  }
+}"#,
+    );
+    assert!(
+        out.contains("MessageContextMenu(") && out.contains("BloomMessageAction(label: $0.label"),
+        "{out}"
+    );
+    assert!(out.contains("$0.onReact = react") && out.contains(".presented($menu)"), "{out}");
+    assert!(out.contains(".bloomScreenScroll(.content)"), "{out}");
+    assert!(out.contains(".bloomScale(.swell, anchor: mine ? .bottomTrailing : .bottomLeading)"), "{out}");
+    assert!(out.contains(".bloomScale(.swell)"), "{out}");
+    assert!(!out.contains(".bloomAnchor("), "{out}");
+}
+
+#[test]
+fn an_optional_slot_draws_its_content_but_can_also_be_forwarded() {
+    let text = emit(
+        "optional",
+        r#"
+let grid = defineTokens({ space: { edge: 40 } })
+public struct Slot: View {
+  public var bar: ((Bool) -> View)? = none
+  public var body: some View { Text("Page") }
+}
+public struct Forward: View {
+  public var bar: ((Bool) -> View)? = none
+  public var body: some View { Slot(bar: bar) }
+}
+public struct Panel: View {
+  public var body: some View {
+    Forward(bar: { wide in
+      Text("Items").padding(.horizontal, wide ? grid.space.edge : .md).frame(width: .full)
+    }).topToolbar(TopToolbar("Items").safeArea(true))
+  }
+}
+"#,
+    );
+    assert!(text.contains("Slot(bar: bar)"), "{text}");
+    assert!(
+        text.contains(".bloomPadding(.horizontal, wide ? Tokens.Length(resolving: grid.space.edge) : .md)"),
+        "{text}"
+    );
+    assert!(text.contains(".bloomFrame(width: .full)"), "{text}");
+    assert!(text.contains(".safeArea(true)"), "{text}");
+}

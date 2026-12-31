@@ -31,6 +31,7 @@ export function provideCatalogLookup(given: CatalogLookup): void {
  */
 const WORDS = {
   close: ['bloom.close', 'Close'],
+  cancel: ['bloom.cancel', 'Cancel'],
   expand: ['bloom.expand', 'Expand'],
   search: ['bloom.search', 'Search'],
   send: ['bloom.send', 'Send'],
@@ -60,6 +61,8 @@ const WORDS = {
   back: ['bloom.back', 'Back'],
   share: ['bloom.share', 'Share'],
   closeMediaViewer: ['bloom.closeMediaViewer', 'Close media viewer'],
+  previousItem: ['bloom.previousItem', 'Previous item'],
+  nextItem: ['bloom.nextItem', 'Next item'],
   live: ['bloom.live', 'LIVE'],
 } as const;
 

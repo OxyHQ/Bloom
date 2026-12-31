@@ -1,5 +1,8 @@
 import { el, insert, type Child } from './core';
 import type { BloomElement } from './nodes';
+import { $env, adaptiveControlQuery, applyAdaptiveControls } from './environment';
+import { bloomWord } from './bloom-words';
+import { controlEdge, islandEdge, outerDiscEdge } from './composer-bar.generated';
 import {
   ComposerRecordingRow,
   ComposerSuggestionRows,
@@ -8,7 +11,8 @@ import {
   type ComposerTile,
 } from './composer-states';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
-import { $signal, $v, onCleanup, type Value } from './reactive';
+import { $signal, $v, effect, onCleanup, untrack, type Value } from './reactive';
+import { focusFieldWhenPresented, markEditorSubmitted } from './text-field';
 
 /** What a pill `Composer`'s options draw beyond the bar: the files waiting, the suggestions over the card and the recording row. */
 interface PillStates {
@@ -26,14 +30,7 @@ interface PillStates {
 type Options = Partial<
   Omit<
     PortableComposerProps,
-    | 'draft'
-    | 'sendLabel'
-    | 'stopLabel'
-    | 'microphoneLabel'
-    | 'above'
-    | 'outside'
-    | 'recordingRow'
-    | 'hasAttachments'
+    'draft' | 'inDock' | 'dockEdge' | 'dockActionEdge' | 'stopLabel' | 'outside' | 'recordingRow'
   > &
     PillStates
 >;
@@ -81,6 +78,14 @@ export function Composer(
   options?: Value<Options>,
 ): BloomElement {
   const root: BloomElement = el('div', 'bl-composer');
+  const inDock = $env({ name: 'inPanelToolbar', defaultValue: false });
+  applyAdaptiveControls(root);
+  const adaptive = $env({ name: 'adaptiveControls', defaultValue: false });
+  const target = root.ownerDocument.defaultView?.matchMedia?.(adaptiveControlQuery);
+  const [compact, setCompact] = $signal(target?.matches ?? false);
+  const resize = (event: MediaQueryListEvent) => setCompact(event.matches);
+  target?.addEventListener?.('change', resize);
+  onCleanup(() => target?.removeEventListener?.('change', resize));
   root.addEventListener('mousedown', (event) => {
     if (
       event.target instanceof Element &&
@@ -104,7 +109,14 @@ export function Composer(
     { corner: Value<string | number | undefined>; paused: Value<boolean> } | undefined
   >(undefined);
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
-    setOverrides({ ...overrides(), [key]: value });
+    setOverrides({ ...untrack(overrides), [key]: value });
+  };
+  const submit = (text: string) => {
+    const send = read('onSubmit');
+    if (!send) return;
+    const field = root.querySelector('textarea');
+    if (field?.value === text) markEditorSubmitted(field);
+    return send(text);
   };
   // Enter in the field (`composerEnterSends`): sends what the send button would, when it would (something to send, not busy, not
   // disabled); a new line otherwise only where the platform's Return is one (a touch keyboard, Shift+Enter).
@@ -120,12 +132,11 @@ export function Composer(
         return;
       if (!composerEnterSends(event, hasFinePointer(root.ownerDocument.defaultView))) return;
       event.preventDefault();
-      const send = read('onSubmit');
       const tiles = read('attachments');
       const text = field.value;
-      if (!send || read('busy') || read('disabled')) return;
-      if (text.trim().length === 0 && !(tiles && tiles.length > 0)) return;
-      send(text);
+      if (read('busy') || read('disabled')) return;
+      if (text.trim().length === 0 && !read('hasAttachments') && !tiles?.length) return;
+      submit(text);
       // In the capture phase: the field stops its keys from reaching what is around it.
     },
     true,
@@ -150,6 +161,13 @@ export function Composer(
     root,
     PortableComposer({
       draft,
+      dockEdge: islandEdge,
+      get dockActionEdge() {
+        return adaptive() && compact() ? outerDiscEdge : controlEdge;
+      },
+      get inDock() {
+        return inDock();
+      },
       get layout() {
         return read('layout') ?? 'chat';
       },
@@ -165,9 +183,13 @@ export function Composer(
       get placeholder() {
         return read('placeholder') ?? 'Message';
       },
-      sendLabel: 'Send message',
+      get sendLabel() {
+        return read('sendLabel') ?? (inDock() ? bloomWord('send') : 'Send message');
+      },
       stopLabel: 'Stop generating',
-      microphoneLabel: 'Voice message',
+      get microphoneLabel() {
+        return read('microphoneLabel') ?? 'Voice message';
+      },
       get onMicrophone() {
         return read('onMicrophone');
       },
@@ -180,14 +202,14 @@ export function Composer(
       get disabled() {
         return read('disabled') ?? false;
       },
-      get autoFocus() {
-        return read('autoFocus') ?? false;
-      },
       get busy() {
         return read('busy') ?? false;
       },
+      get onEditorFocus() {
+        return read('onEditorFocus');
+      },
       get onSubmit() {
-        return read('onSubmit');
+        return read('onSubmit') ? submit : undefined;
       },
       get onStop() {
         return read('onStop');
@@ -212,7 +234,7 @@ export function Composer(
         const tiles = read('attachments');
         return tiles && tiles.length > 0
           ? ComposerTiles(tiles, read('onRemoveAttachment'))
-          : undefined;
+          : read('above');
       },
       get outside() {
         const rows = read('suggestions');
@@ -223,7 +245,7 @@ export function Composer(
       // With files waiting the action is send, even while the draft is empty.
       get hasAttachments() {
         const tiles = read('attachments');
-        return !!tiles && tiles.length > 0;
+        return !!tiles?.length || !!read('hasAttachments');
       },
       get lit() {
         const given = light();
@@ -243,6 +265,18 @@ export function Composer(
       },
     }),
   );
+  // An autofocus request (for example, replying to a message) must not
+  // replace a live editor, its caret or its composition when it changes.
+  let requested = false;
+  effect(() => {
+    const next = read('autoFocus') ?? false;
+    if (requested === next) return;
+    requested = next;
+    const input = root.querySelector('textarea');
+    if (!input) return;
+    input.autofocus = next;
+    if (next) focusFieldWhenPresented(input, () => requested);
+  });
   return root;
 }
 

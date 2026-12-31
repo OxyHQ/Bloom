@@ -21,7 +21,11 @@ pub const OPTIONS: &[&str] = &[
     "compactModeControl",
     "trailing",
     "emptyAction",
+    "above",
+    "hasAttachments",
+    "sendLabel",
     "autoFocus",
+    "onEditorFocus",
 ];
 
 /// The options of a pill `Composer` that are data around the field, not the field: the files waiting to be sent, the suggestions
@@ -153,6 +157,7 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         ("outside", ExprKind::None),
         ("recordingRow", ExprKind::None),
         ("hasAttachments", ExprKind::Bool(false)),
+        ("onEditorFocus", ExprKind::None),
     ];
     let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
     let fields = option_fields(base, chat, extras)?;

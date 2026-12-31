@@ -127,7 +127,7 @@ test('a layer at a fraction of its stack splits the free room by it and takes no
   expect(clamped.style.gridTemplateColumns).toBe('1fr auto 0fr');
   expect(clamped.style.gridTemplateRows).toBe('0fr auto 1fr');
   expect(css).toContain(
-    '.bl-layer-at { display: grid; align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; pointer-events: none; }',
+    '.bl-layer-at { position: relative; display: grid; align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; pointer-events: none; }',
   );
   expect(css).toContain('.bl-layer-at > * { grid-area: 2 / 2; pointer-events: auto; }');
   const stack = ZStack(Text('Under'), layer);

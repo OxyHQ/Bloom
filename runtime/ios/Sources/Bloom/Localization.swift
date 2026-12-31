@@ -157,6 +157,8 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
   case nameMenu
   case closeMenu
   case closeMediaViewer
+  case previousItem
+  case nextItem
   case live
 
   /// Its English, where no catalog has it.
@@ -212,6 +214,8 @@ public enum CommonString: String, Sendable, Hashable, CaseIterable {
     case .nameMenu: return "{name} menu"
     case .closeMenu: return "Close menu"
     case .closeMediaViewer: return "Close media viewer"
+    case .previousItem: return "Previous item"
+    case .nextItem: return "Next item"
     case .live: return "LIVE"
     }
   }

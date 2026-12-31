@@ -31,7 +31,7 @@ export function m$onLayout(
   node: Node,
   handler: Value<((event: LayoutChangeEvent) => void) | undefined>,
 ): BloomElement {
-  const e = node as BloomElement;
+  const e = element(node);
   if (typeof ResizeObserver === 'undefined') return e;
   effect(() => {
     const call = $v(handler);
@@ -77,7 +77,7 @@ export function m$onToolbarRoom(
   node: Node,
   handler: Value<((width: number | undefined) => void) | undefined>,
 ): BloomElement {
-  const e = node as BloomElement;
+  const e = element(node);
   effect(() => {
     const call = $v(handler);
     if (typeof call !== 'function') return;
@@ -96,7 +96,9 @@ export function m$onToolbarRoom(
       let action: HTMLElement = e;
       while (action.parentElement && action.parentElement !== trailing)
         action = action.parentElement;
-      const rtl = getComputedStyle(row).direction === 'rtl';
+      const style = getComputedStyle(row);
+      const rtl = style.direction === 'rtl';
+      const bounds = row.getBoundingClientRect();
       const actions = trailing.getBoundingClientRect();
       const box = action.getBoundingClientRect();
       // What leads: the leading views, the title's own text (its capsule) and its visual, whichever reaches furthest.
@@ -107,12 +109,34 @@ export function m$onToolbarRoom(
       ]
         .filter((n): n is HTMLElement => !!n && n.offsetWidth > 0)
         .map((n) => n.getBoundingClientRect());
-      const boundary = rtl
-        ? Math.min(row.getBoundingClientRect().right, ...leads.map((r) => r.left))
-        : Math.max(row.getBoundingClientRect().left, ...leads.map((r) => r.right));
-      const room = rtl ? boundary - actions.right : actions.left - boundary;
-      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
-      report(Math.max(0, Math.floor(box.width + room - gap + 0.01)));
+      let boundary = rtl
+        ? Math.min(bounds.right, ...leads.map((r) => r.left))
+        : Math.max(bounds.left, ...leads.map((r) => r.right));
+      // The title is a flex spacer even on a toolbar with no text. Its start includes
+      // the leading gap. Count its insets, never the flexible part it gives back.
+      const title = row.querySelector<HTMLElement>(':scope > .bl-top-toolbar-title');
+      if (title) {
+        const label = getComputedStyle(title);
+        if (label.position !== 'absolute' && label.display !== 'none') {
+          const start = title.getBoundingClientRect();
+          const padding =
+            (Number.parseFloat(label.paddingLeft) || 0) +
+            (Number.parseFloat(label.paddingRight) || 0);
+          boundary = rtl
+            ? Math.min(boundary, start.right - padding)
+            : Math.max(boundary, start.left + padding);
+        }
+      }
+      // On the first layout every command is inline. A flex row can extend beyond its panel,
+      // so using the group's intrinsic end as available space would prevent it from ever folding.
+      const inset = Number.parseFloat(rtl ? style.paddingLeft : style.paddingRight) || 0;
+      const end = rtl
+        ? Math.max(actions.left, bounds.left + inset)
+        : Math.min(actions.right, bounds.right - inset);
+      const available = rtl ? boundary - end : end - boundary;
+      const siblings = actions.width - box.width;
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      report(Math.max(0, Math.floor(available - siblings - gap + 0.01)));
     };
     // It watches what the room is measured against (the row, what leads, the other actions), never the action this view is in nor the
     // group that holds it: the app grows the view to the room it is told, and an observer of the view would hear that growth as a

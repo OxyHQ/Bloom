@@ -11,10 +11,14 @@ use bloom_lang::{Options, compile};
 const UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources");
 const MODULES: [&str; 4] = ["ListingDetails", "ListingActions", "PropertyInsights", "RatingSummary"];
 
-/// The modules as BloomUI declares them, copied into a package of their own (one for each file: the tests run side by side).
+/// The flow check and the focused cases can compile the same source concurrently.
+/// Each invocation owns its copy, including the compiler's staged standard library.
 fn package(file: &str) -> PathBuf {
-    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("dom-listing-details").join(file);
-    let _ = std::fs::remove_dir_all(&root);
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR"))
+        .join("dom-listing-details")
+        .join(format!("{file}-{next}"));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
         root.join("Package.bloom"),

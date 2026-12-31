@@ -53,7 +53,7 @@ fun <T> Segmented(
         Row(group, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { segments() }
       }
     } else {
-      ButtonGroup(group) { segments() }
+      ButtonGroup(group, distribute = true) { segments() }
     }
   }
 }

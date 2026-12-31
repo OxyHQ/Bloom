@@ -118,13 +118,34 @@ fn on_back_follows_the_stacks_predictive_gesture() {
         "outside a stack it stays the platform's: {back}"
     );
     let navigation = runtime("Navigation.kt");
-    assert!(navigation.contains("LocalBackInFront provides (nav.top() === entry)"), "{navigation}");
-    assert!(navigation.contains("LocalBackInFront provides (nav.top() == null)"), "{navigation}");
+    assert!(
+        navigation.contains("LocalBackInFront provides (parentInFront && nav.top() === entry)"),
+        "{navigation}"
+    );
+    assert!(
+        navigation.contains("LocalBackInFront provides (parentInFront && nav.top() == null)"),
+        "{navigation}"
+    );
+    assert!(
+        navigation.contains("LocalScreenBack provides null"),
+        "a child stack at its root must not drag its parent"
+    );
+    assert!(
+        navigation.contains("host.active = { latestFront.value &&"),
+        "covered panels must leave Back to the foreground"
+    );
     assert!(navigation.contains("LocalScreenBack provides back"), "{navigation}");
     let follow = &navigation[navigation.find("suspend fun follow(").expect("follow")..];
     let follow = &follow[..follow.find("\n  }\n}").expect("end")];
     // The screen follows the finger as the stack's own handler does, then the action decides.
-    assert!(follow.contains("entry.out.snapTo(event.progress * 0.9f)"), "{follow}");
+    assert!(follow.contains("if (nav.depthMotion && !entry.sheet) PREVIEW else 0.9f"), "{follow}");
+    assert!(follow.contains("!entry.leaving && !nav.reducedMotion"), "{follow}");
+    assert!(follow.contains("entry.out.snapTo(event.progress.coerceIn(0f, 1f) * limit)"), "{follow}");
+    let depth = &navigation[navigation
+        .find("fun androidx.compose.ui.graphics.GraphicsLayerScope.depthOfPage(")
+        .expect("depth")..];
+    let depth = &depth[..depth.find("\n}").expect("end")];
+    assert!(depth.contains("translationX = 0f") && depth.contains("scaleY = scaleX"), "{depth}");
     assert!(follow.contains("action()"), "{follow}");
     assert!(
         follow.contains("if (!entry.leaving)"),
@@ -134,4 +155,23 @@ fn on_back_follows_the_stacks_predictive_gesture() {
     // The stack's Back, unless the toolbar or the screen around it hides it (`.navigationBarBackButtonHidden`).
     assert!(chrome.contains("val hidden = backHidden || LocalBackHidden.current"), "{chrome}");
     assert!(chrome.contains("onBack ?: if (pushed && !hidden) ::dismiss else null"), "{chrome}");
+}
+
+/// A depth preview only retains the immediate predecessor of a push. A restored
+/// history, a TV and the split view have no such hidden gesture surface.
+#[test]
+fn a_covered_back_preview_has_no_input_or_accessibility_region() {
+    let nav = runtime("Navigation.kt");
+    assert!(nav.contains("val pushedOverPage = !shown && !sheet"));
+    assert!(nav.contains("depthMotion && !split && !nav.tv && !nav.reducedMotion"));
+    assert!(nav.contains("nav.entries.lastOrNull()?.pushedOverPage == true"));
+    assert!(nav.contains("nav.entries.lastIndex - 1"));
+    assert!(nav.contains("preview = preview == -1"));
+    assert!(nav.contains("preview = preview == index && !entry.sheet"));
+    let layer = nav.split_once("private fun Layer(").expect("layer").1;
+    let layer = layer.split_once("\n}").expect("end of layer").0;
+    assert!(layer.contains("preview && !inFront") && layer.contains("clearAndSetSemantics"));
+    assert!(layer.contains("if (!preview && !shown())"));
+    assert!(layer.contains("clip = covered") && layer.contains("if (covered) CoveredPage"));
+    assert!(nav.contains("Outline.Rectangle(Rect.Zero)"));
 }

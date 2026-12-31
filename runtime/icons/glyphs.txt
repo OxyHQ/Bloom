@@ -281,6 +281,7 @@ notification3        oxy-meta:threads_like
 notificationOff      material:notifications_off
 notion               remix:notion
 palette              material:palette
+panelLeading         oxy:panel_leading
 password             material:password
 pause                oxy-meta:pause,material:pause
 pencil               material:stylus

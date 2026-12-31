@@ -30,6 +30,8 @@ interface Options {
     readonly button?: { style: string; tone: string };
     /** A colour scope of a page that carries the material's optics already (`theme.ts`): they are the scheme's, so it does not make them again. */
     readonly scope?: boolean;
+    /** All controls of a live scope, in one pass through its two surface ladders. */
+    readonly complete?: boolean;
   };
   /** Emit the shared structural classes without baked paints. */
   readonly structureOnly?: boolean;
@@ -38,6 +40,7 @@ interface Options {
 export const ROOT = '%BLOOM_ROOT%';
 export const AUTO_DARK_ROOT = '%BLOOM_AUTO_DARK_ROOT%';
 export const DARK_ROOT = '%BLOOM_DARK_ROOT%';
+const XL_CONTROL_HEIGHT = 56;
 const COLOR = /rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b|var\(--[\w-]+\)|\btransparent\b/g;
 
 /**
@@ -164,11 +167,32 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     textField,
   } = engine;
   const livePaints: string[] = [];
+  // A live palette used to repeat the same selector for every control at a depth.
+  // Merge declarations before serialising. Keep the compiler's independently
+  // tree-shaken parts and the embedded host's on-demand button path unchanged.
+  type Group = {
+    selector: (root: string) => string;
+    light: Record<string, string>;
+    dark: Record<string, string>;
+  };
+  const scopePaints = new Map<string, Group>();
   let buttonRules = false;
   function moded(selector: (root: string) => string, body: (mode: Mode) => Record<string, string>) {
     if (options.structureOnly) return '';
     const active = options.active;
     if (!active) return modeRules(selector, body, true);
+    if (active.complete && active.mode === 'system') {
+      const key = selector(ROOT);
+      let group = scopePaints.get(key);
+      if (!group) {
+        group = { selector, light: {}, dark: {} };
+        scopePaints.set(key, group);
+      }
+      // Some paints also prepare the menu tint for this rung.
+      Object.assign(group.light, body('light'));
+      Object.assign(group.dark, body('dark'));
+      return '';
+    }
     if (Boolean(active.button) !== buttonRules) return '';
     if (active.mode === 'system') {
       livePaints.push(scopedModes(modeRules(selector, body), active.root));
@@ -387,9 +411,11 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   // Buttons: each style and tone, on each surface depth (a button's palette reads what it sits on).
   buttonRules = true;
   for (const style of BUTTON_STYLES) {
-    if (options.active && style !== options.active.button?.style) continue;
+    if (options.active && !options.active.complete && style !== options.active.button?.style)
+      continue;
     for (const tone of TONES) {
-      if (options.active && tone !== options.active.button?.tone) continue;
+      if (options.active && !options.active.complete && tone !== options.active.button?.tone)
+        continue;
       const key = `${style}-${tone}`;
       const appearance =
         style === 'glass' || style === 'outline'
@@ -438,9 +464,22 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
           .join('\n');
       const rules = paints(RUNGS.filter((rung) => rung.needs.length === 0));
       const cls = `.bl-button.bl-button-${style}.bl-tone-${tone}`;
+      // A solid button can keep its tone at full contrast under the glass. This is the same
+      // colour that supplies the palette's ink, before the translucent material is applied.
+      const solid = style === 'solid' && tone !== 'neutral';
+      // Adaptive controls belong to a complete palette. Embedded hosts asking
+      // for a single button keep their existing declarations and fill.
+      const solidPaint =
+        solid && (!options.active || options.active.complete)
+          ? moded(atDepth(0), (mode) => ({
+              [`--bl-b-${key}-tone`]: resolveBloomColors(options.theme(mode).colors, tone, 'solid')
+                .background,
+            }))
+          : '';
+      const solidTone = solid ? `;--bl-btn-solid:var(--bl-b-${key}-tone,var(--bl-b-${key}))` : '';
       needs(
         ['bl-button', style, tone],
-        `${rules}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg)}`,
+        `${rules}${solidPaint}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg)${solidTone}}`,
       );
       // On a dialog's panel: its rungs, after the page's.
       needs(
@@ -490,9 +529,13 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     const g = rung
       ? resolveButtonGeometry(rung.from)
       : size === 'xl'
-        ? { ...resolveButtonGeometry('lg'), height: 56, paddingHorizontal: 16 }
+        ? { ...resolveButtonGeometry('lg'), height: XL_CONTROL_HEIGHT, paddingHorizontal: 16 }
         : resolveButtonGeometry(size as ButtonResolvedSize);
-    const height = rung ? rung.height : `${g.height}px`;
+    const height = rung
+      ? rung.height
+      : size === 'xs' || size === 'sm' || size === 'md'
+        ? `var(--bl-control-${size})`
+        : `${g.height}px`;
     const geometry = `--bl-btn-height:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px`;
     needs(['bl-button', size], `.bl-button-${size}{${geometry}}`);
     const glyph =
@@ -503,7 +546,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
           : g.iconSize;
     const preset = (owner: string) =>
       `:where(${owner}) .bl-button:where(:not(.bl-fab,.bl-tf-action)){${geometry}}` +
-      `${owner} .bl-button:not(.bl-fab,.bl-tf-action)>.bl-button-label .bl-icon{--bl-icon:${glyph}px}`;
+      `${owner} .bl-button:not(.bl-fab,.bl-tf-action)>.bl-button-label .bl-icon{--bl-icon:var(--bl-button-glyph,var(--bl-control-glyph,${glyph}px))}`;
     groups.push(
       preset(
         size === 'regular'
@@ -749,8 +792,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   // material composited onto that surface (`SurfacePaint composite`), as an admonition's; its quiet
   // placeholder reads the material's body at the size's own inset; its plain buttons (the reveal
   // eye, the clear ✕) are a neutral plain button's palette a surface up (`Button.web.tsx`).
-  // (A text field has no `xl`: Bloom's fields stop at `lg`.)
-  const TEXT_FIELD_SIZES = options.spec.controlSize.filter(
+  const fieldPaintSizes = options.spec.controlSize.filter(
     (size): size is ButtonResolvedSize => size !== 'xl',
   );
   const textFieldPaint = (step: Step): Record<string, string> => {
@@ -772,7 +814,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       '--bl-tf-icon-invalid': p.iconInvalid,
       '--bl-tf-hint': p.hint,
     };
-    for (const size of TEXT_FIELD_SIZES) {
+    for (const size of fieldPaintSizes) {
       vars[`--bl-tf-ph-${size}`] = textField.resolveTextFieldPalette(
         step.theme,
         step.surface,
@@ -785,13 +827,17 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   // Each size's geometry (`TEXT_FIELD_GEOMETRY`, `textFieldText`) and its reveal button's box and
   // glyph (`revealGeometry`: 4 inside the shell's height, the icon size less where it crowds). The words typed take the field's
   // `.font` size where it has one (`--bl-tf-text-size`, `--bl-tf-text-leading`: modifiers.ts `m$font`), the size's own else.
-  const textFieldSizes = TEXT_FIELD_SIZES.map((size) => {
-    const { height, paddingHorizontal } = textField.TEXT_FIELD_GEOMETRY[size];
-    const type = textField.textFieldText(size);
+  const textFieldSizes = options.spec.controlSize.map((size) => {
+    // xl is the language's extra height above lg. It shares lg's paint,
+    // type and horizontal inset, just as Android's field does.
+    const base = size === 'xl' ? 'lg' : size;
+    const geometry = textField.TEXT_FIELD_GEOMETRY[base];
+    const height = size === 'xl' ? XL_CONTROL_HEIGHT : geometry.height;
+    const type = textField.textFieldText(base);
     const box = height - 8;
     const glyph = Math.min(textField.TEXT_FIELD_ICON_SIZE, box - 6);
     const inset = (box - glyph) / 2;
-    return `.bl-tf-${size}{padding:0 ${paddingHorizontal}px;--bl-tf-ph:var(--bl-tf-ph-${size})}.bl-tf-${size}>.bl-tf-input{height:${height}px;font-size:var(--bl-tf-text-size,${type.fontSize}px);line-height:var(--bl-tf-text-leading,${type.lineHeight}px);font-weight:${type.fontWeight}}.bl-tf-${size}>.bl-tf-reveal{margin-inline:${textField.TEXT_FIELD_TRAILING_GAP - inset}px ${-inset}px}.bl-tf-${size}>.bl-tf-reveal>.bl-tf-action{width:${box}px;height:${box}px;--bl-tf-glyph:${glyph}px}`;
+    return `.bl-tf-${size}{padding:0 ${geometry.paddingHorizontal}px;--bl-tf-ph:var(--bl-tf-ph-${base})}.bl-tf-${size}>.bl-tf-input{height:${height}px;font-size:var(--bl-tf-text-size,${type.fontSize}px);line-height:var(--bl-tf-text-leading,${type.lineHeight}px);font-weight:${type.fontWeight}}.bl-tf-${size}>.bl-tf-reveal{margin-inline:${textField.TEXT_FIELD_TRAILING_GAP - inset}px ${-inset}px}.bl-tf-${size}>.bl-tf-reveal>.bl-tf-action{width:${box}px;height:${box}px;--bl-tf-glyph:${glyph}px}`;
   });
   needs(
     ['bl-tf'],
@@ -811,5 +857,15 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       .join('\n'),
   );
 
+  if (options.active && scopePaints.size) {
+    for (const group of scopePaints.values()) {
+      livePaints.push(
+        scopedModes(
+          modeRules(group.selector, (mode) => group[mode]),
+          options.active.root,
+        ),
+      );
+    }
+  }
   return options.active ? livePaints : parts;
 }

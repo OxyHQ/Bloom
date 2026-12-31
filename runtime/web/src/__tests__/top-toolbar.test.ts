@@ -181,7 +181,7 @@ test('a content top toolbar is the app view across the row, with no heading role
   );
 });
 
-test('a centred title is centred over the toolbar by three equal columns, with nothing measured', () => {
+test('a centred title reserves each side’s intrinsic control width in one grid', () => {
   const bar = m$titleAlign(TopToolbar('Muse'), 'center');
   expect(bar.dataset.titleAlign).toBe('center');
   expect(m$titleAlign(TopToolbar('Muse'), 'start').dataset.titleAlign).toBe('start');
@@ -194,7 +194,9 @@ test('a centred title is centred over the toolbar by three equal columns, with n
       /\[data-title-align="center"\] \.bl-top-toolbar-row:not\(:has\(> \.bl-top-toolbar-search\)\) \{([^}]*)\}/,
     )?.[1] ?? '';
   expect(grid).toContain('display: grid');
-  expect(grid).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)');
+  expect(grid).toContain(
+    'grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)',
+  );
   // Nothing is measured to do it.
   expect(css).not.toContain('--bl-toolbar-side');
   // Symmetric padding: the middle is the panel's middle.
@@ -431,6 +433,46 @@ test('a quiet Button standing alone in a floating toolbar is one of its neutral 
   expect(quiet.classList.contains('bl-button-glass')).toBe(false);
 });
 
+test('floating actions inherit one material through stacks and menu triggers, even on a later render', async () => {
+  const opening = Button(Icon('menu'));
+  const persistent = Button(Icon('sparkling'));
+  const more = Button(Icon('more'));
+  const groupAction = Button(Icon('folder'));
+  const confirm = m$style(Button(Text('Save')), 'solid');
+  const destructive = m$tint(m$style(Button(Icon('deleteBin')), 'glassProminent'), 'danger');
+  const standalone = Button(Icon('more'));
+  const actions = HStack(
+    HStack(persistent),
+    ButtonGroup(groupAction),
+    Menu(more, Item('Archive')),
+    confirm,
+    destructive,
+  );
+  const toolbar = m$toolbar(m$toolbarLeading(TopToolbar('Mail'), opening), actions);
+  document.body.append(toolbar, standalone);
+  await Promise.resolve();
+  const late = Button(Icon('star'));
+  actions.append(late);
+  await Promise.resolve();
+  for (const action of [opening, persistent, more, late]) {
+    expect(action.classList).toContain('bl-button-glass');
+    expect(action.classList).toContain('bl-tone-neutral');
+  }
+  expect(groupAction.classList).not.toContain('bl-button-glass');
+  expect(standalone.classList).toContain('bl-button-solid');
+  expect(confirm.classList).toContain('bl-button-solid');
+  expect(destructive.classList).toContain('bl-button-glassProminent');
+  expect(destructive.classList).toContain('bl-tone-danger');
+  m$presentation(toolbar, 'bar');
+  expect(more.classList).toContain('bl-button-solid');
+  m$presentation(toolbar, 'floating');
+  expect(more.classList).toContain('bl-button-glass');
+  m$presentation(toolbar, 'section');
+  expect(more.classList).toContain('bl-button-solid');
+  toolbar.remove();
+  standalone.remove();
+});
+
 test('a row owns one complete preset through groups, conditionals and menu triggers', () => {
   const create = m$size(Button('Create'), 'sm');
   const upload = m$size(Button('Upload'), 'compact');
@@ -460,9 +502,19 @@ test('a row owns one complete preset through groups, conditionals and menu trigg
   expect(css).toContain(
     '.bl-top-toolbar-leading, .bl-top-toolbar-trailing { display: flex; align-items: center; gap: var(--bl-toolbar-gap)',
   );
+  expect(css).toContain('.bl-top-toolbar-leading:has(> .bl-text) { min-inline-size: 0; }');
   expect(css).toContain(
     '.bl-h:not(.bl-toolbar-group):has(> :is(.bl-button, .bl-button-group, .bl-menu-trigger)) { column-gap: var(--bl-toolbar-gap)',
   );
+});
+
+test('persistent search stays between the leading and trailing controls in reading order', () => {
+  const bar = m$toolbarLeading(TopToolbar(), Button('Account'));
+  m$search(bar, Search($signal('')));
+  m$toolbar(bar, Button('Cards'));
+  const search = bar.querySelector('.bl-top-toolbar-search')!;
+  expect(search.previousElementSibling?.classList.contains('bl-top-toolbar-title')).toBe(true);
+  expect(search.nextElementSibling?.classList.contains('bl-top-toolbar-trailing')).toBe(true);
 });
 
 test('a persistent search without a title owns its row and never borrows Back from another toolbar', async () => {

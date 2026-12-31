@@ -487,7 +487,10 @@ public struct AddPanel: View {
     let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog("), "{js}");
+    assert!(
+        js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog(() => ["),
+        "{js}"
+    );
     assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
     assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
@@ -1335,6 +1338,24 @@ fn static_chat_shell_navigation_is_built_only_when_its_presentation_reads_it() {
 }
 
 #[test]
+fn reading_composer_state_does_not_rebuild_attachment_views() {
+    let source = r#"public struct Answer: View {
+  @State private var draft = ""
+  @State private var sending = false
+  var body: some View {
+    Composer($draft, { layout: "pill", busy: sending, leading: Text("Attach"), onSubmit: { text in sending = true } })
+  }
+}
+"#;
+    let file = "Sources/Settings/Answer.bloom";
+    let root = package("composer_fields", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("get leading()") && out.code.contains("get busy()"), "{}", out.code);
+    assert_eq!(out.code.matches("Text(\"Attach\")").count(), 1, "{}", out.code);
+}
+
+#[test]
 fn a_floating_bottom_toolbar_shares_its_button_material_and_preserves_the_group() {
     let source = r#"public struct Actions: View {
         var body: some View {
@@ -1855,4 +1876,39 @@ fn a_grouped_section_collapse_is_drawn() {
     let out = build(&root, "Sources/Settings/Activity.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("GroupedSectionCollapse("), "{}", out.code);
+}
+
+/// A computed key lives on the enum's accessor. Reading a JS property directly
+/// would key every row by undefined, retaining stale rows on the next page.
+#[test]
+fn virtual_list_keys_resolve_computed_properties_through_modifiers() {
+    let source = r#"public enum MailLine: Identifiable {
+      case message(String)
+      case heading(String)
+      public var id: String {
+        switch self {
+        case let .message(id): return id
+        case let .heading(name): return "section-\(name)"
+        }
+      }
+    }
+
+    public struct MailList: View {
+      let lines: [MailLine]
+      var body: some View {
+        VStack {
+          VirtualList(lines, { entry in Text(entry.item.id) })
+            .itemKey { line, _ in line.id }
+          VirtualList(lines) { item in Text(item.id) }
+            .spacing(.md)
+            .itemType { line, _ in line.id }
+            .itemKey({ line, index in "\(index)-\(line.id)" })
+          VirtualList(lines.enumerated()) { i, item in Text(item.id) }
+            .itemKey { line, _ in line.id }
+        }
+      }
+    }"#;
+    let out = compile(source, "MailList.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("MailLine$id(line)").count(), 4, "{}", out.code);
 }

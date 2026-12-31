@@ -93,6 +93,7 @@ export const CALLS = {
   anchor: '.scale(.swell).anchor(.bottomTrailing)',
   rotation3DEffect: '.rotation3DEffect(.degrees(10), axis: (x: 0, y: 1, z: 0))',
   drag: '.drag { d in }',
+  onPinchBegan: '.onPinchBegan { p in }',
   pinch: '.pinch { p in }',
   refreshable: '.refreshable({ refreshing: flag, onRefresh: { } })',
   presentationDetents: '.presentationDetents([.medium, .large])',
@@ -271,6 +272,10 @@ export function prober(spec, names) {
  */
 export const PRESS = new Set(['pressFade', 'hint', 'hitSlop']);
 const PRESSED = '.onPress { }';
+// A drag option configures the recognizer. Compare against the same drag
+// without the option, so merely emitting the recognizer cannot pass a probe.
+const DRAG_OPTIONS = new Set(['mouseDrags', 'dragFromScrollTop']);
+const DRAGGING = '.drag(.vertical) { d in }';
 
 /**
  * Every probe: `{ id, node, kind, modifier, host }` (`modifier` null for a constructor alone; `id` is `*.m` for a universal one;
@@ -280,10 +285,11 @@ export function probeCases(spec) {
   const cases = [];
   const bare = new Set();
   const add = (node, kind, modifier, id) => {
-    const host = modifier && PRESS.has(modifier) ? PRESSED : '';
+    const host = PRESS.has(modifier) ? PRESSED : DRAG_OPTIONS.has(modifier) ? DRAGGING : '';
     if (!bare.has(`${node}|${host}`)) {
       bare.add(`${node}|${host}`);
-      cases.push({ id: host ? `${node}.+press` : `${node}.`, node, kind, modifier: null, host });
+      const suffix = host === PRESSED ? '+press' : host === DRAGGING ? '+drag' : '';
+      cases.push({ id: `${node}.${suffix}`, node, kind, modifier: null, host });
     }
     if (modifier) cases.push({ id, node, kind, modifier, host });
   };
@@ -497,14 +503,19 @@ function swiftMethods(body) {
   return methods;
 }
 
-/** Each type body of a Swift source (a struct, class, enum, extension or protocol): `{ kind, name, conforms, methods }`. */
+/** Top-level Swift types and extensions. A type inside another type, such as CommandResults.Row,
+ * cannot be the constructor named Row in the emitted Swift. The outer type still owns its source. */
 export function swiftTypes(text) {
   const code = codeOnly(text);
   const out = [];
   const declaration =
     /\b(struct|class|enum|extension|protocol|actor)\s+([A-Z][\w.]*)(\s*<[^>{]*>)?\s*(:[^{]*)?(\bwhere\b[^{]*)?\{/g;
+  let end = -1;
   for (const m of code.matchAll(declaration)) {
+    if (m.index < end) continue;
     const open = m.index + m[0].length - 1;
+    end = closing(code, open);
+    const body = code.slice(open + 1, end);
     const conforms = (m[4] ?? '')
       .slice(1)
       .split(',')
@@ -514,8 +525,8 @@ export function swiftTypes(text) {
       kind: m[1],
       name: m[2].split('.').pop(),
       conforms,
-      methods: swiftMethods(code.slice(open + 1, closing(code, open))),
-      code: code.slice(open + 1, closing(code, open)),
+      methods: swiftMethods(body),
+      code: body,
     });
   }
   return out;

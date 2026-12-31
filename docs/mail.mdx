@@ -41,6 +41,25 @@ MailRow(
   (the files and a card, under the text). `active` marks the row of the conversation open beside the list; `onLongPress` is a touch's
   way into choosing rows.
 
+### A mail row in a thread list
+
+Give `MailRow` a stable `rowKey` to use the portrait, preview, timestamp and
+interaction model of `ThreadRow`. Use the message identifier or the conversation
+identifier that identifies this row across pages. Keep the default presentation
+by omitting the key. `MailRowData.thumbnail` puts a small preview in the metadata
+column. Use `hasAttachment` when only a paperclip is needed.
+
+For a paged mailbox, wrap the existing `VirtualList` in `ThreadViewport` from
+`AppShell`. It measures the visible column and clips at its edges, so a swipe
+can travel through the row's inset. The list continues to own scrolling,
+pagination, refresh and restoration. `ThreadList` already provides this viewport.
+
+Give each row a stable `.itemKey { line, _ in line.id }` across refreshes. When an
+enum represents a mix of headings and conversations, prefix their identifiers by
+kind. A heading and a conversation can then share a name without sharing state.
+On the web, a changed value under the same key updates that row in place. A new
+message can move the existing rows without rebuilding them.
+
 ### Choosing rows, actions and swipes
 
 All three are opt-in: a row given none of them is drawn as it always was.
@@ -49,6 +68,7 @@ All three are opt-in: a row given none of them is drawn as it always was.
 MailRow(
   data: data,
   strings: strings,
+  rowKey: message.id,
   onPress: { open(message) },
   onCheckedChange: { on in toggle(message.id, on) },
   checked: chosen.contains(message.id),
@@ -68,13 +88,19 @@ MailRow(
 - **Actions** (`actions`, each a `MailRowAction` with its `key`, words, glyph and `tone`): on the web a "⋮" menu takes the time's
   place while a pointer is over the row or the keyboard's focus is in it, and a right click opens the same menu at the pointer (a
   `negative` one in the negative ink). `onAction` is told the key.
-- **Swipes** (`swipe`, a `MailRowSwipe` with the action under each side: `left` is uncovered by dragging right): the row follows the
-  drag over its action's pane (the tone's fill), rests open past `MAIL_SWIPE_COMMIT_FRACTION` of `MAIL_SWIPE_ACTION_WIDTH` (56), its
-  button then running it, and runs it when let go past most of the row (`mailFullSwipeThreshold`: 72% of it, and at least 48 past the
-  action); short of either it closes. A swipe's action is in the row's menu too (`mailRowCommands`), so it is never the only way to it. A swipe is a finger's and a pen's: a
-  mouse never drags the row (`.mouseDrags(false)`), it clicks and reaches the actions by the menu.
+- **Swipes** use `MailRowSwipe`. Drag right to uncover `left` and left to uncover
+  `right`. The row rests open past 40% of a 68-point action. A full swipe can
+  run a non-destructive command once it covers at least 72% of the row and
+  travels at least 48 points beyond the action. A negative command always
+  requires a separate press. The same commands are available from the menu
+  for a mouse or keyboard. Selecting rows suspends their swipe actions.
 
 ## MailMessage
+
+With `.environment(adaptiveControls, true)`, a narrow message places its
+date below the sender and reduces the body inset. It uses the message width,
+including when a desktop reader shares the window with the list. Put the
+reader's commands in [ToolbarActions](/docs/bloom/main/toolbar-actions).
 
 One message of a conversation, collapsed or open (the kit's `src/mail-thread/MailMessage.tsx`), a card of the panel's radius on the solid
 surface. Collapsed it is one line: the sender's picture (32), their name, the first words (`preview`), the paperclip and the short time.

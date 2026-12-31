@@ -3,7 +3,6 @@
 // top`), where the toolbar already spaces its children.
 
 /// A `Fab` of size `md` is 50 across with a 28 glyph, `xs` 40 with a 20 glyph (`FAB_METRICS`).
-let FAB_MD: Double = SIDEBAR_ACTION_DIAMETER
 let FAB_MD_ICON: Double = 28.0
 let FAB_XS: Double = 40.0
 let FAB_XS_ICON: Double = 20.0
@@ -32,7 +31,7 @@ public struct SidebarFab: View {
   public var tone: Tone = .neutral
 
   public var body: some View {
-    let diameter = rail ? FAB_MD : FAB_XS
+    let diameter = rail ? SIDEBAR_ACTION_DIAMETER : FAB_XS
     let glyph = rail ? FAB_MD_ICON : FAB_XS_ICON
     VStack(alignment: .center, spacing: .none) {
     if collapsed {
@@ -60,7 +59,7 @@ public struct SidebarFab: View {
         Button(icon(FAB_MD_ICON), Text(label).padding(.leading, .xsPlus))
           .colors(colors.background, colors.foreground)
           .size(.lg)
-          .frame(width: .full, height: FAB_MD)
+          .frame(width: .full, height: SIDEBAR_ACTION_DIAMETER)
           .label(label)
           .id("sidebar-fab")
           .onPress { onPress() }
@@ -68,7 +67,7 @@ public struct SidebarFab: View {
         Button(icon(FAB_MD_ICON), Text(label).padding(.leading, .xsPlus))
           .tint(tone)
           .size(.lg)
-          .frame(width: .full, height: FAB_MD)
+          .frame(width: .full, height: SIDEBAR_ACTION_DIAMETER)
           .label(label)
           .id("sidebar-fab")
           .onPress { onPress() }

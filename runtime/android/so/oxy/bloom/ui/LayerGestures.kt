@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.drag
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -81,11 +84,24 @@ fun Modifier.bloomOnHover(enter: (() -> Unit)?, leave: (() -> Unit)? = null): Mo
  * the same fractions meeting it (Compose's [BiasAlignment]: 0 the leading or top edge, 1 the trailing or bottom one), so it never
  * leaves the stack. The layer takes no press of its own: only its view does.
  */
-fun Modifier.bloomLayerAlignment(x: Double, y: Double): Modifier =
-  fillMaxSize().wrapContentSize(
+fun Modifier.bloomLayerAlignment(x: Double, y: Double, centered: Boolean = false): Modifier {
+  // wrapContentSize aligns within the *remaining* space. A projected point uses
+  // the whole canvas, independently of its tile or marker size, even in RTL.
+  if (centered) return then(StackFill).fillMaxSize().layout { measurable, constraints ->
+    val child = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val width = maxOf(child.width, constraints.minWidth)
+    val height = maxOf(child.height, constraints.minHeight)
+    layout(width, height) {
+      child.place((width * x - child.width * 0.5).roundToInt(), (height * y - child.height * 0.5).roundToInt())
+    }
+  }
+  // An aligned adornment follows the stack's measured content. Giving
+  // it the parent's entire proposal would stretch a short bubble to the row.
+  return then(StackFill).fillMaxSize().wrapContentSize(
     BiasAlignment((x.coerceIn(0.0, 1.0) * 2.0 - 1.0).toFloat(), (y.coerceIn(0.0, 1.0) * 2.0 - 1.0).toFloat()),
     unbounded = false,
   )
+}
 
 /**
  * `.drag { d in … }` with `.onDragEnded { d in … }` (SwiftUI's `DragGesture().onChanged`/`.onEnded`), as the DOM's: [onChange] is told,
@@ -98,12 +114,14 @@ fun Modifier.bloomLayerAlignment(x: Double, y: Double): Modifier =
 fun Modifier.bloomDrag(
   axis: String? = null,
   mouse: Boolean = true,
+  fromScrollTop: Boolean = false,
   onChange: ((Tuple6<Double, Double, Double, Double, Double, Double>) -> Unit)? = null,
   onEnded: ((Tuple6<Double, Double, Double, Double, Double, Double>) -> Unit)? = null,
 ): Modifier = composed {
   val change by rememberUpdatedState(onChange)
   val ended by rememberUpdatedState(onEnded)
-  pointerInput(axis, mouse) {
+  val scroll = LocalScrollOffset.current
+  pointerInput(axis, mouse, fromScrollTop) {
     val along = { start: Offset, moved: Offset, speed: Velocity ->
       val dx = (moved.x / density).toDouble()
       val dy = (moved.y / density).toDouble()
@@ -121,19 +139,27 @@ fun Modifier.bloomDrag(
       val down = awaitFirstDown(requireUnconsumed = false)
       // `.mouseDrags(false)`: a mouse's press stays a click (a Chromebook's, a tablet's); a finger and a pen drag.
       if (!mouse && down.type == PointerType.Mouse) return@awaitEachGesture
+      // The scroll keeps the entire gesture when it started away from the top.
+      if (fromScrollTop && (scroll.px() ?: 0f) > 0f) return@awaitEachGesture
       val tracker = VelocityTracker()
       tracker.addPosition(down.uptimeMillis, down.position)
       val started = when (axis) {
         "horizontal" -> awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
-        "vertical" -> awaitVerticalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+        "vertical" -> awaitVerticalTouchSlopOrCancellation(down.id) { c, over ->
+          // A swipe up in an expanded tray belongs to the nested scroll.
+          if (!fromScrollTop || over > 0f) c.consume()
+        }
         else -> awaitTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
       } ?: return@awaitEachGesture
-      var last = started.position
+      // Coordinates move with a resizable or translated target. Compose
+      // expresses each event's two positions in the *same* coordinate space.
+      // Accumulate their difference to keep travel in finger coordinates.
+      var travel = started.position - down.position
       val tell = { c: PointerInputChange ->
         c.consume()
-        last = c.position
-        tracker.addPosition(c.uptimeMillis, c.position)
-        change?.invoke(along(down.position, c.position - down.position, tracker.calculateVelocity()))
+        if (c !== started) travel += c.position - c.previousPosition
+        tracker.addPosition(c.uptimeMillis, down.position + travel)
+        change?.invoke(along(down.position, travel, tracker.calculateVelocity()))
       }
       tell(started)
       val released = when (axis) {
@@ -141,12 +167,16 @@ fun Modifier.bloomDrag(
         "vertical" -> verticalDrag(started.id) { tell(it) }
         else -> drag(started.id) { tell(it) }
       }
-      ended?.invoke(along(down.position, last - down.position, if (released) tracker.calculateVelocity() else Velocity.Zero))
+      // Cancellation (a parent taking the gesture, multiple pointers, a
+      // system interruption) is a rollback, never a full-swipe command.
+      if (released) ended?.invoke(along(down.position, travel, tracker.calculateVelocity()))
+      else ended?.invoke(along(down.position, Offset.Zero, Velocity.Zero))
     }
   }
 }
 
 /**
+ * [onBegan] receives the midpoint in local dp before the first scale or rotation change.
  * `.pinch { p in … }` with `.onPinchEnded { p in … }` (`MagnifyGesture`), as the DOM's: [onChange] is told, as two fingers pinch the view,
  * their spread as a factor of where it began, how fast it changes and their turn since it began, `(scale, velocity, rotation)` (a second,
  * over the last 100 ms; degrees, clockwise); [onEnded] the same once fewer than two remain. Its moves are consumed while it pinches.
@@ -154,7 +184,9 @@ fun Modifier.bloomDrag(
 fun Modifier.bloomPinch(
   onChange: ((Triple<Double, Double, Double>) -> Unit)? = null,
   onEnded: ((Triple<Double, Double, Double>) -> Unit)? = null,
+  onBegan: ((Pair<Double, Double>) -> Unit)? = null,
 ): Modifier = composed {
+  val began by rememberUpdatedState(onBegan)
   val change by rememberUpdatedState(onChange)
   val ended by rememberUpdatedState(onEnded)
   pointerInput(Unit) {
@@ -180,8 +212,15 @@ fun Modifier.bloomPinch(
         val zoom = event.calculateZoom()
         val rotation = event.calculateRotation()
         if (zoom == 1f && rotation == 0f) continue
-        if (!pinching) samples.addLast(event.changes.maxOf { it.previousUptimeMillis } to 1.0)
-        pinching = true
+        if (!pinching) {
+          pinching = true
+          samples.addLast(event.changes.maxOf { it.previousUptimeMillis } to 1.0)
+          began?.let { start ->
+            // Zoom and rotation are relative to the previous sample.
+            val origin = event.calculateCentroid(useCurrent = false)
+            start((origin.x / density).toDouble() to (origin.y / density).toDouble())
+          }
+        }
         scale *= zoom
         turn += rotation
         val t = event.changes.maxOf { it.uptimeMillis }

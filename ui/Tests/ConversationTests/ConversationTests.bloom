@@ -140,3 +140,21 @@ test("no jump button at the end, nor without a label for the case") {
   #expect(conversationJumpLabel(away: false, arrived: true, newMessages: "New messages", latest: "Scroll to latest") == none)
   #expect(conversationJumpLabel(away: true, arrived: false, newMessages: "New messages", latest: "") == none)
 }
+
+test("the first message command never has a separator, including a photo without text") {
+  let words = ConversationMenuWords(quick: "React", reply: "Quote", copy: "Copy", select: "Select")
+  let picture = conversationMessageActions(words, select: {})
+  #expect(picture.map { $0.label } == ["Select"])
+  #expect(picture.first?.startsGroup == false)
+  let text = conversationMessageActions(words, copy: {}, select: {})
+  #expect(text.map { $0.label } == ["Copy", "Select"])
+  #expect(text.first?.startsGroup == false)
+}
+
+test("the host can add commands without reimplementing reply, copy or selection") {
+  let words = ConversationMenuWords(quick: "React", reply: "Quote", copy: "Copy", select: "Select")
+  let pin = MessageMenuAction(label: "Pin", icon: .pushpin, onPress: {})
+  let menu = conversationMessageActions(words, reply: {}, copy: {}, extra: [pin], select: {})
+  #expect(menu.map { $0.label } == ["Quote", "Copy", "Pin", "Select"])
+  #expect(menu.map { $0.startsGroup } == [false, true, false, false])
+}

@@ -189,6 +189,41 @@ private data class SeedRecipe(
 
 private val LocalRecipe = staticCompositionLocalOf { SeedRecipe() }
 
+// Activity overlays are siblings of App(), outside its ColorScope. Relay
+// the resolved window palette, including the foremost screen's colour claim.
+// A local panel colour never changes an unrelated window or a sibling panel.
+private data class WindowColors(
+  val palette: BloomPalette?,
+  val dark: Boolean,
+  val preset: String,
+  val recipe: SeedRecipe,
+  val colors: Map<String, Long>,
+  val backing: Color?,
+)
+private val LocalWindowColors = staticCompositionLocalOf<androidx.compose.runtime.MutableState<WindowColors?>?> { null }
+
+@Composable @androidx.compose.ui.UiComposable
+private fun PublishWindowColors() {
+  val window = LocalWindowColors.current ?: return
+  val colors = WindowColors(LocalPalette.current, LocalDark.current, LocalPreset.current,
+    LocalRecipe.current, LocalThemeColors.current, LocalBacking.current)
+  DisposableEffect(window, colors) {
+    window.value = colors
+    onDispose { if (window.value === colors) window.value = null }
+  }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun WindowOverlayColors(content: @Composable () -> Unit) {
+  val colors = LocalWindowColors.current?.value
+  if (colors == null) content() else CompositionLocalProvider(
+    LocalPalette provides colors.palette, LocalDark provides colors.dark,
+    LocalPreset provides colors.preset, LocalRecipe provides colors.recipe,
+    LocalThemeColors provides colors.colors, LocalBacking provides colors.backing,
+    content = content,
+  )
+}
+
 /** `.colorVariant(…)`: how the engine turns a seed's tones into roles (`vivid` is every preset's). */
 enum class ColorVariant { vivid, vibrant, expressive, tonalSpot, neutral, monochrome }
 
@@ -201,16 +236,71 @@ enum class ColorScopeMode { light, dark }
  */
 fun interface SystemBars {
   fun scheme(dark: Boolean)
+  /** A full-width toolbar may draw in another scope. A dialog has its own window. */
+  fun status(owner: Any, view: android.view.View, dark: Boolean?) {}
+  /** A full-screen cover controls both sets of glyphs until it leaves. */
+  fun cover(owner: Any, view: android.view.View, dark: Boolean?) {}
 }
 
 val LocalSystemBars = staticCompositionLocalOf<SystemBars?> { null }
 
 /** The generated activity's [SystemBars]: edge to edge, the bars transparent and their icons for the scheme. */
-fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars = SystemBars { dark ->
+fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars = WindowSystemBars(window) { dark ->
   val style = androidx.activity.SystemBarStyle.auto(
     android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
   ) { dark }
   enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+}
+
+/** The activity and a full-screen presentation each own their system bar
+ * contrast. An image in the player must not recolour the window under it. */
+internal class WindowSystemBars(
+  private val window: android.view.Window,
+  private val configure: ((Boolean) -> Unit)? = null,
+) : SystemBars {
+  private val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+  private var appDark = !controller.isAppearanceLightStatusBars
+  private var applied = false
+  private val screens = linkedMapOf<Any, Boolean>()
+  private val covers = linkedMapOf<Any, Boolean>()
+
+  override fun scheme(dark: Boolean) {
+    // Recomposition of an app root must not reset a screen's contrast or
+    // restart edge-to-edge setup on every frame of a route change.
+    if (applied && dark == appDark) return
+    applied = true
+    appDark = dark
+    configure?.invoke(dark)
+    applyStatus()
+  }
+
+  override fun status(owner: Any, view: android.view.View, dark: Boolean?) {
+    if (dark == null) {
+      if (screens.remove(owner) == null) return
+    } else {
+      if (view.rootView !== window.decorView || screens[owner] == dark) return
+      screens[owner] = dark
+    }
+    applyStatus()
+  }
+
+  override fun cover(owner: Any, view: android.view.View, dark: Boolean?) {
+    if (dark == null) covers.remove(owner)
+    else if (view.rootView === window.decorView) covers[owner] = dark else return
+    applyStatus()
+    if (covers.isEmpty() && controller.isAppearanceLightNavigationBars != !appDark) {
+      controller.isAppearanceLightNavigationBars = !appDark
+    }
+  }
+
+  private fun applyStatus() {
+    val cover = covers.values.lastOrNull()
+    val light = !(cover ?: screens.values.lastOrNull() ?: appDark)
+    if (controller.isAppearanceLightStatusBars != light) controller.isAppearanceLightStatusBars = light
+    if (cover != null && controller.isAppearanceLightNavigationBars != !cover) {
+      controller.isAppearanceLightNavigationBars = !cover
+    }
+  }
 }
 
 /** The theme in scope: the palette every colour role reads. */
@@ -279,6 +369,7 @@ fun BloomThemeProvider(
   CompositionLocalProvider(
     androidx.compose.ui.platform.LocalConfiguration provides localized,
     androidx.compose.ui.platform.LocalLayoutDirection provides direction,
+    LocalWindowColors provides (LocalWindowColors.current ?: remember { androidx.compose.runtime.mutableStateOf<WindowColors?>(null) }),
     LocalPalette provides palette,
     LocalDark provides dark,
     LocalPreset provides preset,
@@ -382,7 +473,10 @@ fun ColorScope(
       tertiarySeed = recipe.tertiary,
       variant = recipe.variant,
       contrast = recipe.contrast,
-      content = content,
+      content = {
+        if (systemBars) PublishWindowColors()
+        content()
+      },
     )
   }
   if (claims != null) CompositionLocalProvider(LocalColourClaims provides claims, content = themed) else themed()

@@ -78,6 +78,56 @@ describe("a screen's colour", () => {
     expect(scopeOf(app)).toBe(own);
   });
 
+  it('keeps a framed reader local when a shell requests independent panel colors', async () => {
+    const { app, own, panel, end } = shell(
+      'bl-card-panel',
+      (view) => m$colorPreset(view, 'mono') as HTMLElement,
+    );
+    const kept = document.createElement('div');
+    kept.dataset.blId = 'app-shell-panel-colors';
+    kept.append(...Array.from(panel.childNodes));
+    panel.append(kept);
+    await settle();
+    expect(scopeOf(panel)).toMatch(/^scope-/);
+    expect(scopeOf(panel)).not.toBe(own);
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    end();
+    await settle();
+    expect(scopeOf(panel)).toBeNull();
+    expect(scopeOf(app)).toBe(own);
+  });
+
+  it('keeps an artwork seed in its ShellPanel and leaves the sidebar and queue in the app theme', async () => {
+    const { app, own, panel, end } = shell(
+      'bl-card-panel',
+      (view) => m$seed(view, '#df8054') as HTMLElement,
+    );
+    const row = document.createElement('div');
+    row.dataset.blId = 'app-shell-panels';
+    const sidebar = document.createElement('nav');
+    const queue = document.createElement('div');
+    queue.className = 'bl-card-panel';
+    const player = document.createElement('div');
+    panel.append(player);
+    app.append(sidebar, row);
+    row.append(panel, queue);
+    await settle();
+    const source = (e: Element) => e.closest('[data-bloom-scope]');
+    expect(scopeOf(panel)).toMatch(/^scope-/);
+    expect(scopeOf(panel)).not.toBe(own);
+    expect(source(player)).toBe(panel);
+    expect(source(sidebar)).toBe(app);
+    expect(source(queue)).toBe(app);
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    end();
+    await settle();
+    expect(source(player)).toBe(app);
+    expect(scopeOf(panel)).toBeNull();
+    expect(scopeOf(app)).toBe(own);
+  });
+
   it('stays in its dialog: the dialog takes it, the page behind keeps the app’s colour', async () => {
     const { app, panel, end } = shell(
       'bl-dialog',

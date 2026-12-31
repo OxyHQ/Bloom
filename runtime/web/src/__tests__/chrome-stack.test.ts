@@ -138,9 +138,10 @@ describe.each([
   const gated = '.bl-top-toolbar-screen[data-dock]';
   const toolbar = '.bl-top-toolbar:not([data-presentation=content],[data-scroll-edge=none])';
 
-  it('groups the content above a visible inset first pin with the toolbar', () => {
-    expect(part).toContain('[data-stack-prefix]{background-color:color-mix(');
-    expect(part).toContain('[data-dock]:not([data-top-toolbar-placement=overlay])');
+  it('keeps the content above a future pin clear of the docking fill', () => {
+    expect(part).not.toContain('[data-stack-prefix]');
+    expect(part).not.toContain('[data-dock]:not([data-top-toolbar-placement=overlay])');
+    expect(part).toContain('[data-stack-live]{background-color:transparent}');
   });
 
   it('is a part only a page that pins a row keeps', () => {
@@ -218,9 +219,7 @@ describe.each([
     expect(part).toContain(
       `${toolbar}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--bloom-surface,var(--background));opacity:0}`,
     );
-    expect(part).toContain(
-      '.bl-top-toolbar-screen[data-dock]:not([data-top-toolbar-placement=overlay])',
-    );
+    expect(part).toContain('bl-stack-in linear both');
     expect(toolbar).toContain('[data-scroll-edge=none]');
     expect(toolbar).toContain('[data-presentation=content]');
   });
@@ -399,7 +398,7 @@ describe('the host says where the scroller starts, the screen does the rest', ()
       /\.bl-bottom-toolbar-screen\[data-bottom-toolbar-placement="overlay"\]:not\(\[data-bottom-toolbar-scroll-edge="none"\]\) > \.bl-screen-bottom-toolbar::before \{[^}]*background-image: var\(--bl-edge-fade\);/,
     );
     expect(STYLESHEET).toContain(
-      '.bl-screen-bottom-toolbar,.bl-bottom-bar{--bl-reading-transition:72px;--bl-edge-fade:linear-gradient(to top, color-mix(in srgb, var(--bloom-surface,var(--background))',
+      '.bl-screen-bottom-toolbar,.bl-bottom-bar{--bl-reading-transition:72px;--bl-edge-fade:linear-gradient(to top, color-mix(in srgb, var(--bl-edge-canvas,var(--bloom-surface,var(--background)))',
     );
     // A top edge has no fill of its own (a profile's header floats over its banner: its `auto` edge is 0 at rest, `top-edge-scroll.test.ts`).
     expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);

@@ -61,7 +61,14 @@ fn a_glass_in_the_content_is_drawn_by_its_host_over_the_recorded_content() {
         !placement.contains("LocalSheetContent"),
         "a screen's chrome in a sheet samples the sheet's screen, as any chrome does"
     );
-    assert!(placement.contains("it.view === view"), "chrome samples only the screen of its own window");
+    assert!(
+        placement.contains("owner.rootView !== view.rootView) return null"),
+        "toolbar glass shares a window with its trigger but never samples across windows"
+    );
+    assert!(
+        lens.contains("LocalContentBackdrop.current?.takeIf { it.view === view }"),
+        "the content host still owns only the glass drawn by its own view"
+    );
 }
 
 #[test]

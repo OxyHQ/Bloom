@@ -5,6 +5,24 @@ import Testing
 @testable import BloomUI
 
 @Suite struct GalleryMetricsTests {
+  @Test func adaptiveViewerUsesTheDarkScrimAndProtectsTextWhenBlurIsOff() {
+    let tint = BloomBackdrop.scrimOpacity(protectContent: true, reduceTransparency: false, contrast: .standard)
+    #expect(tint == GlassTokens.scrimAlpha)
+    #expect(tint > 0 && tint < 1)
+    #expect(BloomBackdrop.scrimOpacity(protectContent: true, reduceTransparency: true, contrast: .standard) == 1)
+    #expect(BloomBackdrop.scrimOpacity(protectContent: true, reduceTransparency: false, contrast: .increased) == 1)
+  }
+
+  @Test func detailsNeverOverlapThePresentingScreensText() {
+    #expect(GalleryMetrics.canvasAlpha(0) == 0)
+    #expect(GalleryMetrics.detailsAlpha(1) == 1)
+    #expect(abs(GalleryMetrics.detailsAlpha(0.9) - 0.5) < 1e-6)
+    for step in 0...100 {
+      let progress = Double(step) / 100
+      #expect(GalleryMetrics.canvasAlpha(progress) == 1 || GalleryMetrics.detailsAlpha(progress) == 0)
+    }
+  }
+
   @Test func fitsToNinetyPercentOfTheNarrowerSide() {
     // A wide picture on a tall screen: 0.9 of the width.
     let wide = GalleryMetrics.fitted(ratio: 2, width: 400, height: 800)
@@ -14,6 +32,37 @@ import Testing
     let tall = GalleryMetrics.fitted(ratio: 0.5, width: 800, height: 400)
     #expect(abs(tall.height - 360) < 0.001)
     #expect(abs(tall.width - 180) < 0.001)
+  }
+
+  @Test func adaptivePortraitLeavesSpaceForTheHeaderAndFooter() {
+    let ratio = 390.0 / 844
+    let size = CGSize(width: 402, height: 874)
+    let photo = GalleryMetrics.picture(ratio: ratio, canvas: size, adaptive: true, top: 132, bottom: 180)
+    #expect(photo.minY == 132)
+    #expect(photo.maxY == 694)
+    #expect(abs(photo.width / photo.height - ratio) < 0.0001)
+    #expect(abs(photo.midX - size.width / 2) < 0.001)
+  }
+
+  @Test func aHiddenFooterAndOtherOrientationsKeepTheFullViewer() {
+    let size = CGSize(width: 402, height: 874)
+    for (ratio, adaptive) in [(0.5, false), (1.0, true), (1.5, true)] {
+      let photo = GalleryMetrics.picture(ratio: ratio, canvas: size, adaptive: adaptive, top: 132, bottom: 180)
+      #expect(photo.size == GalleryMetrics.fitted(ratio: ratio, width: size.width, height: size.height, adaptive: adaptive))
+      #expect(abs(photo.width - size.width * (adaptive ? 0.96 : 0.9)) < 0.001)
+      #expect(abs(photo.midY - size.height / 2) < 0.001)
+    }
+  }
+
+  @Test func detailsOnlyMovePhotosThatWouldOverlapAControl() {
+    let size = CGSize(width: 400, height: 800)
+    let visible = GalleryMetrics.picture(ratio: 0.6, canvas: size, adaptive: true, top: 100, bottom: 54)
+    let hidden = GalleryMetrics.picture(ratio: 0.6, canvas: size, adaptive: true, top: 100, bottom: 34)
+    #expect(visible == hidden)
+    #expect(abs(visible.minY - 100) < 0.001)
+    let tall = GalleryMetrics.picture(ratio: 0.45, canvas: size, adaptive: true, top: 100, bottom: 34)
+    #expect(abs(tall.minY - 100) < 0.001)
+    #expect(abs(tall.maxY - 766) < 0.001)
   }
 
   @Test func ratioFallsBackToFourThirds() {
@@ -47,8 +96,25 @@ import Testing
     let pan = GalleryMetrics.pan(.zero, by: CGSize(width: 1000, height: 10), zoom: 2)
     #expect(pan.width == 200)
     #expect(abs(pan.height - 8) < 0.001)
-    #expect(GalleryMetrics.captionBottom(count: 1) == 48)
-    #expect(GalleryMetrics.captionBottom(count: 3) == 110)
+    #expect(GalleryMetrics.footerInset == 48)
+    #expect(GalleryMetrics.footerSpacing == 10)
+  }
+}
+
+@Suite struct PackedImageTests {
+  @Test func aGridAndItsGalleryResolveTheSameLocalPhoto() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try Data().write(to: root.appendingPathComponent("sea.day.jpg"))
+    let bundle = try #require(Bundle(url: root))
+    let original = try #require(PackedImage.url("sea.day", in: bundle))
+    #expect(PackedImage.url("/resources/sea.day.jpg", in: bundle) == original)
+    #expect(PackedImage.url("resources/sea.day.jpg", in: bundle) == original)
+    for path in ["/resources/sea.day.png", "../sea.day.jpg", "https://example.org/resources/sea.day.jpg",
+                 "/resources/../sea.day.jpg", "/resources/private/sea.day.jpg", "/resources/Info.plist", ""] {
+      #expect(PackedImage.url(path, in: bundle) == nil)
+    }
   }
 }
 

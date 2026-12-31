@@ -233,6 +233,11 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
   }
   // A host in front draws the stack in its place ([BloomToastHost]): the root draws nothing meanwhile.
   if (BloomToasts.hosts.isNotEmpty()) return
+  WindowOverlayColors { WindowToasts(modifier) }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+private fun WindowToasts(modifier: Modifier) {
   val entries = BloomToasts.entries
   val shown = entries.takeLast(VISIBLE_TOASTS)
   // The rows bottom-right, the front one (the last) measured first: a collapsed stack shows the rows behind at its height, their

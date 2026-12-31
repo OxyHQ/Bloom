@@ -12,27 +12,31 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.geometry.Offset
 
 /**
- * The content of a screen (or of a sheet's card), recorded once for the glass over it to sample: its toolbars' islands, and the glass in
- * the content itself ([LocalContentBackdrop]), which the content's host draws over the content ([ContentGlassHost]) so that no glass is
- * part of what it samples. [view] is the window's view the content is drawn in: a glass in another window (a popover, a sheet over this
- * screen) never samples it. The toolbars' edges are plain gradients of the surface (ADR 0015) and read nothing of it.
+ * LayoutCoordinates is mutable. Reading the object alone cannot invalidate a
+ * plate that stays still when its source moves, or vice versa. Track only the
+ * placement, never a scrolling bitmap. The child layers remain live on the GPU.
  */
-internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color, val view: android.view.View? = null) {
-  var coordinates: LayoutCoordinates? = null
-  /** The content's own glass, drawn by [ContentGlassHost] in the order it arrived. */
-  internal val glass = ArrayList<ContentGlass>()
-  /** Where the host is ([ContentGlassHost]). */
-  internal var host: LayoutCoordinates? = null
-  /** Read by the host's draw: a glass that moved, drew its content again or pressed asks the host to draw again. */
-  internal val frame = androidx.compose.runtime.mutableIntStateOf(0)
+internal class BackdropPosition {
+  private var location: LayoutCoordinates? = null
+  private val origin = androidx.compose.runtime.mutableStateOf(Offset.Unspecified)
 
-  /** Asks the host to draw again, from any draw or layout callback (the write is not read where it is made). */
-  internal fun redraw() {
-    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { frame.intValue = frame.intValue + 1 }
+  fun placed(at: LayoutCoordinates) {
+    location = at
+    origin.value = at.positionInWindow()
   }
 
+  fun read(): LayoutCoordinates? {
+    origin.value
+    return location?.takeIf { it.isAttached }
+  }
+}
+
+/** Drawn under a particular set of lenses, in order, in the same window. */
+internal open class ChromeLayers(private val outer: ChromeLayers? = null) {
   /**
    * What the screen's chrome paints under its own glass, over the content ([chromeBacking]): a top toolbar's fill (a bar's, or the docked
    * fill once a sticky row is held under it) and its edge, a bottom toolbar's edge. A glass in the chrome samples the content and then
@@ -40,6 +44,56 @@ internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color, v
    * state list: a glass that drew before a fill arrived draws again.
    */
   internal val backings = androidx.compose.runtime.mutableStateListOf<ChromeBacking>()
+  internal val depth: Int = (outer?.depth ?: -1) + 1
+
+  // A single recording can sit below several overlays. Share it outwards only:
+  // a lower plate must never sample itself or any of the layers above it.
+  internal fun register(backing: ChromeBacking) {
+    // A replaced scroll view can register after an existing gradient. Order
+    // the layers by their position in the stack once, when joining it.
+    val above = backings.indexOfFirst { it.depth < backing.depth }
+    if (above < 0) backings.add(backing) else backings.add(above, backing)
+    outer?.register(backing)
+  }
+
+  internal fun unregister(backing: ChromeBacking) {
+    backings.remove(backing)
+    outer?.unregister(backing)
+  }
+}
+
+// The scroll viewport and any intermediate overlay contribute only to the local
+// stack, never to the backdrop of the whole screen.
+internal val LocalOverlayContent = staticCompositionLocalOf<ChromeLayers?> { null }
+internal val LocalOverlayLens = staticCompositionLocalOf<ChromeLayers?> { null }
+
+/**
+ * The content of a screen (or of a sheet's card), recorded once for the glass over it to sample: its toolbars' islands, and the glass in
+ * the content itself ([LocalContentBackdrop]), which the content's host draws over the content ([ContentGlassHost]) so that no glass is
+ * part of what it samples. [view] is the window's view the content is drawn in: a glass in another window (a popover, a sheet over this
+ * screen) never samples it. The toolbars' edges are plain gradients of the surface (ADR 0015) and read nothing of it.
+ */
+internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color, val view: android.view.View? = null) : ChromeLayers() {
+  val position = BackdropPosition()
+  /** The content's own glass, drawn by [ContentGlassHost] in the order it arrived. */
+  internal val glass = ArrayList<ContentGlass>()
+  /** Where the host is ([ContentGlassHost]). */
+  internal var host: LayoutCoordinates? = null
+  /** Read by the host's draw: a glass that moved, drew its content again or pressed asks the host to draw again. */
+  private val frame = androidx.compose.runtime.mutableIntStateOf(0)
+  private var pending = false
+
+  internal fun beginDraw() {
+    frame.intValue
+    pending = false
+  }
+
+  /** Moved rows share a host. Invalidate it once until it starts its next draw. */
+  internal fun redraw() {
+    if (pending) return
+    pending = true
+    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { frame.intValue = frame.intValue + 1 }
+  }
 
   /**
    * The views pinned over the content's rows ([pinnedOverContent]: a list's sticky row, a profile's tab strip held under the toolbar). The
@@ -49,9 +103,19 @@ internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color, v
   internal val pinned = androidx.compose.runtime.mutableStateListOf<PinnedRow>()
 }
 
+/** Each screen or full-screen cover owns the layer behind its floating controls, in its own window. */
+@androidx.compose.runtime.Composable @androidx.compose.ui.UiComposable
+internal fun rememberScreenBackdrop(background: Color?): ScreenBackdrop? {
+  if (android.os.Build.VERSION.SDK_INT < 33) return null
+  val layer = rememberGraphicsLayer()
+  val view = androidx.compose.ui.platform.LocalView.current
+  val base = background ?: LocalBacking.current ?: LocalContentBackdrop.current?.takeIf { it.view === view }?.background ?: Colors.page
+  return remember(layer, base, view) { ScreenBackdrop(layer, base, view) }
+}
+
 /** A layer of the screen's chrome that its glass sits on ([ScreenBackdrop.backings]): its recording and where it is. */
-internal class ChromeBacking(val layer: GraphicsLayer) {
-  var coordinates: LayoutCoordinates? = null
+internal class ChromeBacking(val layer: GraphicsLayer, val depth: Int) {
+  val position = BackdropPosition()
 }
 
 /** A view pinned over the content's rows ([ScreenBackdrop.pinned]): where it is drawn. */
@@ -67,14 +131,14 @@ internal val LocalPinnedRow = staticCompositionLocalOf<PinnedRow?> { null }
  * the chrome over it composites on, from its first frame. The recording is the view's own, by reference: a fill whose alpha follows the
  * scroll (the docked fill, in a layer inside it) changes what the glass reads with nothing recorded again.
  */
-internal fun Modifier.chromeBacking(source: ScreenBackdrop?): Modifier = if (source == null) this else composed {
+internal fun Modifier.chromeBacking(source: ChromeLayers?): Modifier = if (source == null) this else composed {
   val layer = rememberGraphicsLayer()
-  val backing = remember(source, layer) { ChromeBacking(layer) }
+  val backing = remember(source, layer) { ChromeBacking(layer, source.depth) }
   DisposableEffect(source, backing) {
-    source.backings.add(backing)
-    onDispose { source.backings.remove(backing) }
+    source.register(backing)
+    onDispose { source.unregister(backing) }
   }
-  onGloballyPositioned { backing.coordinates = it }.drawWithContent {
+  onGloballyPositioned { backing.position.placed(it) }.drawWithContent {
     layer.record { this@drawWithContent.drawContent() }
     drawLayer(layer)
   }
@@ -103,7 +167,7 @@ internal val LocalContentBackdrop = staticCompositionLocalOf<ScreenBackdrop?> { 
 /** The normal content draw records once into a retained display list. There is no
  * screen bitmap, second composition, frame callback or input/semantics overlay. */
 internal fun Modifier.recordScreenBackdrop(source: ScreenBackdrop?): Modifier =
-  if (source == null) this else onGloballyPositioned { source.coordinates = it }.drawWithContent {
+  if (source == null) this else onGloballyPositioned { source.position.placed(it) }.drawWithContent {
     // The wallpaper is below this layer. Covering ink removes it from both the normal
     // scene and the retained backdrop sampled by the optical controls.
     if (RecomposeProbe.on) android.util.Log.v(RecomposeProbe.TAG, "BackdropRecord")

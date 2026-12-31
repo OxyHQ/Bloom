@@ -329,6 +329,10 @@ const RUNTIME: &[(&str, &str)] = &[
     ),
     ("so/oxy/bloom/ui/Views.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Views.kt")),
     (
+        "so/oxy/bloom/ui/SelectionDrag.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SelectionDrag.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/KeyboardRows.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/KeyboardRows.kt"),
     ),
@@ -737,6 +741,10 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/AnchoredMenu.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/AnchoredMenu.kt"),
     ),
+    (
+        "so/oxy/bloom/ui/MessageContextMenu.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MessageContextMenu.kt"),
+    ),
     ("so/oxy/bloom/ui/Popover.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Popover.kt")),
     (
         "so/oxy/bloom/ui/GlassMenu.kt",
@@ -774,6 +782,11 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Gallery",
         "so/oxy/bloom/ui/Gallery.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Gallery.kt"),
+    ),
+    (
+        "Gallery",
+        "so/oxy/bloom/ui/CoverHost.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/CoverHost.kt"),
     ),
     // Animation.bloom's timings and keyframe tracks, as `.animation` and `.keyframes` play them (`bloomMotion`).
     (
@@ -1126,6 +1139,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Notifications",
         "so/oxy/bloom/std/NotificationsExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/NotificationsExterns.kt"),
+    ),
+    // An app-owned call's silent controls. Independent of push, Firebase and the phone account.
+    (
+        "CallNotification",
+        "so/oxy/bloom/std/CallNotificationExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/CallNotificationExterns.kt"),
     ),
     // InstalledApps.bloom's question: the package manager, for the packages the manifest's `<queries>` names.
     (
@@ -1755,6 +1774,8 @@ const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &[
     // `ActivityHeatmapDay`, the day an `ActivityHeatmap` is given and gives (`.onPressDay`), Bloom through and through.
     "ActivityHeatmap", // `imageSource(bytes:mimeType:)`, an image's source from bytes in memory, Bloom over `SecureRandom`'s `base64Encoded`.
     "ImageSource",
+    // Coordinates and raster projections do not require a MapLibre surface or a location grant.
+    "Geography",
 ];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
@@ -2405,8 +2426,11 @@ dependencies {{
     // An app that shows notifications asks for them (Android 13+; `Permissions.request(.notifications)`), and sets its local
     // notifications' alarms again at boot (a permission the system grants at install, for a receiver enabled only while one is
     // scheduled). It declares no exact alarms (`SCHEDULE_EXACT_ALARM`, which the person grants in the system's settings).
-    if notifications {
+    let call_notification = compiles_std(program, "CallNotification");
+    if notifications || call_notification {
         base.push("android.permission.POST_NOTIFICATIONS");
+    }
+    if notifications {
         base.push("android.permission.RECEIVE_BOOT_COMPLETED");
     }
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
@@ -2527,6 +2551,11 @@ dependencies {{
     } else {
         String::new()
     };
+    let call_end = if call_notification {
+        "    <receiver android:name=\"so.oxy.bloom.std.BloomCallEnd\" android:exported=\"false\" />\n"
+    } else {
+        ""
+    };
     write_firebase_config(dir, program, id, notifications)?;
     // The app's home-screen widgets (docs/home-screen-widgets.mdx): their providers, each one's picker entry, and the
     // classes their views are drawn and their data read by.
@@ -2598,7 +2627,7 @@ dependencies {{
 {links}    </activity>
     <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
     <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${{applicationId}}.bloom-platform" android:exported="false" />
-{files}{removed_services}{push}{widgets}{dream}  </application>
+{files}{removed_services}{push}{call_end}{widgets}{dream}  </application>
 </manifest>
 "#
         ),
@@ -2698,12 +2727,9 @@ dependencies {{
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
     // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`. Bloom's own faces go first, in every
     // app (`BLOOM_FONTS`): a file the app packs under one of their names is its own face in their place.
-    // The pictures are the app's and its packages' (`build_pictures`: a package's photos, which every app that draws its view packs).
-    let pictures: Vec<String> = bloom_lang::modules::build_pictures(&program.root, &app.resources)
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    for (folder, files) in [("fonts", &app.fonts), ("resources", &pictures)] {
+    let resources: Vec<String> =
+        program.bundled_resources().iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    for (folder, files) in [("fonts", &app.fonts), ("resources", &resources)] {
         let target = dir.join("app/src/main/assets").join(folder);
         let _ = std::fs::remove_dir_all(&target);
         if folder == "fonts" {
@@ -2771,6 +2797,11 @@ dependencies {{
     } else {
         ("", "")
     };
+    let open_notification = if call_notification {
+        format!("{open_notification}    so.oxy.bloom.std.BloomCallNotifications.attach(this)\n")
+    } else {
+        open_notification.to_string()
+    };
     // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
     let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
     // A program that draws views off screen (`ViewSnapshot.render`) has their host at its root: it takes no room.
@@ -2791,6 +2822,9 @@ dependencies {{
     } else {
         ("BloomThemeProvider", "", "", "")
     };
+    // A cover shares the activity's surface and its frame clock. Leave PiP above it.
+    let (cover, cover_end) =
+        if compiles_std(program, "Gallery") { ("so.oxy.bloom.ui.BloomCoverHost { ", " }") } else { ("", "") };
     let id_dir: std::path::PathBuf = namespace.split('.').collect();
     // The app's screensaver (docs/screensaver.mdx): the in-app host around the root, and with `system`, the dream that draws the same view.
     let screensaver = match app.screensaver.as_ref().filter(|_| !runs_on.is_empty()) {
@@ -2839,7 +2873,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n{launch_set_theme}    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n{tv_bundle}    // A deep link or a share (`App(shareTarget:)`) that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent?.data)?.let {{ Navigation.open(it) }}\n{open_notification}{debug_screensaver}    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        {theme_provider} {{ {tv_host}so.oxy.bloom.ui.BloomLinkHost {{ so.oxy.bloom.ui.PictureInPictureHost {{ so.oxy.bloom.ui.BloomFocusHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root} }} }} }} }}{tv_host_end} }}\n      }}\n    }}\n  }}\n\n  // Leaving the app while a video plays floats it (`BloomPictureInPicture`; Android 12+ enters on its own), and the window's comings and\n  // goings draw the video alone or the app again.\n  override fun onUserLeaveHint() {{\n    super.onUserLeaveHint()\n    so.oxy.bloom.ui.BloomPictureInPicture.leaving(this)\n  }}\n\n  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {{\n    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n    so.oxy.bloom.ui.BloomPictureInPicture.changed(isInPictureInPictureMode)\n  }}\n\n  // A deep link or a share while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent.data)?.let {{ Navigation.open(it) }}\n{reopen_notification}{debug_screensaver_again}  }}\n\n  // Every key, touch, pointer and wheel goes to Bloom's input first (`BloomInput`): the screensaver takes what wakes it, then a key goes to\n  // the app's `.keyboardShortcut`s (the volume keys while a video plays set the app's sound too, and change the volume as always); the\n  // views get what nothing used.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.key(this, event) || super.dispatchKeyEvent(event)\n\n  override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.motion(event) || super.dispatchTouchEvent(event)\n\n  override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.motion(event) || super.dispatchGenericMotionEvent(event)\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n{launch_set_theme}    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n{tv_bundle}    // A deep link or a share (`App(shareTarget:)`) that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent?.data)?.let {{ Navigation.open(it) }}\n{open_notification}{debug_screensaver}    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        {theme_provider} {{ {tv_host}so.oxy.bloom.ui.BloomLinkHost {{ so.oxy.bloom.ui.PictureInPictureHost {{ {cover}so.oxy.bloom.ui.BloomFocusHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root} }} }}{cover_end} }} }}{tv_host_end} }}\n      }}\n    }}\n  }}\n\n  // Leaving the app while a video plays floats it (`BloomPictureInPicture`; Android 12+ enters on its own), and the window's comings and\n  // goings draw the video alone or the app again.\n  override fun onUserLeaveHint() {{\n    super.onUserLeaveHint()\n    so.oxy.bloom.ui.BloomPictureInPicture.leaving(this)\n  }}\n\n  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {{\n    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n    so.oxy.bloom.ui.BloomPictureInPicture.changed(isInPictureInPictureMode)\n  }}\n\n  // A deep link or a share while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent.data)?.let {{ Navigation.open(it) }}\n{reopen_notification}{debug_screensaver_again}  }}\n\n  // Every key, touch, pointer and wheel goes to Bloom's input first (`BloomInput`): the screensaver takes what wakes it, then a key goes to\n  // the app's `.keyboardShortcut`s (the volume keys while a video plays set the app's sound too, and change the volume as always); the\n  // views get what nothing used.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.key(this, event) || super.dispatchKeyEvent(event)\n\n  override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.motion(event) || super.dispatchTouchEvent(event)\n\n  override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =\n    so.oxy.bloom.ui.BloomInput.motion(event) || super.dispatchGenericMotionEvent(event)\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME

@@ -7,6 +7,7 @@ import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,11 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -37,6 +43,7 @@ import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.glassmenu.render.SharedStills
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.overscroll
@@ -85,7 +92,11 @@ data class GlassValue(
   val tint: Color? = null,
   val tintOpacity: GlassOpacity? = null,
   val interactive: Boolean = false,
+  val opaqueTint: Boolean = false,
 ) {
+  // The lens and the non-shader surface resolve a translucent color identically.
+  val veilOpacity: Float get() = if (opaqueTint) 1f else tintOpacity?.value ?: tint?.alpha?.takeIf { it < 1f } ?: GlassTokens.TintedVeil
+
   fun tint(color: Color, opacity: GlassOpacity? = null): GlassValue = copy(tint = color, tintOpacity = opacity)
 
   fun interactive(on: Boolean = true): GlassValue = copy(interactive = on)
@@ -121,8 +132,12 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
     return@composed if (LocalScreenBackdrop.current == null && LocalFloatingRegion.current && !LocalSheetContent.current)
       bloomWindowLens(value, corner) else bloomLens(value, corner)
   }
-  val body = value.tint?.let { it.copy(alpha = value.tintOpacity?.value ?: GlassTokens.TintedVeil) } ?: Colors.surface
-  bloomMaterial(materialShape(corner), body, pressable = value.interactive)
+  bloomGlassBody(value, corner)
+}
+
+private fun Modifier.bloomGlassBody(value: GlassValue, corner: Dp): Modifier {
+  val body = value.tint?.let { it.copy(alpha = value.veilOpacity) }
+  return bloomMaterial(materialShape(corner), body, pressable = value.interactive)
 }
 
 /** A dialog owns its drawing layer. Its glass samples the presenting window, which never
@@ -261,6 +276,11 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
   // In a screen's or a sheet's content (not its chrome): the content's host draws this glass over the content, sampling it.
   val content = if (placement == null) LocalContentBackdrop.current?.takeIf { it.view === view } else null
   if (content != null) return@composed bloomContentLens(content, value, corner)
+  // A trigger embedded in scrolling content must not sample the layer it
+  // contributes to. Composite any translucent tint over that content.
+  if (placement == null && LocalTriggerPress.current != null && value.tint != null && value.tint.alpha < 1f) {
+    return@composed bloomGlassBody(value, corner)
+  }
   val density = LocalDensity.current.density
   val dark = LocalDark.current
   val backing = (LocalBacking.current ?: Colors.page).toArgb()
@@ -304,22 +324,38 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
 @Composable @androidx.compose.ui.UiComposable
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
-  // The chrome of the screen in scope, in that screen's window (a sheet's screen is its own; a popover's content is not the page's chrome).
+  val source = LocalScreenBackdrop.current ?: return null
+  // A menu trigger has its own ComposeView in the same window. Its glass
+  // still belongs to this toolbar. Popovers and dialogs have a different
+  // window root and must never sample the presenting screen's layer.
   val view = LocalView.current
-  val source = LocalScreenBackdrop.current?.takeIf { it.view == null || it.view === view } ?: return null
-  val placement = remember(source) { ScreenLensPlacement(source, chrome = true) }
+  val owner = source.view
+  if (owner != null && owner !== view && owner.rootView !== view.rootView) return null
+  val overlay = LocalOverlayLens.current
+  val placement = remember(source, overlay) { ScreenLensPlacement(source, chrome = true, overlay = overlay) }
   DisposableEffect(placement) { onDispose { placement.release() } }
   return placement
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class ScreenLensPlacement(private val source: ScreenBackdrop, private val chrome: Boolean) {
+private class ScreenLensPlacement(
+  private val source: ScreenBackdrop,
+  private val chrome: Boolean,
+  private val overlay: ChromeLayers? = null,
+) {
+  // The scrolling content already invalidates its one host on movement. A
+  // chrome plate instead observes its own position, even when its size is fixed.
+  private val position = if (chrome) BackdropPosition() else null
   var coordinates: LayoutCoordinates? = null
     private set
-  val modifier = Modifier.onGloballyPositioned { coordinates = it }
+  val modifier = Modifier.onGloballyPositioned {
+    coordinates = it
+    if (position != null) position.placed(it) else source.redraw()
+  }
+  private val scratch = Matrix()
   private val matrix = Matrix()
-  private val backingMatrices = ArrayList<Matrix>()
-  private var recordedKey: List<Any>? = null
+  private class BackingSlot(var backing: ChromeBacking) { val matrix = Matrix() }
+  private val slots = ArrayList<BackingSlot>()
   private val region = Rect()
   private val scope = CanvasDrawScope()
   private var node: RenderNode? = null
@@ -329,21 +365,37 @@ private class ScreenLensPlacement(private val source: ScreenBackdrop, private va
   // directly beneath it on screen, its toolbar's fill included. GPU changes to those layers (the scroller, the docked fill's alpha)
   // remain live without recording them a second time.
   fun sample(draw: DrawScope, bounds: Rect): RenderNode? {
-    val plate = coordinates?.takeIf { it.isAttached } ?: return null
-    val scene = source.coordinates?.takeIf { it.isAttached } ?: return null
+    val plate = if (chrome) position?.read() else coordinates?.takeIf { it.isAttached }
+    if (plate == null) return null
+    val scene = source.position.read() ?: return null
     val sample = node ?: RenderNode("BloomMaterial.screenSample").also { node = it }
-    // Read in the glass's draw: a fill that arrives or leaves draws the glass again.
-    val backings = if (!chrome) emptyList() else source.backings.mapNotNull { b -> b.coordinates?.takeIf { it.isAttached }?.let { b to it } }
-    while (backingMatrices.size < backings.size) backingMatrices.add(Matrix())
-    placeOn(plate, scene, matrix)
-    for ((i, entry) in backings.withIndex()) placeOn(plate, entry.second, backingMatrices[i])
-    val key = ArrayList<Any>(backings.size + 1).apply {
-      add(matrix.values.toList())
-      for ((i, entry) in backings.withIndex()) { add(entry.first); add(backingMatrices[i].values.toList()) }
+    // Keep exact transforms and layer identities in reusable slots. Never box
+    // a matrix's 16 floats, copy the backings list or allocate a key per frame.
+    var changed = updateMatrix(plate, scene, matrix)
+    val backings = if (!chrome) emptyList() else source.backings
+    val local = overlay?.backings
+    val screenCount = backings.size
+    var count = 0
+    for (i in 0 until screenCount + (local?.size ?: 0)) {
+      val backing = if (i < screenCount) backings[i] else local!![i - screenCount]
+      val at = backing.position.read() ?: continue
+      if (slots.size == count) {
+        slots.add(BackingSlot(backing))
+        changed = true
+      }
+      val slot = slots[count++]
+      if (slot.backing !== backing) {
+        slot.backing = backing
+        changed = true
+      }
+      if (updateMatrix(plate, at, slot.matrix)) changed = true
     }
-    if (bounds != region || key != recordedKey || !sample.hasDisplayList()) {
+    while (slots.size > count) {
+      slots.removeAt(slots.lastIndex)
+      changed = true
+    }
+    if (changed || bounds != region || !sample.hasDisplayList()) {
       region.set(bounds)
-      recordedKey = key
       sample.setPosition(bounds)
       val canvas = sample.beginRecording(bounds.width(), bounds.height())
       try {
@@ -355,10 +407,11 @@ private class ScreenLensPlacement(private val source: ScreenBackdrop, private va
           graphics.concat(matrix)
           drawLayer(source.layer)
           graphics.restore()
-          for ((i, entry) in backings.withIndex()) {
+          for (i in slots.indices) {
+            val slot = slots[i]
             graphics.save()
-            graphics.concat(backingMatrices[i])
-            drawLayer(entry.first.layer)
+            graphics.concat(slot.matrix)
+            drawLayer(slot.backing.layer)
             graphics.restore()
           }
         }
@@ -368,16 +421,30 @@ private class ScreenLensPlacement(private val source: ScreenBackdrop, private va
   }
 
   /** [into]: from [from]'s coordinates to the plate's. */
-  private fun placeOn(plate: LayoutCoordinates, from: LayoutCoordinates, into: Matrix) {
-    into.reset()
+  private fun updateMatrix(plate: LayoutCoordinates, from: LayoutCoordinates, into: Matrix): Boolean {
+    scratch.reset()
     if (plate.findRootCoordinates() === from.findRootCoordinates()) {
-      plate.transformFrom(from, into)
+      plate.transformFrom(from, scratch)
+      // On returning a graphics layer to identity, Compose can keep its previous inverse.
+      // Check the origin and only then rebuild the full transform in the opposite direction.
+      if (chrome) {
+        val at = plate.localPositionOf(from, Offset.Zero)
+        val mapped = scratch.map(Offset.Zero)
+        if (kotlin.math.abs(at.x - mapped.x) > 0.01f || kotlin.math.abs(at.y - mapped.y) > 0.01f) {
+          scratch.reset()
+          from.transformFrom(plate, scratch)
+          scratch.invert()
+        }
+      }
     } else {
       // A plate in a composition of its own (a menu's trigger, hosted in a view the glass menu anchors to) shares no hierarchy
       // with the screen: where the screen sits relative to it is read in the window, which they share.
       val shift = from.positionInWindow() - plate.positionInWindow()
-      into.translate(shift.x, shift.y)
+      scratch.translate(shift.x, shift.y)
     }
+    if (scratch.values.contentEquals(into.values)) return false
+    scratch.values.copyInto(into.values)
+    return true
   }
 
   fun release() { node?.discardDisplayList() }
@@ -400,7 +467,7 @@ internal fun ContentGlassHost(source: ScreenBackdrop?, modifier: Modifier) {
   if (source == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
   androidx.compose.foundation.layout.Spacer(
     modifier.onGloballyPositioned { source.host = it }.drawBehind {
-      source.frame.intValue.let { }
+      source.beginDraw()
       val host = source.host?.takeIf { it.isAttached } ?: return@drawBehind
       if (source.glass.isEmpty() || !drawContext.canvas.nativeCanvas.isHardwareAccelerated) return@drawBehind
       val canvas = drawContext.canvas.nativeCanvas
@@ -424,6 +491,15 @@ internal fun ScrollGlassViewport(
   content: @Composable (Modifier, OverscrollEffect?) -> Unit,
 ) {
   val effect = if (enabled) rememberOverscrollEffect() else null
+  val destination = LocalOverlayContent.current
+  if (destination != null && LocalScreenBackdrop.current != null) {
+    // Record outside clipping, fill and overscroll. This keeps both the crop
+    // and the live transform. The subtree cannot read its own recording.
+    CompositionLocalProvider(LocalOverlayContent provides null, LocalOverlayLens provides null) {
+      content(Modifier.chromeBacking(destination).then(modifier), effect)
+    }
+    return
+  }
   val source = LocalContentBackdrop.current
   val view = LocalView.current
   if (effect == null || source == null || source.view !== view) {
@@ -487,7 +563,6 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
     }
   }
   this.then(surface.placement.modifier)
-    .onGloballyPositioned { source.redraw() }
     .lensPress(surface.lens.jelly, value.interactive) { source.redraw() }
     .drawWithContent {
       // A configuration change, or a lost recording ([ContentSurface.record]), records it anew.
@@ -746,11 +821,11 @@ private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): Gl
   val tint = value.tint
   val dark = LocalDark.current
   val veil = tint ?: if (overlay) Colors.background else glassVeilColor(Colors.background, Colors.foreground, if (dark) GlassTokens.StepDark else GlassTokens.StepLight)
-  return remember(veil, tint != null, value.tintOpacity, dark, overlay) {
+  return remember(veil, tint != null, value.veilOpacity, dark, overlay) {
     GlassTriggerConfigRecord(
       blur = if (overlay) GlassTokens.OverlayBlurDp else GlassTokens.BlurDp,
-      tintColor = android.graphics.Color.valueOf(veil.toArgb()),
-      tintOpacity = if (tint != null) value.tintOpacity?.value ?: GlassTokens.TintedVeil
+      tintColor = android.graphics.Color.valueOf(veil.copy(alpha = 1f).toArgb()),
+      tintOpacity = if (tint != null) value.veilOpacity
       else if (overlay) (if (dark) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight)
       else if (dark) GlassTokens.VeilDark else GlassTokens.VeilLight,
       absorb = GlassAbsorbRecord(duration = 0.48f),
@@ -777,20 +852,31 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
       if (jelly.isSettled) break
     }
   }
-  pointerInput(interactive, vibrates) {
+  val reduced = Environment.accessibilityReduceMotion
+  pointerInput(jelly, interactive, vibrates, reduced) {
     awaitEachGesture {
       val down = awaitFirstDown(requireUnconsumed = false)
-      jelly.down(down.position.x, down.position.y)
       if (interactive && vibrates) GlassFeedback.tick(view)
+      if (reduced) return@awaitEachGesture
+      jelly.down(down.position.x, down.position.y)
       moving++
-      while (true) {
-        val event = awaitPointerEvent()
-        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-        if (!change.pressed) break
-        jelly.move(change.position.x, change.position.y)
+      try {
+        while (true) {
+          val event = awaitPointerEvent()
+          val change = event.changes.singleOrNull { it.id == down.id } ?: break
+          val point = change.position
+          // Once a scroll takes the gesture, or the pointer leaves the
+          // surface, the lens releases without following the finger.
+          if (!change.pressed || change.isConsumed || event.changes.size > 1 ||
+            point.x !in 0f..size.width.toFloat() || point.y !in 0f..size.height.toFloat()) break
+          val resume = jelly.isSettled
+          jelly.move(point.x, point.y)
+          if (resume) moving++
+        }
+      } finally {
+        jelly.release()
+        moving++
       }
-      jelly.release()
-      moving++
     }
   }
 }
@@ -1261,41 +1347,12 @@ private class MaterialPress(val modifier: Modifier)
 
 @Composable @androidx.compose.ui.UiComposable
 private fun rememberMaterialPress(): MaterialPress {
-  val view = LocalView.current
-  val vibrates = LocalHapticsEnabled.current
   val density = LocalDensity.current.density
   val jelly = remember { GlassJelly() }
   var frame by remember { mutableIntStateOf(0) }
-  var moving by remember { mutableIntStateOf(0) }
-  LaunchedEffect(moving) {
-    if (moving == 0) return@LaunchedEffect
-    var last = 0L
-    while (true) {
-      val now = withFrameNanos { it }
-      if (last != 0L) jelly.advance(((now - last) / 1e9f).coerceAtMost(1f / 30f))
-      last = now
-      frame++
-      if (jelly.isSettled) break
-    }
-  }
   val rect = remember { RectF() }
   val modifier = Modifier
-    .pointerInput(vibrates) {
-      awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        jelly.down(down.position.x, down.position.y)
-        if (vibrates) GlassFeedback.tick(view)
-        moving++
-        while (true) {
-          val event = awaitPointerEvent()
-          val change = event.changes.firstOrNull { it.id == down.id } ?: break
-          if (!change.pressed) break
-          jelly.move(change.position.x, change.position.y)
-        }
-        jelly.release()
-        moving++
-      }
-    }
+    .lensPress(jelly, true) { frame++ }
     .graphicsLayer {
       // Read each frame of the jelly: the layer is drawn again, never measured again.
       frame.let { }
@@ -1385,9 +1442,9 @@ fun BloomHaptics(enabled: Boolean, content: @Composable () -> Unit) {
 
 /**
  * The backdrop of an overlay in its own window (a sheet, a menu's sheet): the app behind it
- * blurred under the scrim (spec.glass.scrim, ADR 0015). [progress] is the fade, 0 to 1. The blur is the platform's blur behind the
- * window (Android 12+, where the device allows cross-window blur); without it the wash and the
- * dim alone, as Bloom draws the backdrop when transparency is reduced.
+ * blurred under the scrim (spec.glass.scrim, ADR 0015). The presenting window follows the fade
+ * on Android 12+ where the device allows cross-window blur. Otherwise the overlay selects a
+ * protective scrim or a solid surface.
  */
 object OverlayBackdrop {
   /** The blur behind the window at rest, in dp (spec.glass.scrim, the web's `--scrim-filter`). */
@@ -1396,37 +1453,103 @@ object OverlayBackdrop {
   /** The scrim's colour and its share over the window (spec.glass.scrim, the web's `--scrim-color`). */
   val wash = Color(GlassTokens.ScrimColor)
   const val WASH_ALPHA = GlassTokens.ScrimAlpha
+  val fill = wash.copy(alpha = WASH_ALPHA)
 }
 
-/** The scrim over its window, at [progress] of the fade ([OverlayBackdrop]): Bloom's one backdrop, the same on the web and iOS. */
-fun Modifier.bloomBackdrop(progress: () -> Float): Modifier = drawBehind {
+/** The same dimming layer for a sheet, a dialog and an adaptive viewer. */
+fun Modifier.bloomBackdrop(progress: () -> Float): Modifier =
+  bloomBackdrop(OverlayBackdrop.fill, progress)
+
+internal fun Modifier.bloomBackdrop(fill: Color, progress: () -> Float): Modifier = drawBehind {
   val p = progress().coerceIn(0f, 1f)
-  if (p <= 0f) return@drawBehind
-  drawRect(OverlayBackdrop.wash.copy(alpha = OverlayBackdrop.WASH_ALPHA * p))
+  if (p > 0f) drawRect(fill.copy(alpha = fill.alpha * p))
+}
+
+/** Follow Android's blur policy even when the cover shares the window.
+ * A change in power saving mode switches to the same solid fallback. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun backdropBlurEnabled(presenter: View): Boolean {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !presenter.isHardwareAccelerated) return false
+  val manager = presenter.context.getSystemService(android.view.WindowManager::class.java) ?: return false
+  var enabled by remember(manager) { mutableStateOf(manager.isCrossWindowBlurEnabled) }
+  DisposableEffect(manager) {
+    val listener = java.util.function.Consumer<Boolean> { enabled = it }
+    manager.addCrossWindowBlurEnabledListener(listener)
+    onDispose { manager.removeCrossWindowBlurEnabledListener(listener) }
+  }
+  return enabled
+}
+
+/** Only the presenting scene goes through the filter. Retain its display list
+ * in the inner layer and scale both axes and the blur radius together. The
+ * photograph, text and controls always draw at the window's full resolution. */
+@Composable @androidx.compose.ui.UiComposable
+internal fun Modifier.coverBackdrop(progress: () -> Float): Modifier {
+  val layer = rememberGraphicsLayer()
+  return drawWithContent {
+    val radius = OverlayBackdrop.BLUR_DP * density * progress().coerceIn(0f, 1f)
+    if (radius < .5f || size.isEmpty()) {
+      layer.renderEffect = null
+      drawContent()
+    } else {
+      val sample = IntSize((size.width / 4f).roundToInt().coerceAtLeast(1), (size.height / 4f).roundToInt().coerceAtLeast(1))
+      val sx = sample.width / size.width
+      val sy = sample.height / size.height
+      // The host keeps the scene in a stable graphics layer. The
+      // recorded command references that live layer, not a bitmap of
+      // the screen. Radius changes only update the filter.
+      if (layer.renderEffect == null || layer.size != sample) {
+        layer.record(size = sample) {
+          scale(sx, sy, Offset.Zero) { this@drawWithContent.drawContent() }
+        }
+      }
+      layer.renderEffect = BlurEffect(radius * sx, radius * sy, TileMode.Clamp)
+      scale(1f / sx, 1f / sy, Offset.Zero) { drawLayer(layer) }
+    }
+  }
+}
+
+/** Blur behind a separate window without recomposing the overlay. */
+@Composable @androidx.compose.ui.UiComposable
+fun BloomWindowBlur(window: Window, presenter: View, progress: () -> Float): Boolean {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !backdropBlurEnabled(presenter)) return false
+  val density = LocalDensity.current.density
+  val presence by rememberUpdatedState(progress)
+  val root = presenter.rootView
+  LaunchedEffect(root, window, density) {
+    try {
+      androidx.compose.runtime.snapshotFlow {
+        (OverlayBackdrop.BLUR_DP * density * presence().coerceIn(0f, 1f)).roundToInt()
+      }.collect { radius -> PresenterBlur.update(root, window, radius) }
+    } finally {
+      PresenterBlur.update(root, window, 0)
+    }
+  }
+  return true
 }
 
 /**
- * The blur behind an overlay's [window], following [progress] (0 to 1) each frame. A window whose
- * device has no cross-window blur (or Android before 12) keeps the wash alone.
+ * Blur the presenting scene, including its glass, in the same frames as
+ * the scrim. A change to WindowManager's blurBehindRadius alone need not
+ * redraw a stationary window. A second overlay can open as the first
+ * leaves, so only the last release clears the effect on their shared root.
  */
-@Composable @androidx.compose.ui.UiComposable
-fun BloomWindowBlur(window: android.view.Window, progress: () -> Float) {
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-  val density = LocalDensity.current.density
-  LaunchedEffect(window) {
-    val manager = window.windowManager
-    if (!manager.isCrossWindowBlurEnabled) return@LaunchedEffect
-    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-    var last = -1
-    androidx.compose.runtime.snapshotFlow { progress() }.collect { p ->
-      val radius = (OverlayBackdrop.BLUR_DP * density * p.coerceIn(0f, 1f)).toInt()
-      if (radius != last) {
-        last = radius
-        val attrs = window.attributes
-        attrs.blurBehindRadius = radius
-        window.attributes = attrs
-      }
+@RequiresApi(Build.VERSION_CODES.S)
+private object PresenterBlur {
+  private val requests = mutableMapOf<View, MutableMap<Window, Int>>()
+
+  fun update(root: View, window: Window, radius: Int) {
+    if (radius == 0 && root !in requests) return
+    val layers = requests.getOrPut(root) { mutableMapOf() }
+    val before = layers.values.maxOrNull()
+    if (radius == 0) layers.remove(window) else layers[window] = radius
+    if (layers.isEmpty()) requests.remove(root)
+    val after = layers.values.maxOrNull()
+    if (before == after) return
+    val effect = after?.toFloat()?.let { px ->
+      android.graphics.RenderEffect.createBlurEffect(px, px, android.graphics.Shader.TileMode.CLAMP)
     }
+    root.setRenderEffect(effect)
   }
 }
 

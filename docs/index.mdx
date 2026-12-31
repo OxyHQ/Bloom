@@ -1,6 +1,6 @@
 ---
 title: Bloom
-description: Bloom is a declarative programming language for apps — Android (Compose) and the web (DOM) today, iOS and OxyOS later — and BloomUI is its UI framework.
+description: Bloom is a declarative language for web, Android and iOS apps. BloomUI is its UI framework.
 order: 0
 ---
 
@@ -8,12 +8,13 @@ order: 0
 
 Bloom is a declarative programming language for apps. You write screens in `.bloom` files and the
 `bloom` compiler builds them for Android (Jetpack Compose) and the web (the DOM, without React).
-BloomUI is its declarative UI framework. iOS and OxyOS come later.
+For iOS, Bloom generates a SwiftUI project. BloomUI is the shared UI framework.
 
 <Badge>Breathe License 1.0</Badge>
 
 ## The toolchain
 
+- [Migrating an app to Bloom](/docs/bloom/main/migrating-apps) covers layout ownership, SDK pins and testing one workflow across targets.
 - [The toolchain](/docs/bloom/main/bloom-toolchain): `bloom.json` and `Package.bloom`, modules and the `bloom` command (`new`, `check`, `build`, `run`, `test`).
 - [Hot reload and the inspector](/docs/bloom/main/dev-hot-reload): `bloom dev web` saves into the browser with the state kept and inspects every node back to its line; `bloom dev android` comes back at the same screen.
 - [BloomGO](/docs/bloom/main/bloomgo): `bloom run go` serves a project to the BloomGO app on your phone.
@@ -51,6 +52,7 @@ BloomUI is its declarative UI framework. iOS and OxyOS come later.
   - [Carousel](/docs/bloom/main/carousel): the item in front, its neighbours peeking in
   - [CategoryBar](/docs/bloom/main/category-bar): categories as icons over labels, one chosen, above a list of results
   - [the chart cards](/docs/bloom/main/chart-cards)
+  - [CheckoutSheet](/docs/bloom/main/checkout-sheet) shows a quote, the selected payment method and the confirmation action.
   - [ChoiceList](/docs/bloom/main/choice-list): a few choices the app draws, one chosen
   - [the code views](/docs/bloom/main/code)
   - [ColorSwatchPicker](/docs/bloom/main/color-swatch-picker): a row of colour swatches, one chosen

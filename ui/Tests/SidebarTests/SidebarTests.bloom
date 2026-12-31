@@ -56,6 +56,7 @@ test("a row with no badge says its name") {
 
 test("a row's badge is said after its name, as a bottom bar's tab says it") {
   #expect(sidebarItemName(row(TabBadge.dot)) == "Activity, New activity")
+  #expect(sidebarItemName(row(TabBadge.count(1))) == "Activity, 1 new")
   #expect(sidebarItemName(row(TabBadge.count(3))) == "Activity, 3 new")
   #expect(sidebarItemName(row(TabBadge.count(250))) == "Activity, 99+ new")
 }
@@ -97,4 +98,29 @@ test("a section shows each row, then the rows it opens into while open, a level 
   #expect(all.map { line in line.depth } == [0, 1, 0, 1, 2])
   let onlyB = treeLines(items, { item in item.id == "b" })
   #expect(onlyB.map { line in line.item.id } == ["a", "b", "b/y"])
+}
+
+test("a labelled navigation rail reserves its two insets and a full caption") {
+  for size in [SidebarSize.sm, SidebarSize.md, SidebarSize.lg] {
+    let width = sidebarWidth(size, collapsed: true, railLabels: .visible)
+    #expect(width == 72.0)
+    #expect(width == sidebarWidth(size, collapsed: true, hasAction: false, railLabels: .visible))
+    #expect(sidebarWidth(size, collapsed: false, railLabels: .visible) == sidebarWidth(size, collapsed: false))
+  }
+  #expect(SIDEBAR_ACTION_DIAMETER == 50.0)
+}
+
+test("a rail keeps the visible section current and falls back for missing parents") {
+  let section = SidebarNavItem(id: "albums", label: "Albums", icon: { _, _ in Text("A") })
+  let album = SidebarNavItem(id: "paris", label: "Paris", icon: { _, _ in Text("P") }, railParent: "albums")
+  #expect(sidebarRailDestination([section, album], "paris") == "albums")
+  #expect(sidebarRailDestination([album], "paris") == "paris")
+  #expect(sidebarRailDestination([section, album], none) == none)
+}
+
+test("a short caption remains available to voice control with the complete destination") {
+  let inbox = SidebarNavItem(id: "inbox", label: "All messages", icon: { _, _ in Text("I") }, railLabel: "Inbox")
+  let chats = SidebarNavItem(id: "chats", label: "All chats", icon: { _, _ in Text("C") }, railLabel: "Chats")
+  #expect(sidebarRailName(inbox) == "Inbox, All messages")
+  #expect(sidebarRailName(chats) == "All chats")
 }

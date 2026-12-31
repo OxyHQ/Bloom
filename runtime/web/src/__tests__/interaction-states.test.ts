@@ -104,6 +104,15 @@ test('one list of surfaces for every rule: the layer, its material form, its eas
   for (const list of lists) expect(list).toBe(surfaceList);
 });
 
+test('reduced motion also applies during a press and sidebar measurement never fades a second fill', () => {
+  expect(nodes).toMatch(
+    /@media \(prefers-reduced-motion: no-preference\) \{ :where\(\.bl-states,[^{]+\):active \{ transition: --bl-state var\(--motion-press\); \} \}/,
+  );
+  const sidebar = nodes.match(/\[data-bl-id="sidebar-item"\] \{ transition: ([^}]+) \}/);
+  expect(sidebar?.[1]).toContain('--bl-state var(--motion-fade)');
+  expect(sidebar?.[1]).not.toContain('background-color');
+});
+
 test('a hover is a pointer’s, a press is stronger, and a control inside keeps them both its own', () => {
   const hover =
     /@media \(hover: hover\) \{ :is\([^{]*\):hover:not\(\[aria-disabled="true"\], :has\(:is\([^{]*\):hover\)\) \{ --bl-state: var\(--bl-hover, var\(--wash\)\); \} \}/;
@@ -336,7 +345,7 @@ test('a picture and a tab carry no layer; a surface’s tone is its kind’s, as
   expect(nodes).toMatch(/\.bl-li-pressable \{ --bl-hover: var\(--bl-li-selected\);/);
   expect(nodes).toMatch(/\[data-bl-id="sidebar-item"\] \{ --bl-hover: var\(--popover\);/);
   expect(nodes).toMatch(
-    /\[data-bl-id="sidebar-item"\]\[aria-selected="true"\] \{ --bl-hover: transparent; \}/,
+    /\[data-bl-id="sidebar-item"\]\[aria-selected="true"\], \[data-bl-id="sidebar-item"\]\[aria-current="page"\] \{ --bl-hover: transparent; \}/,
   );
   expect(nodes).toMatch(
     /\.bl-button-plain \{ --bl-hover: color-mix\(in srgb, currentColor 13%, transparent\);/,

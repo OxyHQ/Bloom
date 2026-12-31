@@ -33,10 +33,21 @@ extension Tokens.TextCase {
   }
 }
 
-/// One run of a `Text`: its characters and the ink it sets over the text's own.
+/// A press is local to its paragraph. Referencing the action by identity keeps TextRun equatable even when
+/// two ranges read alike and do different things. Standalone presses never need a link.
+@MainActor final class TextRunAction: Equatable {
+  let run: @MainActor () -> Void
+  private(set) lazy var target = URL(string: "bloom-text-action:\(UUID().uuidString)")
+  init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+  nonisolated static func == (lhs: TextRunAction, rhs: TextRunAction) -> Bool { lhs === rhs }
+}
+
+/// One run of a `Text`: the characters, ink, spoken label and action kept when composing another text.
 public struct TextRun: Sendable, Equatable {
   var content: String
   var ink = BloomInk()
+  var spoken: String?
+  var action: TextRunAction?
 }
 
 /// What a `Text` of runs takes: a string, or a `Text` (styled: `Text("this").weight(.bold)`).
@@ -72,9 +83,10 @@ public struct Text: View, TextRunConvertible {
   /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the words' own shadow, for legibility over a picture (CSS's `text-shadow`,
   /// Android's TextStyle shadow): the one shadow Bloom draws (ADR 0015 allows a text's, as Android's).
   var textShadow: TextShadowPaint?
-  /// `.onPress { … }` on a text (a mention, a link drawn by the app): a press runs it, the text staying a text (a run of a
-  /// `Text([…])` keeps its look; the whole text takes the press).
-  var press: (@MainActor () -> Void)?
+  /// Standalone text takes a whole-view press. A child text passes the action and its label down to its runs.
+  var press: TextRunAction?
+  var doubleTap: (@MainActor ((x: Double, y: Double)) -> Void)?
+  var spoken: String?
   /// `.contentTransition(.numeric, value)`: how a change of the text plays inside an animation (`TextRoll`).
   var transition: Tokens.ContentTransition? = nil
   var transitionValue: Double? = nil
@@ -112,6 +124,8 @@ public struct Text: View, TextRunConvertible {
     runs.map { run in
       var r = run
       r.ink = merged(run.ink, over: own)
+      r.action = run.action ?? press
+      r.spoken = run.spoken ?? spoken
       return r
     }
   }
@@ -149,42 +163,90 @@ public struct Text: View, TextRunConvertible {
 
   public var body: some View {
     if let parts = inlineViews {
-      BloomWrapLayout(gap: 0, lineGap: 0) {
+      let wrapped = BloomWrapLayout(gap: 0, lineGap: 0) {
         ForEach(parts.indices, id: \.self) { parts[$0] }
       }
       .environment(\.bloomInk, merged(own, over: ink))
       .lineLimit(maxLines)
+      .modifier(TextPress(action: press?.run, doubleTap: doubleTap))
+      if let spoken { wrapped.accessibilityLabel(SwiftUI.Text(verbatim: spoken)) } else { wrapped }
     } else {
       runsBody
     }
   }
 
-  @ViewBuilder private var runsBody: some View {
-    let whole = linked(merged(own, over: ink))
-    let base = style(whole)
-    let leading = base.leading
-    let drawn: SwiftUI.Text = runs.reduce(SwiftUI.Text(verbatim: "")) { text, run in
+  /// SwiftUI breaks and truncates the paragraph as one Text. Only an interactive range needs attributed
+  /// characters. The paragraph's own explicit link or press still owns the whole surface.
+  private func paragraph(_ whole: BloomInk) -> (SwiftUI.Text, SwiftUI.Text?, [URL: TextRunAction]) {
+    var drawn = SwiftUI.Text(verbatim: "")
+    var reference: SwiftUI.Text?
+    var actions: [URL: TextRunAction] = [:]
+    for run in runs {
       let runInk = merged(run.ink, over: whole)
       let s = style(runInk)
-      return text + SwiftUI.Text(verbatim: runInk.textCase?.applied(to: run.content) ?? run.content)
-        .font(tabularDigits ? s.font.monospacedDigit() : s.font)
-        .tracking(CGFloat(s.tracking))
-        .foregroundColor(runInk.foregroundColor(in: palette))
-        .underline(underlined || inheritedUnderline || href != nil)
-        .italic(italicized)
-        .strikethrough(struck)
+      let words = runInk.textCase?.applied(to: run.content) ?? run.content
+      let color = runInk.foregroundColor(in: palette)
+      func styled(_ span: SwiftUI.Text) -> SwiftUI.Text {
+        var text = span
+        if let label = run.spoken { text = text.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
+        return text
+          .font(tabularDigits ? s.font.monospacedDigit() : s.font)
+          .tracking(CGFloat(s.tracking))
+          .foregroundColor(color)
+          .underline(underlined || inheritedUnderline || href != nil)
+          .italic(italicized)
+          .strikethrough(struck)
+      }
+      let plain = styled(SwiftUI.Text(verbatim: words))
+      if href == nil, press == nil, !words.isEmpty, let action = run.action, let target = action.target {
+        var attributed = AttributedString(words)
+        attributed.link = target
+        attributed.foregroundColor = color
+        actions[target] = action
+        // Share the prefix and all non-interactive spans. A static paragraph never needs a reference.
+        reference = (reference ?? drawn) + plain
+        drawn = drawn + styled(SwiftUI.Text(attributed))
+      } else {
+        if let previous = reference { reference = previous + plain }
+        drawn = drawn + plain
+      }
     }
-    let text = drawn
+    if let spoken { drawn = drawn.accessibilityLabel(SwiftUI.Text(verbatim: spoken)) }
+    return (drawn, reference, actions)
+  }
+
+  private func typeset(_ drawn: SwiftUI.Text, style: BloomTextStyle) -> some View {
+    let leading = style.leading
+    return drawn
       .multilineTextAlignment(drawnAlignment)
       .lineSpacing(CGFloat(leading.between))
       .padding(.vertical, CGFloat(leading.around))
       .lineLimit(maxLines)
       .truncationMode(truncation)
-      .modifier(CapTrim(capHeight: boxTrim == .cap ? base.capHeight : nil))
-      .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
+      .modifier(CapTrim(capHeight: boxTrim == .cap ? style.capHeight : nil))
+  }
+
+  @ViewBuilder private var runsBody: some View {
+    let whole = linked(merged(own, over: ink))
+    let base = style(whole)
+    let (drawn, reference, actions) = paragraph(whole)
+    let content = typeset(drawn, style: base)
+    let text = SwiftUI.Group {
+      if let reference {
+        InlineTextLayout(alignment: drawnAlignment) {
+          typeset(reference, style: base)
+            .hidden().allowsHitTesting(false).accessibilityHidden(true)
+          content
+        }
+      } else {
+        content
+      }
+    }
+      .modifier(BloomTextBehaviour(selectable: isSelectable, href: href, actions: actions))
+      .modifier(BloomPaintMotion(ink: whole.foregroundColor(in: palette)))
       .modifier(TextShadowModifier(paint: textShadow))
       .modifier(TextRoll(kind: transition, value: transitionValue))
-      .modifier(TextPress(action: press))
+      .modifier(TextPress(action: press?.run, doubleTap: doubleTap))
     if liveRegion == .none {
       text
     } else {
@@ -263,6 +325,8 @@ public struct Text: View, TextRunConvertible {
   // A text's ink set on the text itself stays a `Text`, so it can be a run of another
   // (`Text("a", Text("b").foregroundStyle(.primary))`): the same as the subtree's ink otherwise.
 
+  public func bloomLabel(_ label: String) -> Text { var t = self; t.spoken = label; return t }
+
   public func bloomForeground(_ color: BloomColor) -> Text { var t = self; t.own.foreground = color; return t }
 
   public func bloomWeight(_ weight: Tokens.Weight) -> Text { var t = self; t.own.weight = weight; return t }
@@ -320,10 +384,35 @@ private struct CapTrimLayout: Layout {
   }
 }
 
+/// A link can change SwiftUI's reported width (including the clipped word) and leave
+/// an extra line gap after truncation. Measure the same paragraph without link attributes.
+/// Only the linked text is placed, so native link targets and labels stay with their glyphs.
+private struct InlineTextLayout: Layout {
+  let alignment: SwiftUI.TextAlignment
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    subviews[0].sizeThatFits(proposal)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let linked = subviews[1]
+    var fitting = proposal
+    if linked.sizeThatFits(proposal).width > bounds.width { fitting.width = bounds.width }
+    let anchor: UnitPoint = switch alignment {
+    case .leading: .topLeading
+    case .center: .top
+    case .trailing: .topTrailing
+    }
+    let origin = CGPoint(x: bounds.minX + anchor.x * bounds.width, y: bounds.minY)
+    linked.place(at: origin, anchor: anchor, proposal: fitting)
+  }
+}
+
 /// A text's `.selectable()` and `.link(href)`.
 private struct BloomTextBehaviour: ViewModifier {
   let selectable: Bool
   let href: String?
+  let actions: [URL: TextRunAction]
   @Environment(\.openURL) private var openURL
 
   @ViewBuilder func body(content: Content) -> some View {
@@ -334,6 +423,13 @@ private struct BloomTextBehaviour: ViewModifier {
       selected
         .onTapGesture { openURL(url) }
         .accessibilityAddTraits(.isLink)
+    } else if !actions.isEmpty {
+      // Match only links drawn by this Text. Neither unknown nor expired tokens go to the system opener.
+      selected.environment(\.openURL, OpenURLAction { [actions] url in
+        guard let action = actions[url] else { return .discarded }
+        action.run()
+        return .handled
+      })
     } else {
       selected
     }
@@ -409,8 +505,15 @@ extension Text {
 }
 struct TextPress: ViewModifier {
   let action: (@MainActor () -> Void)?
+  let doubleTap: (@MainActor ((x: Double, y: Double)) -> Void)?
   @ViewBuilder func body(content: Content) -> some View {
-    if let action {
+    // Text owns its press to support inline links. Use the same exclusive
+    // recognizer as other views when the whole label also takes a double tap.
+    if let doubleTap, let action {
+      content.bloomOnPress(action).bloomOnDoubleTap(doubleTap)
+    } else if let doubleTap {
+      content.bloomOnDoubleTap(doubleTap)
+    } else if let action {
       content.contentShape(Rectangle()).onTapGesture { action() }.accessibilityAddTraits(.isButton)
     } else {
       content
@@ -420,7 +523,15 @@ struct TextPress: ViewModifier {
 
 extension Text {
   /// `.onPress { … }`: the text, pressable.
-  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Text { var t = self; t.press = action; return t }
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Text { var t = self; t.press = TextRunAction(action); return t }
+
+  public func bloomOnDoubleTap(_ action: @escaping @MainActor () -> Void) -> Text {
+    bloomOnDoubleTap { _ in action() }
+  }
+
+  public func bloomOnDoubleTap(_ action: @escaping @MainActor ((x: Double, y: Double)) -> Void) -> Text {
+    var t = self; t.doubleTap = action; return t
+  }
 }
 #endif
 

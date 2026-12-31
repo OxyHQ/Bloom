@@ -2,9 +2,21 @@
 import Bloom
 import SwiftUI
 
+private struct ProminentMenuKey: EnvironmentKey { static let defaultValue = false }
+
 private struct MenuLabelKey: EnvironmentKey { static let defaultValue = false }
 
+private struct MenuPresentationKey: EnvironmentKey { static let defaultValue: Binding<Bool>? = nil }
+
 extension EnvironmentValues {
+  var bloomProminentMenu: Bool {
+    get { self[ProminentMenuKey.self] }
+    set { self[ProminentMenuKey.self] = newValue }
+  }
+  var bloomMenuPresentation: Binding<Bool>? {
+    get { self[MenuPresentationKey.self] }
+    set { self[MenuPresentationKey.self] = newValue }
+  }
   var bloomMenuLabel: Bool {
     get { self[MenuLabelKey.self] }
     set { self[MenuLabelKey.self] = newValue }
@@ -16,6 +28,11 @@ extension EnvironmentValues {
 public struct BloomPlatformMenu<Trigger: View, Rows: View>: View {
   private let trigger: Trigger
   private let rows: () -> Rows
+  private var presentation: Binding<Bool>?
+  private var width: CGFloat = 288
+  private var prominent = false
+  @State private var expanded = false
+  @Environment(\.bloomMenuSource) private var source
 
   public init(_ trigger: Trigger, @ViewBuilder rows: @escaping () -> Rows) {
     self.trigger = trigger
@@ -23,20 +40,58 @@ public struct BloomPlatformMenu<Trigger: View, Rows: View>: View {
   }
 
   public var body: some View {
-    SwiftUI.Menu(content: rows) {
-      trigger.environment(\.bloomMenuLabel, true)
+    SwiftUI.Group {
+      if let presentation = presentation ?? (prominent ? $expanded : nil) {
+        // SwiftUI.Menu has no isPresented binding. The same state must pause
+        // the owner (e.g. Stories) and dismiss on selection or an outside tap.
+        let button = SwiftUI.Button { presentation.wrappedValue.toggle() } label: {
+          trigger.environment(\.bloomMenuLabel, true)
+        }
+        if let source, prominent {
+          button.bloomSheetMenu(source, presented: presentation, width: width) { menuBody(presentation) }
+        } else {
+          button.popover(isPresented: presentation) {
+            menuBody(presentation).presentationCompactAdaptation(.popover)
+          }
+        }
+      } else {
+        SwiftUI.Menu(content: rows) { trigger.environment(\.bloomMenuLabel, true) }
+          .menuIndicator(.hidden)
+      }
     }
-    .menuIndicator(.hidden)
     .buttonStyle(.plain)
-    // A control: a row's press drawn over it lets its touch through (`NestedPress.swift`).
     .bloomControlFrame()
   }
 
-  /// `.menuWidth(…)`: the system menu sizes itself.
-  public func menuWidth(_ points: Double) -> Self { self }
+  private func menuBody(_ presentation: Binding<Bool>) -> some View {
+    ViewThatFits(in: .vertical) {
+      panel.fixedSize(horizontal: false, vertical: true)
+      SwiftUI.ScrollView { panel }
+    }
+    .frame(idealWidth: width, maxWidth: width)
+    .environment(\.bloomMenuPresentation, presentation)
+    .environment(\.bloomProminentMenu, prominent)
+  }
 
-  /// `.menuStyle(.dropdown)`: how a menu is drawn elsewhere (a dropdown, a sheet). A native menu is the system's, whatever the style.
-  public func menuStyle(_ style: Tokens.MenuStyle) -> Self { self }
+  private var panel: some View {
+    SwiftUI.VStack(alignment: .leading, spacing: CGFloat(BloomMenuMetrics.rowGap), content: rows)
+      .padding(CGFloat(BloomMenuMetrics.paddingInline))
+  }
+
+  public func presented(_ binding: Binding<Bool>) -> Self {
+    var menu = self; menu.presentation = binding; return menu
+  }
+
+  public func menuWidth(_ points: Double) -> Self {
+    var menu = self
+    if points.isFinite && points > 0 { menu.width = CGFloat(points) }
+    return menu
+  }
+
+  /// Prominent actions keep the bound menu’s selection path when handed to a sheet.
+  public func menuStyle(_ style: Tokens.MenuStyle) -> Self {
+    var menu = self; menu.prominent = style == .prominent; return menu
+  }
 }
 
 public struct BloomMenuItem: View {
@@ -54,6 +109,7 @@ public struct BloomMenuItem: View {
   /// `.leadingView(AgentAvatar(…))`: a view of the app in the glyph's place, drawn as the picture the system's row shows.
   private var leading: AnyView?
   @Environment(\.bloomMenuSelection) private var selection
+  @Environment(\.bloomMenuPresentation) private var presentation
   @Environment(\.bloomRecipe) private var recipe
   @Environment(\.bloomPalette) private var palette
 
@@ -64,11 +120,28 @@ public struct BloomMenuItem: View {
     return isChecked == true
   }
 
-  public var body: some View {
-    let run = action
+  func select(presentation: Binding<Bool>?, selection: Binding<String>?) {
+    guard !unavailable else { return }
+    if !remainsOpen { presentation?.wrappedValue = false }
+    if let tagValue { selection?.wrappedValue = tagValue }
+    action()
+  }
+
+  @ViewBuilder public var body: some View {
+    if let presentation {
+      let mark: BloomMenuMark? = tagValue != nil ? .radio(chosen) : isChecked.map(BloomMenuMark.check)
+      BloomMenuRow(title, glyph: glyph, mark: mark, destructive: destructiveRole, disabled: unavailable) {
+        select(presentation: presentation, selection: selection)
+      }
+      .content(leading: leading, subtitle: detail)
+    } else {
+      command
+    }
+  }
+
+  @ViewBuilder private var command: some View {
     let command = SwiftUI.Button(role: destructiveRole ? .destructive : nil, action: {
-      if let tagValue, let selection { selection.wrappedValue = tagValue }
-      run()
+      select(presentation: nil, selection: selection)
     }) {
       if chosen {
         SwiftUI.Label { rowText } icon: { SwiftUI.Image(systemName: "checkmark") }

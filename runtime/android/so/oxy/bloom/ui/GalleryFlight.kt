@@ -28,6 +28,42 @@ data class GalleryFlightFrame(
   val clipRadius: Float = 0f,
 )
 
+// One reversible fade, including an interrupted Back gesture. Let the two
+// sets of aligned buttons crossfade, but never stack two sets of labels.
+private const val COVERED = 0.8f
+
+fun galleryCanvasAlpha(progress: Float) = (progress / COVERED).coerceIn(0f, 1f)
+fun galleryDetailsAlpha(progress: Float) = ((progress - COVERED) / (1f - COVERED)).coerceIn(0f, 1f)
+
+/** Space on either side of a centred photo, when both gutters fit a complete control group. */
+fun gallerySideWidth(width: Float, height: Float, ratio: Float, minimum: Int): Int {
+  if (width <= height || height <= 0f || ratio <= 0f) return 0
+  val room = ((width - height * ratio) / 2f).toInt()
+  return if (room >= minimum) room else 0
+}
+
+/**
+ * Keep an unobstructed photo centred. If it meets a control, move it just enough
+ * to clear that edge, shrinking only when it cannot fit between the two. The
+ * detail transition is a transform, so a tap cannot resize the pager mid-flight.
+ */
+fun galleryLanding(
+  height: Float,
+  pictureHeight: Float,
+  top: Float,
+  bottom: Float,
+  details: Float,
+  safeBottom: Float = 0f,
+): GalleryFlightFrame {
+  // A tap removes the strip, never Close, Share or the system gesture area.
+  val foot = safeBottom + (bottom - safeBottom) * details
+  if (pictureHeight <= 0f || top + foot >= height) return GalleryFlightFrame(0f, 0f, 1f)
+  val shown = minOf(pictureHeight, height - top - foot)
+  val margin = (height - shown) / 2f
+  val shift = maxOf(top - margin, 0f) - maxOf(foot - margin, 0f)
+  return GalleryFlightFrame(0f, shift, shown / pictureHeight)
+}
+
 /** `corner` against a picture of [width] by [height]: [circle] a circle at every size, else [corner] px at most half its side. */
 fun galleryCornerPx(corner: Float, circle: Boolean, width: Float, height: Float): Float {
   val half = minOf(width, height) / 2f

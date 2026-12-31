@@ -24,17 +24,40 @@ fn the_chromes_glass_samples_the_content_and_then_the_chromes_fills() {
         between(&material, "  fun sample(draw: DrawScope, bounds: Rect): RenderNode? {", "  fun release()");
     let content = sample.find("drawLayer(source.layer)").expect("the content first");
     let fills =
-        sample.find("drawLayer(entry.first.layer)").expect("then what the chrome paints under its glass");
+        sample.find("drawLayer(slot.backing.layer)").expect("then what the chrome paints under its glass");
     assert!(content < fills, "{sample}");
+    assert!(sample.contains("slot.backing !== backing"));
+    assert!(sample.contains("slots.removeAt(slots.lastIndex)"));
+    assert!(sample.contains("source.position.read()") && sample.contains("backing.position.read()"));
+    assert!(sample.contains("scratch.values.contentEquals(into.values)"));
+    assert!(!sample.contains(".values.toList()") && !sample.contains("mapNotNull"));
     assert!(sample.contains("source.backings"), "read in the glass's draw: {sample}");
     // The content's own glass is under the chrome: it never samples the toolbars' fills.
     assert!(sample.contains("if (!chrome) emptyList()"), "{sample}");
-    assert!(material.contains("ScreenLensPlacement(source, chrome = true)"));
+    assert!(material.contains("ScreenLensPlacement(source, chrome = true, overlay = overlay)"));
     assert!(material.contains("ScreenLensPlacement(source, chrome = false)"));
 }
 
 #[test]
-fn the_toolbars_paint_their_fills_for_their_glass() {
+fn only_the_overlay_can_sample_its_scroller_and_the_viewport_cannot_sample_itself() {
+    let views = ui("Views.kt");
+    let overlay = between(&views, "fun BloomOverlay(", "val placed =");
+    assert!(overlay.contains("val outer = LocalOverlayContent.current"));
+    assert!(overlay.contains("remember(screen, outer) { ChromeLayers(outer) }"));
+    assert!(overlay.contains("Modifier.chromeBacking(outer)"));
+    assert!(overlay.contains("LocalOverlayContent provides scope"));
+    assert!(overlay.contains("LocalOverlayLens provides scope, LocalOverlayContent provides null"));
+    let material = ui("Material.kt");
+    let viewport =
+        between(&material, "internal fun ScrollGlassViewport(", "val source = LocalContentBackdrop");
+    assert!(viewport.contains("LocalOverlayContent provides null, LocalOverlayLens provides null"));
+    assert!(viewport.contains("Modifier.chromeBacking(destination).then(modifier)"));
+    assert!(material.contains("val local = overlay?.backings"));
+    assert!(material.contains("if (i < screenCount) backings[i] else local"));
+}
+
+#[test]
+fn toolbar_glass_sees_the_top_fill_and_the_single_bottom_fade() {
     let chrome = ui("Chrome.kt");
     // The top toolbar's edge, a bar's fill and the stack's fill: one recording, its band grown by a pull's stretch, before its look over media.
     let top = between(&chrome, "val edgeBox = status", "FloatingRegion {");
@@ -43,16 +66,25 @@ fn the_toolbars_paint_their_fills_for_their_glass() {
         .expect("the top toolbar's fill is its glass's backing");
     let look = top.find(".graphicsLayer { alpha = ownLook.value }").expect("its look over media");
     assert!(backing < look, "the look is a layer inside the recording: {top}");
-    assert!(chrome.contains(".chromeBacking(backdrop)"), "the bottom toolbar's edge is its glass's backing");
+    // Record the masked content once. A second backing behind the bottom controls would darken the fade.
+    let screen = between(&chrome, "private fun ScreenChromeLayers(", "private object BottomToolbarSlot");
+    let mask =
+        screen.find(".recordScreenBackdrop(backdrop).then(edgeMask)").expect("record the faded viewport");
+    let host = screen.find("ContentGlassHost(backdrop,").expect("draw the content glass over it");
+    let footer = screen.find("Modifier.layoutId(BottomToolbarSlot)").expect("the bottom controls");
+    assert!(mask < host && host < footer);
+    assert!(screen[footer..].contains("LocalScreenBackdrop provides backdrop"));
+    assert!(!screen.contains(".chromeBacking(backdrop)"), "no extra fill over the masked content");
     let screen = ui("ProgressiveTopToolbar.kt");
     let modifier = between(&screen, "internal fun Modifier.chromeBacking(", "\n}\n");
     assert!(
-        modifier.contains("source.backings.add(backing)")
-            && modifier.contains("source.backings.remove(backing)"),
+        modifier.contains("source.register(backing)") && modifier.contains("source.unregister(backing)"),
         "{modifier}"
     );
     assert!(modifier.contains("layer.record { this@drawWithContent.drawContent() }"), "{modifier}");
     assert!(screen.contains("val backings = androidx.compose.runtime.mutableStateListOf<ChromeBacking>()"));
+    assert!(screen.contains("outer?.register(backing)") && screen.contains("outer?.unregister(backing)"));
+    assert!(screen.contains("backings.indexOfFirst { it.depth < backing.depth }"));
 }
 
 #[test]

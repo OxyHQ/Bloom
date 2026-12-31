@@ -1,0 +1,108 @@
+---
+title: Migrating an app to Bloom
+description: Move one real workflow to Bloom, share the layout across targets and verify it at phone and panel widths.
+order: 1
+---
+
+# Migrating an app to Bloom
+
+Start with a workflow someone can finish, such as opening a conversation, replying,
+returning to the list and finding the draft again. Keep its API and data model.
+The app declares state, routes, content and actions in `.bloom`. BloomUI composes
+the views. The compiler builds a DOM app for the web, a Compose app for Android
+or a SwiftUI project for iOS. Check each target you ship separately.
+
+## Start from a reproducible checkout
+
+1. Read the target repository's setup and release instructions. Find the app's
+   `bloom.json`, any `Package.bloom` libraries, their dependencies and their pins.
+   Record the version or revision that CI uses. A checkout of Bloom's main branch
+   can be newer than the compiler installed in a consumer.
+2. Run the existing checks before changing code. For a CLI project, from the
+   directory containing `bloom.json`, the starting point is `bloom check`,
+   `bloom test` and `bloom build web --release`. Use the project's wrapper
+   where one is supplied. See [the toolchain](/docs/bloom/main/bloom-toolchain).
+3. Reuse shared service SDKs for authentication, request lifetimes and events.
+   Put test sessions and sample content in a separate test host. Confirm that
+   shipping builds restore the real session and handle an expired session.
+4. Map a route to a screen, bind it to a store and test state changes independently
+   of rendering. Use the [language guide](/docs/bloom/main/bloom-language-guide),
+   [stores](/docs/bloom/main/bloom-data-stores) and [realtime](/docs/bloom/main/realtime).
+
+## Keep the layout mounted
+
+Put the navigation and persistent controls in the common parent of sibling routes.
+Move the selected content under it. A tab change should update the selection and
+leave the bar, focus and scroll state intact. Use the stack for detail navigation
+and a dismiss action for a modal. A root tab needs neither an extra Back nor a Close.
+
+- [AppShell](/docs/bloom/main/app-shell-panels) owns list and detail space.
+  Use `ThreadPanels` and `threadSplit()` for a thread list and reader.
+  Use `PanelRow` and `ShellPanel` for other arrangements. Decide whether the
+  panes share an edge or leave a gutter in the layout. Avoid a second inset in each child.
+- Put the top and bottom controls in their toolbar slots. The toolbar owns the
+  floating material, scroll edge and safe area. Use a docked bar when the content
+  needs a fixed boundary. Avoid another painted strip behind either.
+- Set `.environment(adaptiveControls, true)` on the shared parent for adaptive
+  controls and `.environment(adaptiveGalleries, true)` for the adaptive viewer.
+  Apply a section's theme at the parent of the content and its bars so that
+  navigation, sheets and the body resolve their tokens in the same scope.
+
+## Declare commands once
+
+Give [ToolbarActions](/docs/bloom/main/toolbar-actions) stable IDs, accessible
+labels, groups and callbacks. Localise the strings in the app. A high priority
+keeps Reply visible longer. Print stays in More even on a wide screen.
+
+```swift
+import ToolbarActions
+
+TopToolbar("").toolbar(
+  ToolbarActions(
+    actions: [
+      ToolbarAction(id: "reply", label: "Reply", icon: .reply, group: "mail", priority: 100, onPress: { reply() }),
+      ToolbarAction(id: "archive", label: "Archive", icon: .archive, group: "mail", priority: 60, onPress: { archive() }),
+      ToolbarAction(id: "print", label: "Print", group: "more", overflow: .always, onPress: { print() }),
+    ],
+    overflowLabel: "More actions",
+  ),
+)
+```
+
+Bloom measures the room in the actual toolbar, including a narrow pane on a wide
+window. It reserves room for More and folds the lower priorities first. A plain
+`HStack` cannot describe this policy. Reserve `persistent` and `.never` for
+controls that truly must remain visible. Ordinary controls inherit the material.
+Declare a destructive command with `destructive: true`.
+
+## Choose a shared surface
+
+| Workflow | Start with | What stays in the app |
+| --- | --- | --- |
+| Chat or an assistant | [ConversationBar](/docs/bloom/main/conversation), [Composer](/docs/bloom/main/composer-panel) | Draft, suggestions, send and retry |
+| Inbox and reader | [MailRow and MailMessage](/docs/bloom/main/mail) | Mailbox, selection, sender data and actions |
+| Social feed | [StoriesTray](/docs/bloom/main/stories) | Users, seen state and a deliberate choice of `.xl` on Home |
+| Photos and attachments | [Gallery](/docs/bloom/main/gallery-panel), [media parts](/docs/bloom/main/media-parts) | Media IDs, sources and permissions |
+| Checkout | [CheckoutSheet](/docs/bloom/main/checkout-sheet) | Payment intent, amount and validation |
+| Map with a list | [MapView](/docs/bloom/main/maps) and a panel | Places, selection and camera intent |
+
+An SDK such as Gemies can provide a feature on top of these surfaces. Import its
+launcher in the consumer. Place the composer's suggestions in its own column and
+let the composer own keyboard insets. Keep changes to geometry or gesture handling
+in the shared layer and cover them there.
+
+## Verify the slice before extending it
+
+- Resize an open reader from a phone to a narrow desktop pane and back. The
+  union of inline and overflow actions should contain each command exactly once.
+  Try a long translation, larger text, keyboard navigation and a right-to-left locale.
+- Switch tabs while scrolling. Check bar identity, scroll position, Back, deep links,
+  the final visible item, the keyboard and cancellation halfway through a gesture.
+- Exercise signed-out, loading, empty, offline, retry and account switching with
+  test data. After reconnect, check for missing or duplicate events.
+- Run the app's tests, its release web build and the native build for each target.
+  [Generating an iOS project](/docs/bloom/main/bloom-build-ios) checks less than
+  compiling it. A build alone says nothing about gestures on a device.
+- Land framework changes upstream, wait for the [release](/docs/bloom/main/releasing)
+  or merged revision and update the consumer's pin and lockfile. Record the
+  deployed revision, the checks run and how to roll back.

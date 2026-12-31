@@ -19,6 +19,7 @@ import so.oxy.bloom.glassmenu.motion.GlassMorphTuning
 import so.oxy.bloom.glassmenu.motion.GlassMotion
 import so.oxy.bloom.glassmenu.motion.GlassSpring
 import so.oxy.bloom.glassmenu.motion.GlassSpringSpec
+import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import kotlin.math.abs
@@ -30,6 +31,8 @@ import kotlin.math.min
 // Stacked submenu panels (iOS-style): the submenu is a second glass surface over the root, with its own
 // renderer and GlassMotion. Off until the stacked model is verified; the navigation model is the default.
 internal const val GLASS_SUBMENU_LAYERS = true
+
+internal class MenuSelection(val radius: Float, val config: GlassMenuConfigRecord, val dark: Boolean)
 
 internal class GlassMenuSession(
   private val overlay: GlassMenuOverlay,
@@ -47,6 +50,7 @@ internal class GlassMenuSession(
   private val content = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }.also {
     it.titleSize = anchor.look.titleSize
     it.rowHeight = anchor.look.rowHeight
+    it.iconWell = anchor.look.iconWell
     it.separatorBlock = anchor.look.separatorBlock
     it.headingHeight = anchor.look.headingHeight
   }
@@ -202,6 +206,7 @@ internal class GlassMenuSession(
   }
 
   fun reopen() {
+    selected = false
     expanded = true
     animating = true
     motion.retarget(true)
@@ -371,8 +376,8 @@ internal class GlassMenuSession(
     state.radiusY = frame.radiusY
     state.hasSource = anchor.morphs && !surfaceMorph
     state.source.set(frame.sourceLobe)
-    val swell = anchor.jelly.swell(anchor.height.toFloat(), density, anchor.triggerConfig.jelly) - 1f
-    state.source.inset(-state.source.width() * swell / 2f, -state.source.height() * swell / 2f)
+    val inset = anchor.jelly.controlInset(min(state.source.width(), state.source.height()), density, anchor.triggerConfig.jelly)
+    state.source.inset(inset, inset)
     // A plain trigger keeps its own corner radius (cornerRadius), not the capsule of a glass lobe.
     state.sourceRadius = if (anchor.glass) min(state.source.width(), state.source.height()) / 2f
       else anchor.cornerRadiusPx(state.source)
@@ -644,6 +649,7 @@ internal class GlassMenuSession(
         it.forceCheckColumn = content.reservesCheckColumn
         it.titleSize = anchor.look.titleSize
         it.rowHeight = anchor.look.rowHeight
+        it.iconWell = anchor.look.iconWell
         it.separatorBlock = anchor.look.separatorBlock
         it.headingHeight = anchor.look.headingHeight
       },
@@ -801,8 +807,28 @@ internal class GlassMenuSession(
     }
   }
 
+  private var selected = false
+
+  // A matched destination may replace the exit of this exact selection. The rows
+  // are recorded once in the new owner, never retaining the popup or its listeners.
+  fun recordSelection(node: RenderNode, bounds: RectF): MenuSelection? {
+    if (!selected || expanded || target.isEmpty) return null
+    val width = target.width().toInt().coerceAtLeast(1)
+    val height = target.height().toInt().coerceAtLeast(1)
+    bounds.set(target)
+    node.setPosition(0, 0, width, height)
+    val canvas = node.beginRecording(width, height)
+    try {
+      content.draw(canvas, scroll)
+    } finally {
+      node.endRecording()
+    }
+    return MenuSelection(anchor.look.panelRadius * density, anchor.config, content.dark)
+  }
+
   fun select(index: Int) {
     val row = content.rows.firstOrNull { it.index == index }?.takeIf { it.selectable } ?: return
+    selected = !row.item.keepOpen
     anchor.notifySelect(row.item, row.index)
     if (row.item.keepOpen) {
       highlight(null, immediate = false)

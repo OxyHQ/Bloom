@@ -1,10 +1,9 @@
 // `.fullScreenCover($open, Gallery(items))` on SwiftUI: the kit's `ZoomableMediaGallery` (`ZoomableMediaGalleryBase.tsx`, its
 // `constants.ts`), as Android's `Gallery.kt` (`GalleryCover`) and the DOM's `gallery.ts` draw it. One page per picture in a pager,
-// the picture fitted to 0.9 of the screen at its corner; a tap closes it, a vertical drag past 0.15 of the screen's height closes it
+// the picture fitted to the available space. A tap shows or hides details in adaptive mode, a vertical drag closes the viewer
 // (the backdrop fading over 0.3, the picture shrinking towards half over 0.5), two fingers zoom it between 1 and 3 and one pans it
-// while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and in the top row Close at its start
-// and Share at its end. The backdrop is opaque, the media's canvas (the theme's background in the `page` style): nothing of the page
-// shows through.
+// while zoomed. The toolbar holds Close and Share. Adaptive albums use its centre for the current title and position,
+// leaving just the strip or dots below. A single photo's caption wraps below it. The backdrop covers the presenting screen.
 //
 // The viewer fades in at the centre and shrinks and fades out there (the kit's flight without a thumbnail rect); the flight out of
 // the pressed thumbnail (Android's `GallerySources`) is not drawn here. `GalleryMedia` is the standard library's
@@ -78,15 +77,23 @@ enum GalleryMetrics {
     return ratio
   }
 
-  /// The picture fitted to 0.9 of a `width` by `height` viewer at `ratio` (`fitForRatio`).
-  static func fitted(ratio: Double, width: Double, height: Double) -> CGSize {
-    var w = width * fitFraction
-    var h = w / ratio
-    if h > height * fitFraction {
-      h = height * fitFraction
-      w = h * ratio
-    }
-    return CGSize(width: max(0, w), height: max(0, h))
+  static let adaptiveFitFraction = 0.96
+
+  static func fitted(ratio: Double, width: Double, height: Double, adaptive: Bool = false) -> CGSize {
+    let w = max(0, min(width, height * ratio)) * (adaptive ? adaptiveFitFraction : fitFraction)
+    return CGSize(width: w, height: w / ratio)
+  }
+
+  /// Keep the picture centred unless it meets the toolbar or the details. The
+  /// pager's coordinates and the fit fraction do not change on a tap.
+  static func picture(ratio: Double, canvas: CGSize, adaptive: Bool, top: CGFloat, bottom: CGFloat) -> CGRect {
+    let full = fitted(ratio: ratio, width: canvas.width, height: canvas.height, adaptive: adaptive)
+    let inset = adaptive && canvas.height - top - bottom >= 104
+    let shown = inset ? min(full.height, canvas.height - top - bottom) : full.height
+    let margin = (canvas.height - shown) / 2
+    let offset = inset ? max(top - margin, 0) - max(bottom - margin, 0) : 0
+    let width = shown < full.height ? shown * ratio : full.width
+    return CGRect(x: (canvas.width - width) / 2, y: margin + offset, width: width, height: shown)
   }
 
   /// The picture's scale as it is dragged `dragY` on a viewer `height` tall: down to half over half the height.
@@ -99,6 +106,12 @@ enum GalleryMetrics {
     let drag = min(max(1 - abs(dragY) / (max(height, 1) * maxDragFraction), 0), 1)
     return fade * drag
   }
+
+  // One reversible timeline. The buttons crossfade in place. The gallery's
+  // text waits until the presenting screen's text is fully covered.
+  private static let covered = 0.8
+  static func canvasAlpha(_ progress: Double) -> Double { min(1, max(0, progress / covered)) }
+  static func detailsAlpha(_ progress: Double) -> Double { min(1, max(0, (progress - covered) / (1 - covered))) }
 
   /// Whether a drag let go at `dragY` closes the viewer.
   static func dismisses(dragY: Double, height: Double) -> Bool { abs(dragY) > height * dismissFraction }
@@ -114,20 +127,34 @@ enum GalleryMetrics {
     return CGSize(width: min(max(x, -limit), limit), height: min(max(y, -limit), limit))
   }
 
-  /// The alt text's distance above the safe area: over the indicator with more than one picture.
-  static func captionBottom(count: Int) -> Double { count > 1 ? 110 : 48 }
+  /// Measure the footer as a unit, independent of the caption's line count or the type of marks.
+  static let footerInset: CGFloat = 48
+  static let footerSpacing: CGFloat = 10
 }
 
 /// The media viewer: `items` from `.page($page)` (the first by default), each turn written back to it. A tap, a drag or Back flies it
 /// out and then closes the cover it is presented in.
 public struct Gallery: View {
+  private var words = GalleryWords()
   let items: [GalleryMedia]
   var pageBinding: Binding<Int>?
   var corner = "12"
   var thumbnails = false
-  var opaque = false
+  @Environment(\.adaptiveGalleries) private var defaultAdaptive
+  private var requestedStyle: Tokens.GalleryStyle?
+  private var toolbar: Binding<Bool>?
 
   public init(_ items: [GalleryMedia]) { self.items = items }
+
+  /// Localize the viewer without changing a photo's own alternative text.
+  public func labels(
+    close: String? = nil, share: String? = nil, previous: String? = nil, next: String? = nil,
+    goTo: ((Int, Int) -> String)? = nil
+  ) -> Self {
+    var copy = self
+    copy.words = GalleryWords(close: close, share: share, previous: previous, next: next, goTo: goTo)
+    return copy
+  }
 
   /// `.page($page)`: the picture it opens on, and the one in front as it turns.
   public func page(_ value: Binding<Int>) -> Self { var g = self; g.pageBinding = value; return g }
@@ -139,27 +166,91 @@ public struct Gallery: View {
   /// `.pageIndicator(.thumbnails)`: a strip of the pictures in place of the dots.
   public func pageIndicator(_ indicator: Tokens.GalleryIndicator) -> Self { var g = self; g.thumbnails = indicator == .thumbnails; return g }
   /// `.style(.page)`: the theme's background behind the pictures in place of the scrim.
-  public func style(_ style: Tokens.GalleryStyle) -> Self { var g = self; g.opaque = style == .page; return g }
+  /// Touch presentations of an adaptive gallery keep the presenting page behind the material.
+  public func style(_ style: Tokens.GalleryStyle) -> Self {
+    var gallery = self
+    gallery.requestedStyle = style
+    return gallery
+  }
+
+  fileprivate func covering(_ toolbar: Binding<Bool>) -> Self {
+    var copy = self
+    copy.toolbar = toolbar
+    return copy
+  }
 
   public var body: some View {
+    let adaptive = requestedStyle == .adaptive || (requestedStyle == nil && defaultAdaptive)
+    let themed = adaptive || requestedStyle == .page
     Group {
       if items.isEmpty {
         SwiftUI.Color.clear
       } else {
-        GalleryViewer(items: items, start: pageBinding?.wrappedValue ?? 0, pageBinding: pageBinding, corner: corner, thumbnails: thumbnails, opaque: opaque)
+        GalleryViewer(items: items, start: pageBinding?.wrappedValue ?? 0, pageBinding: pageBinding, corner: corner,
+          thumbnails: thumbnails, themed: themed, adaptive: adaptive, words: words, toolbar: toolbar)
       }
     }
-    // The backdrop is the viewer's own, over the screen the cover is presented on.
+    // For a dark media canvas, give the controls light ink even on a light page.
+    .bloomWhen(requestedStyle != .page) { $0.bloomColorScope(scheme: .dark) }
     .presentationBackground(.clear)
   }
 }
 
+#if os(iOS)
+extension View {
+  /// Gallery animates its own entrance and exit. Only the presentation of its
+  /// transparent window skips the system slide, not the photo or the presenter.
+  public func bloomFullScreenCover(_ isPresented: Binding<Bool>, _ gallery: Gallery) -> some View {
+    modifier(GalleryPresentation(isPresented: isPresented, gallery: gallery))
+  }
+}
+
+private struct GalleryPresentation: ViewModifier {
+  @Binding var isPresented: Bool
+  let gallery: Gallery
+  @State private var covered = false
+
+  func body(content: Content) -> some View {
+    content.transaction({ $0.disablesAnimations = true }) { base in
+      base.fullScreenCover(isPresented: $isPresented, onDismiss: { covered = false }) {
+        gallery.covering($covered)
+      }
+    }
+    .bloomCoversBottomToolbar(isPresented && covered)
+  }
+}
+#endif
+
+/// Split the animated value on each frame, including a drag that reverses.
+private struct GalleryFade: ViewModifier, Animatable {
+  nonisolated var animatableData: Double
+  let canvas: Bool
+
+  func body(content: Content) -> some View {
+    content.opacity(canvas ? GalleryMetrics.canvasAlpha(animatableData) : GalleryMetrics.detailsAlpha(animatableData))
+  }
+}
+
+private struct GalleryWords {
+  var close: String?
+  var share: String?
+  var previous: String?
+  var next: String?
+  var goTo: ((Int, Int) -> String)?
+}
+
 private struct GalleryViewer: View {
+  let words: GalleryWords
   let items: [GalleryMedia]
   let pageBinding: Binding<Int>?
   let corner: String
   let thumbnails: Bool
-  let opaque: Bool
+  let themed: Bool
+  let adaptive: Bool
+  let covering: Binding<Bool>?
+  @State private var hideDetails = false
+  @State private var headerHeight: CGFloat = 0
+  @State private var footerHeight: CGFloat = 0
 
   @State private var current: Int?
   @State private var zoom = 1.0
@@ -186,19 +277,24 @@ private struct GalleryViewer: View {
   private static let closeSpring = Animation.interpolatingSpring(mass: 0.35, stiffness: 450, damping: 22)
   private static let snapBackSpring = Animation.interpolatingSpring(mass: 0.4, stiffness: 400, damping: 20)
 
-  init(items: [GalleryMedia], start: Int, pageBinding: Binding<Int>?, corner: String, thumbnails: Bool, opaque: Bool) {
+  init(items: [GalleryMedia], start: Int, pageBinding: Binding<Int>?, corner: String, thumbnails: Bool, themed: Bool,
+    adaptive: Bool, words: GalleryWords, toolbar: Binding<Bool>?) {
+    self.covering = toolbar
+    self.words = words
     self.items = items
     self.pageBinding = pageBinding
     self.corner = corner
     self.thumbnails = thumbnails
-    self.opaque = opaque
+    self.themed = themed
+    self.adaptive = adaptive
     _current = State(initialValue: min(max(start, 0), items.count - 1))
   }
 
   private var page: Int { min(max(current ?? 0, 0), items.count - 1) }
-  private var ink: SwiftUI.Color { opaque ? palette.color(BloomColor(.foreground)) : .white }
-  private var inkColor: BloomColor { opaque ? BloomColor(.foreground) : BloomColor(red: 1, green: 1, blue: 1) }
-  private var scrim: SwiftUI.Color { palette.color(BloomColor(opaque ? .mutedFill : .mediaScrim)) }
+  private var ink: SwiftUI.Color { themed ? palette.color(BloomColor(.foreground)) : .white }
+  private var inkColor: BloomColor { themed ? BloomColor(.foreground) : BloomColor(red: 1, green: 1, blue: 1) }
+  private var scrim: SwiftUI.Color { palette.color(BloomColor(.mediaScrim)) }
+  private var adaptivePortrait: Bool { adaptive && GalleryMetrics.ratio(of: items[page]) < 1 }
   private var interactive: Bool { zoom <= 1 && !closing && settled }
 
   var body: some View {
@@ -208,17 +304,22 @@ private struct GalleryViewer: View {
       let scale = fallbackScale + (GalleryMetrics.dragScale(dragY: dragY, height: height) - fallbackScale) * flight
       SwiftUI.ZStack {
         backdrop(chrome)
-        pager
+        pager(insets: proxy.safeAreaInsets)
+          // SwiftUI can retain the old horizontal offset after rotation even though
+          // its scroll position still points at the selected page.
+          .id(adaptive && proxy.size.width > proxy.size.height)
           .opacity(mediaAlpha)
           .scaleEffect(scale)
           .offset(y: dragY * flight)
           .simultaneousGesture(dismissDrag(height: height), including: interactive ? .all : .subviews)
-        if !closing {
-          chromeLayer.opacity(chrome)
-        }
+        chromeLayer(size: proxy.size, progress: chrome)
+          .opacity(chrome)
+          .allowsHitTesting(!closing)
+          .accessibilityHidden(closing)
       }
     }
     .onAppear(perform: open)
+    .onChange(of: settled) { _, up in covering?.wrappedValue = up && !adaptive }
     .onChange(of: current) { _, next in
       zoom = 1
       zoomBase = 1
@@ -232,25 +333,28 @@ private struct GalleryViewer: View {
 
   @ViewBuilder private func backdrop(_ progress: Double) -> some View {
     Group {
-      if opaque {
-        palette.color(BloomColor(.background)).opacity(progress).ignoresSafeArea()
+      if adaptive {
+        BloomBackdrop(progress: 1, protectContent: true)
+      } else if themed {
+        palette.color(BloomColor(.background)).ignoresSafeArea()
       } else {
         // The media's canvas (`spec.glass.media`, the web's `--media-canvas`), opaque in every scheme.
         let canvas = GlassTokens.mediaCanvas
-        SwiftUI.Color(red: canvas.red, green: canvas.green, blue: canvas.blue).opacity(progress).ignoresSafeArea()
+        SwiftUI.Color(red: canvas.red, green: canvas.green, blue: canvas.blue).ignoresSafeArea()
       }
     }
+    .modifier(GalleryFade(animatableData: progress, canvas: true))
     .contentShape(Rectangle())
     .onTapGesture { close() }
   }
 
   // MARK: Pager
 
-  private var pager: some View {
+  private func pager(insets: SwiftUI.EdgeInsets) -> some View {
     SwiftUI.ScrollView(.horizontal) {
       LazyHStack(spacing: 0) {
         ForEach(items.indices, id: \.self) { index in
-          picture(index).containerRelativeFrame([.horizontal, .vertical])
+          picture(index, insets: insets).containerRelativeFrame([.horizontal, .vertical])
         }
       }
       .scrollTargetLayout()
@@ -262,11 +366,15 @@ private struct GalleryViewer: View {
     .ignoresSafeArea()
   }
 
-  private func picture(_ index: Int) -> some View {
+  private func picture(_ index: Int, insets: SwiftUI.EdgeInsets) -> some View {
     let item = items[index]
     let active = index == page
     return GeometryReader { geo in
-      let fit = GalleryMetrics.fitted(ratio: GalleryMetrics.ratio(of: item), width: Double(geo.size.width), height: Double(geo.size.height))
+      let frame = GalleryMetrics.picture(
+        ratio: GalleryMetrics.ratio(of: item), canvas: geo.size, adaptive: adaptive,
+        top: insets.top + headerHeight + GalleryMetrics.footerSpacing,
+        bottom: insets.bottom + (hideDetails ? 0 : footerHeight) + GalleryMetrics.footerSpacing)
+      let fit = frame.size
       SwiftUI.ZStack {
         if let preview = item.previewUri, preview != item.uri {
           Image(preview).contentFit(.contain)
@@ -279,9 +387,17 @@ private struct GalleryViewer: View {
       .offset(x: active ? pan.width * zoom : 0, y: active ? pan.height * zoom : 0)
       .gesture(zoomGesture, including: active && !closing ? .all : .subviews)
       .simultaneousGesture(zoomPan, including: active && zoom > 1 ? .all : .subviews)
+      .offset(y: frame.midY - geo.size.height / 2)
       .frame(width: geo.size.width, height: geo.size.height)
       .contentShape(Rectangle())
-      .onTapGesture { if zoom <= 1 && settled { close() } }
+      .onTapGesture {
+        guard interactive else { return }
+        if adaptive {
+          withAnimation(reduceMotion ? nil : .easeInOut(duration: GalleryMetrics.opacitySeconds)) {
+            hideDetails.toggle()
+          }
+        } else { close() }
+      }
     }
   }
 
@@ -335,65 +451,100 @@ private struct GalleryViewer: View {
 
   // MARK: Chrome
 
-  private var chromeLayer: some View {
-    SwiftUI.ZStack {
-      let alt = items[page].alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      if !alt.isEmpty {
-        // The alt text over the indicator: 110 above the safe area with one, 48 without.
-        Text(alt)
-          .bloomFont(13)
-          .bloomLeading(18)
-          .bloomForeground(inkColor)
-          .lineLimit(4)
-          .padding(.horizontal, 14)
-          .padding(.vertical, 8)
-          .background(RoundedRectangle(cornerRadius: 12, style: .circular).fill(scrim))
-          .frame(maxWidth: 600)
-          .padding(.horizontal, 24)
-          .padding(.bottom, CGFloat(GalleryMetrics.captionBottom(count: items.count)))
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-          .allowsHitTesting(false)
-      }
-      if items.count > 1 {
-        // The counter pill over the dots or the strip, 48 above the safe area, 10 apart.
-        SwiftUI.VStack(spacing: 10) {
-          Text(GalleryMetrics.counter(page: page, count: items.count))
-            .bloomFont(13)
-            .bloomWeight(.semibold)
-            .bloomForeground(inkColor)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(scrim))
-          if thumbnails { strip } else { dots }
-        }
-        .padding(.bottom, 48)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-      }
-      // The top row, 16 in from the top corners: Close at its start, always (the viewer is closed by a press on what says so, not only
-      // by a tap or a drag), and Share at its end: the picture's link (a post's, a profile's) through the system's sheet.
-      SwiftUI.HStack {
+  private var toolbarDetails: Bool { adaptive && items.count > 1 }
+  private var description: String { items[page].alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+  private var position: String { GalleryMetrics.counter(page: page, count: items.count) }
+
+  private var toolbar: TopToolbar {
+    TopToolbar(toolbarDetails ? (description.isEmpty ? position : description) : "")
+      .bloomSubtitle(toolbarDetails && !description.isEmpty ? position : nil)
+      .titleAlign(.center)
+      .titleAppearance(.plain)
+      .bloomNavigationBarBackButtonHidden()
+      .bloomScrollEdge(adaptive ? .always : .none)
+      .bloomToolbarLeading {
         Button(Icon(.close))
-          .style(.glass)
-          .tint(.neutral)
-          .shape(.circle)
-          .iconOnly()
-          .bloomLabel(String.common(.closeMediaViewer))
+          .style(.glass).tint(.neutral).shape(.circle).iconOnly()
+          .bloomLabel(words.close ?? String.common(.closeMediaViewer))
           .bloomOnPress { close() }
-          // It takes the row's room, Share at the end of it.
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Button(Icon(.upload2))
-          .style(.glass)
-          .tint(.neutral)
-          .shape(.circle)
-          .iconOnly()
-          .bloomLabel(String.common(.share))
+      }
+      .bloomToolbar {
+        Button(Icon(.share))
+          .style(.glass).tint(.neutral).shape(.circle).iconOnly()
+          .bloomLabel(words.share ?? String.common(.share))
           .bloomOnPress {
+            guard settled else { return }
             let item = items[page]
             GalleryShare.present(item.shareUrl ?? item.uri)
           }
       }
-      .padding(.top, 16)
-      .padding(.horizontal, 16)
+  }
+
+  @ViewBuilder private var pageActions: some View {
+    if page > 0 {
+      SwiftUI.Button(words.previous ?? String.common(.previousItem)) {
+        withAnimation(reduceMotion ? nil : .default) { current = page - 1 }
+      }
+    }
+    if page + 1 < items.count {
+      SwiftUI.Button(words.next ?? String.common(.nextItem)) {
+        withAnimation(reduceMotion ? nil : .default) { current = page + 1 }
+      }
+    }
+  }
+
+  private func chromeLayer(size: CGSize, progress: Double) -> some View {
+    SwiftUI.ZStack {
+      let alt = description
+      let compact = adaptivePortrait && size.width > size.height && size.height < 500
+      let footer = compact ? AnyLayout(HStackLayout(spacing: GalleryMetrics.footerSpacing))
+        : AnyLayout(VStackLayout(spacing: GalleryMetrics.footerSpacing))
+      footer {
+        if !toolbarDetails && !alt.isEmpty {
+          Text(alt)
+            .bloomFont(13)
+            .bloomLeading(18)
+            .bloomForeground(inkColor)
+            .lineLimit(4)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .bloomWhen(themed) { $0.bloomMaterial(.glass(.regular), in: RoundedRectangle(cornerRadius: 20, style: .continuous)) }
+            .bloomWhen(!themed) { $0.background(RoundedRectangle(cornerRadius: 12).fill(scrim)) }
+            .frame(maxWidth: compact ? nil : 600)
+            .padding(.horizontal, compact ? 0 : 24)
+            .allowsHitTesting(false)
+        }
+        if items.count > 1 {
+          if !toolbarDetails {
+            Text(position)
+              .bloomFont(13)
+              .bloomWeight(.semibold)
+              .bloomForeground(inkColor)
+              .padding(.horizontal, 12)
+              .padding(.vertical, 4)
+              .bloomWhen(themed) { $0.bloomGlass() }
+              .bloomWhen(!themed) { $0.background(Capsule().fill(scrim)) }
+              .accessibilityActions { pageActions }
+          }
+          if thumbnails { strip } else { dots }
+        }
+      }
+      .opacity(hideDetails ? 0 : 1)
+      .modifier(GalleryFade(animatableData: progress, canvas: false))
+      .allowsHitTesting(!hideDetails)
+      .accessibilityHidden(hideDetails)
+      .padding(.bottom, adaptive ? 12 : GalleryMetrics.footerInset)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      let header = toolbar
+      TopToolbarRow(topToolbar: header, searchOpen: .constant(false), identity:
+        header.identity
+          .modifier(GalleryFade(animatableData: progress, canvas: false))
+          .opacity(hideDetails ? 0 : 1)
+          .accessibilityHidden(hideDetails)
+          .accessibilityActions { pageActions },
+        standaloneFill: BloomColor(.mediaScrim))
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
   }
@@ -408,25 +559,40 @@ private struct GalleryViewer: View {
   }
 
   private var strip: some View {
-    SwiftUI.ScrollView(.horizontal) {
-      SwiftUI.HStack(spacing: 8) {
-        ForEach(items.indices, id: \.self) { i in
-          let item = items[i]
-          Image(item.previewUri ?? item.uri)
-            .contentFit(.cover)
-            .frame(width: 52, height: 52)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .circular))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(i == page ? ink : ink.opacity(0.25), lineWidth: 2))
-            .contentShape(Rectangle())
-            .onTapGesture { withAnimation { current = i } }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(item.alt ?? GalleryMetrics.counter(page: i, count: items.count))
+    let edge: CGFloat = 52
+    let gap: CGFloat = 8
+    let inset: CGFloat = 16
+    // Keep a short strip centered without swallowing a pinch in the empty space on either side.
+    let width = CGFloat(items.count) * (edge + gap) - gap + 2 * inset
+    return SwiftUI.ScrollViewReader { scroll in
+      SwiftUI.ScrollView(.horizontal) {
+        SwiftUI.LazyHStack(spacing: gap) {
+          ForEach(items.indices, id: \.self) { i in
+            let item = items[i]
+            Image(item.previewUri ?? item.uri)
+              .contentFit(.cover)
+              .frame(width: edge, height: edge)
+              .clipShape(RoundedRectangle(cornerRadius: 8, style: .circular))
+              .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(i == page ? ink : ink.opacity(0.25), lineWidth: 2))
+              .contentShape(Rectangle())
+              .onTapGesture { withAnimation(reduceMotion ? nil : .default) { current = i } }
+              .id(i)
+              .accessibilityAddTraits(i == page ? .isSelected : [])
+              .accessibilityAddTraits(.isButton)
+              .accessibilityLabel(words.goTo?(i + 1, items.count) ?? item.alt ?? GalleryMetrics.counter(page: i, count: items.count))
+              .accessibilityValue(words.goTo == nil && item.alt != nil ? GalleryMetrics.counter(page: i, count: items.count) : "")
+          }
         }
+        .padding(.horizontal, inset)
       }
-      .padding(.horizontal, 16)
+      .scrollIndicators(.hidden)
+      .frame(maxWidth: adaptivePortrait ? width : nil)
+      .frame(height: edge)
+      .onAppear { scroll.scrollTo(page, anchor: .center) }
+      .onChange(of: page) { _, index in
+        withAnimation(reduceMotion ? nil : .default) { scroll.scrollTo(index, anchor: .center) }
+      }
     }
-    .scrollIndicators(.hidden)
-    .fixedSize(horizontal: false, vertical: true)
   }
 
   // MARK: Open and close
@@ -468,7 +634,7 @@ private struct GalleryViewer: View {
 enum GalleryShare {
   @MainActor static func present(_ link: String) {
     #if canImport(UIKit) && !os(watchOS)
-    let item: Any = URL(string: link) ?? link
+    let item: Any = (PackedImage.url(link) ?? URL(string: link)) ?? link
     let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow), var top = window.rootViewController else { return }

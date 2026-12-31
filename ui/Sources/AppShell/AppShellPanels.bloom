@@ -59,6 +59,60 @@ public func clampPanelWidth(_ width: Double, _ low: Double, _ high: Double) -> D
   max(low, min(max(low, high), width))
 }
 
+let broadListWidth = 368.0
+let broadWorkspaceWidth = 1180.0
+
+func threadColumnWidth() -> Double {
+  Viewport.shared.fits(broadWorkspaceWidth) ? broadListWidth : 324.0
+}
+
+/// A named divider shared by fixed and adaptive splits. Measurements may
+/// narrow the list temporarily. Only intentional input changes its stored width.
+public struct PanelResize {
+  public let id: String
+  public var width: Double? = none
+  public var minWidth: Double = 320.0
+  public var maxWidth: Double = 520.0
+  public var detailMinWidth: Double = 344.0
+  public let resizeLabel: String
+
+  /// Room in the two-column row, after navigation and exterior insets.
+  /// The eight-point separator takes the place of the usual panel gap.
+  public func limit(_ room: Double) -> Double {
+    if room <= 0.0 { return max(minWidth, maxWidth) }
+    return clampPanelWidth(room - detailMinWidth - 8.0, minWidth, maxWidth)
+  }
+
+  @MainActor
+  func current(_ room: Double) -> Double {
+    PanelWidths.shared.width(id, width ?? threadColumnWidth(), minWidth, limit(room))
+  }
+
+  @MainActor
+  func move(_ to: Double, _ room: Double) {
+    let next = clampPanelWidth(to, minWidth, limit(room))
+    if next != current(room) { PanelWidths.shared.set(id, next) }
+  }
+}
+
+/// One drag origin and one persistence policy for both panel layouts.
+struct PanelGrip: View {
+  let resize: PanelResize
+  var room: Double = 0.0
+  @State private var start = 0.0
+
+  var body: some View {
+    ResizeHandle({ distance in resize.move(start + distance, room) })
+      .onResizeStart { start = resize.current(room) }
+      .onResizeEnd { PanelWidths.shared.keep(resize.id) }
+      .onNudge { step in
+        resize.move(resize.current(room) + step, room)
+        PanelWidths.shared.keep(resize.id)
+      }
+      .label(resize.resizeLabel)
+  }
+}
+
 /// A list panel beside its detail, the list's width the person's to drag (see the top of this file).
 public struct AppShellPanels: View {
   /// The split's name: the list's width is kept under it.
@@ -75,16 +129,16 @@ public struct AppShellPanels: View {
   public var resizeLabel: String = "Resize panes"
   public let list: () -> View
   public let detail: () -> View
-  private let widths = PanelWidths.shared
-  /// The list's width as the drag started.
-  @State private var start: Double = 0.0
-
-  func current() -> Double { widths.width(id, width, minWidth, maxWidth) }
-
-  func resize(_ to: Double) { widths.set(id, clampPanelWidth(to, minWidth, maxWidth)) }
-
   public var body: some View {
-    let listWidth = current()
+    let resize = PanelResize(
+      id: id,
+      width: width,
+      minWidth: minWidth,
+      maxWidth: maxWidth,
+      detailMinWidth: detailMinWidth,
+      resizeLabel: resizeLabel,
+    )
+    let listWidth = resize.current(0.0)
     HStack(alignment: .top, spacing: .none) {
       VStack(alignment: .leading, spacing: .none) { list() }
         .frame(width: .full)
@@ -94,14 +148,7 @@ public struct AppShellPanels: View {
         .shrink(.normal)
       // The separator in the room between the two, from `lg` (below it one panel shows, and nothing is resized).
       HStack(alignment: .top, spacing: .none) {
-        ResizeHandle({ distance in resize(start + distance) })
-          .onResizeStart { start = current() }
-          .onResizeEnd { widths.keep(id) }
-          .onNudge { step in
-            resize(current() + step)
-            widths.keep(id)
-          }
-          .label(resizeLabel)
+        PanelGrip(resize: resize)
       }
       .id("app-shell-resize")
       .alignSelf(.stretch)

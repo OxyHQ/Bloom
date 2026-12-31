@@ -106,15 +106,17 @@ public struct Button<Label: View>: View {
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.isInButtonGroup) private var grouped
   @Environment(\.bloomButtonStyle) private var inheritedStyle
-  @Environment(\.bloomInSystemToolbar) private var inSystemToolbar
-  @Environment(\.bloomFloatingBottomToolbarInput) private var inFloatingBottomToolbar
-  private var inToolbar: Bool { inSystemToolbar || inFloatingBottomToolbar }
+  @Environment(\.bloomUsesToolbarSize) private var inToolbar
   /// A toolbar owns the size of its actions. Elsewhere the group supplies the preset.
   var side: Tokens.ButtonSize {
     if inToolbar { return .regular }
     return BloomButtonGroupMetrics.resolvedSize(inheritedSize, grouped: grouped, explicit: explicitSize)
   }
-  var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
+  @Environment(\.bloomInSystemToolbar) private var inSystemBar
+  var appearance: Tokens.ButtonStyle {
+    // System bars supply their own background. A panel supplies the button style.
+    explicitStyle ?? (inSystemBar ? .plain : inheritedStyle)
+  }
   private var decorationView: AnyView?
   @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible
   var buttonShape: Tokens.ButtonShape?
@@ -132,6 +134,7 @@ public struct Button<Label: View>: View {
   var spansWidth = false
   /// `.iconOnly()`: a square of its height, its glyph alone.
   var iconOnlyFlag = false
+  private var iconSide: Double?
   /// `.badge(3)`, `.badge(.dot)`: the mark at its top end.
   var badgeMark: TabBadge?
   /// `.link(href)`: the address its press opens (a press of its own wins).
@@ -177,7 +180,7 @@ public struct Button<Label: View>: View {
   /// The tone's colour role: a prominent Button's tint, a subtle one's soft tint (ADR 0015's one Button, the owner's rule of 2026-12-13:
   /// every style but plain is the toolbar's glass, as on Android and the web; the style and tint choose only its tint and the label's ink).
   var fillRole: Tokens.Color? {
-    switch tone ?? .accent {
+    switch tone ?? (inToolbar && (appearance == .glass || appearance == .plain) ? .neutral : .accent) {
     case .neutral: nil
     case .accent, .vivid: .primary
     case .support: .secondary
@@ -223,9 +226,11 @@ public struct Button<Label: View>: View {
       cornerRadius: cornerRadius ?? (buttonShape == .squircle || buttonShape == .rounded ? m.height * 0.274 : 9999),
       style: buttonShape == .squircle ? .continuous : .circular
     )
-    let iconShape = label is Text ? nil : (iconOnlyFlag && buttonShape == nil ? .circle : buttonShape)
+    // A compound label needs its intrinsic width even on a pill.
+    let iconShape = iconOnlyFlag ? (buttonShape ?? .circle) : (label is Icon ? buttonShape : nil)
     let iconWidth: CGFloat? = switch iconShape { case .circle, .squircle: m.height; case .pill: m.height * 1.5; default: nil }
     let button = coloredLabel
+      .environment(\.bloomButtonGlyphSize, iconSide)
       .environment(\.bloomUnderline, underlined)
       .bloomFont(m.font)
       .bloomWeight(m.weight)
@@ -300,6 +305,11 @@ public struct Button<Label: View>: View {
     if width == .full { b.spansWidth = true }
     return FrameHost(width: width, height: height, content: b)
   }
+  /// Keep the measured height and the full-width fill on the same control.
+  /// A generic outer frame would leave both the tint and the hit area content-sized.
+  public func bloomFrame(width: Tokens.Length, height: Double) -> FrameHost<Self> {
+    bloomFrame(height: height).bloomFrame(width: width)
+  }
   public func bloomBackground(_ fill: BloomColor) -> Self { var b = self; b.fillOverride = fill; return b }
   public func bloomCorner(_ token: Tokens.Corner) -> Self { bloomCorner(token.value ?? 0) }
   public func bloomCorner(_ points: Double) -> Self { var b = self; b.cornerRadius = points; return b }
@@ -330,6 +340,8 @@ public struct Button<Label: View>: View {
   public func fullWidth(_ value: Bool = true) -> Self { var b = self; b.spansWidth = value; return b }
   /// `.popOnActivate()`: a toggle's label pops as a press turns it on (`.selected`), as an engagement action's does.
   public func popOnActivate(_ value: Bool = true) -> Self { var b = self; b.pops = value; return b }
+  public func iconSize(_ value: Tokens.IconSize) -> Self { iconSize(value.value) }
+  public func iconSize(_ points: Double) -> Self { var b = self; b.iconSide = points; return b }
   public func iconOnly(_ value: Bool = true) -> Self { var b = self; b.iconOnlyFlag = value; return b }
   public func inverted(_ value: Bool = true) -> Self { value ? tint(.inverse) : self }
   /// `.colors(fill, label)`: a fill and a label of the app's own over the style's.

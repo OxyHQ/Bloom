@@ -1,0 +1,28 @@
+import CheckoutSheet
+
+test("checkout keeps the enabled method from the current quote") {
+  let offered = CheckoutMethod(id: "credit", label: "Store credit")
+  let card = CheckoutMethod(id: "card", label: "Card")
+  #expect(selectedCheckoutMethod("card", in: [offered, card]) == card)
+  #expect(selectedCheckoutMethod("credit", in: [offered]) == offered)
+}
+
+test("checkout leaves absent, disabled and stale selections unconfirmed") {
+  let card = CheckoutMethod(id: "card", label: "Card", disabled: true)
+  let offered = CheckoutMethod(id: "credit", label: "Store credit")
+  #expect(selectedCheckoutMethod(none, in: [offered]) == none)
+  #expect(selectedCheckoutMethod("card", in: [card, offered]) == none)
+  #expect(selectedCheckoutMethod("expired", in: [offered]) == none)
+  #expect(selectedCheckoutMethod("credit", in: []) == none)
+}
+
+test("checkout summary follows changes to the selected method in a new quote") {
+  let first = CheckoutMethod(id: "balance", label: "Balance", detail: "20,00 €")
+  let updated = CheckoutMethod(id: "balance", label: "Balance", detail: "15,00 €")
+  let disabled = CheckoutMethod(id: "balance", label: "Balance", disabled: true)
+  let card = CheckoutMethod(id: "card", label: "Card")
+  let selection = selectedCheckoutMethod("balance", in: [first, card])
+  #expect(selectedCheckoutMethod(selection?.id, in: [card, updated]) == updated)
+  #expect(selectedCheckoutMethod(selection?.id, in: [card, disabled]) == none)
+  #expect(selectedCheckoutMethod(selection?.id, in: [card]) == none)
+}

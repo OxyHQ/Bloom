@@ -29,7 +29,7 @@ fn a_gallery_cover_is_the_runtimes_after_the_view() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(
         text.contains(
-            "GalleryCover(open = Binding({ open }, { open = it }), items = listOf(GalleryMedia(uri = \"https://a.test/1.jpg\", alt = \"One\")), page = Binding({ page }, { page = it }), corner = \"full\", thumbnails = true, opaque = true, sources = bloomGallery"
+            "GalleryCover(open = Binding({ open }, { open = it }), items = { listOf(GalleryMedia(uri = \"https://a.test/1.jpg\", alt = \"One\")) }, page = Binding({ page }, { page = it }), corner = \"full\", thumbnails = true, opaque = true, sources = bloomGallery"
         ),
         "{text}"
     );
@@ -46,4 +46,13 @@ fn a_gallery_cover_is_the_runtimes_after_the_view() {
         "the scope closes before the viewer: {text}"
     );
     assert!(!text.contains("fullScreenCover ="), "{text}");
+}
+
+#[test]
+fn an_adaptive_gallery_keeps_tap_to_hide_controls() {
+    let (text, problems) = emit(
+        "public struct Photos: View {\n  @State var open = false\n  public var body: some View {\n    VStack { Text(\"Photo\") }\n    .fullScreenCover($open, Gallery([GalleryMedia(uri: \"photo.jpg\")]).style(.adaptive))\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("opaque = true, adaptive = true"), "{text}");
 }

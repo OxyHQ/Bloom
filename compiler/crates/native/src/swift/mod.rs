@@ -822,13 +822,11 @@ impl<'a> Emitter<'a> {
                 let text = self.func(vis, f, false, 0, None);
                 // A function that draws no view is no actor's (the module's default is the main actor's, ADR 0016): an actor may call
                 // it, and an async one runs on its caller's actor.
-                let draws = f.ret.as_ref().is_some_and(|t| stores_view(t) || self.source_of(t.span).contains("View"))
+                let draws =
+                    f.ret.as_ref().is_some_and(|t| stores_view(t) || self.source_of(t.span).contains("View"))
                         || f.params.iter().any(|p| self.source_of(p.ty.span).contains("View"))
                         || attrs.contains("@MainActor")
                         || text.starts_with("@ViewBuilder")
-                        // A function that starts a task with what it was given (`Task { …; open() }`): its closures are its
-                        // caller's, the main actor's, which a nonisolated function could not send to the task.
-                        || self.source_of(item.span).contains("Task {")
                         || self.program_witnesses.is_none_or(|w| w.main_actor_fns.contains(&f.name.name));
                 // A public async one says so: Xcode 26's Swift (6.3) does not see a function's default isolation from another
                 // module when it checks what a call sends, so a closure handed to it from the main actor is "sent" there.
@@ -843,9 +841,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             ItemKind::View(v) => self.view_decl(vis, v),
-            ItemKind::Const(c) if self.environment_key(c).is_some() => {
-                self.environment_key(c).unwrap_or_default()
-            }
+            ItemKind::Const(c) if let Some(key) = self.environment_key(c, vis) => key,
             // `public let RowAlias = Row`: another name of a type (a view's), a `typealias`.
             ItemKind::Const(c) if self.names_type(&c.value) => {
                 let ExprKind::Name(n) = &c.value.kind else { unreachable!() };
@@ -1010,7 +1006,7 @@ impl<'a> Emitter<'a> {
 
     /// `public let session = EnvironmentKey("session", default: Session.signedOut)`: a key
     /// of SwiftUI's environment (`@Environment(\.session)` reads it).
-    fn environment_key(&mut self, c: &ConstDecl) -> Option<String> {
+    fn environment_key(&mut self, c: &ConstDecl, vis: &str) -> Option<String> {
         let ExprKind::Call(call) = &c.value.kind else { return None };
         let ExprKind::Name(n) = &call.callee.kind else { return None };
         if n != "EnvironmentKey" {
@@ -1029,13 +1025,15 @@ impl<'a> Emitter<'a> {
         // A main-actor function is Sendable; any other default Swift cannot prove so is unchecked (Bloom reads it on the main actor),
         // and a default the program makes (a model's `init`, the main actor's) is made there (`bloomMainActorValue`).
         let unchecked = if ty.starts_with("@MainActor ") { "" } else { "nonisolated(unsafe) " };
-        let value = if unchecked.is_empty() || !matches!(default.value.kind, ExprKind::Call(_)) {
-            value
-        } else {
-            format!("bloomMainActorValue {{ {value} }}")
-        };
+        let value =
+            if unchecked.is_empty() || !matches!(default.value.kind, ExprKind::Call(_) | ExprKind::Name(_)) {
+                value
+            } else {
+                format!("bloomMainActorValue {{ {value} }}")
+            };
+        let vis = Self::synthesized_visibility(vis);
         Some(format!(
-            "public struct {key}: EnvironmentKey {{\n  {unchecked}public static let defaultValue: {ty} = {value}\n}}\n\nextension EnvironmentValues {{\n  public var {name}: {ty} {{\n    get {{ self[{key}.self] }}\n    set {{ self[{key}.self] = newValue }}\n  }}\n}}\n"
+            "{vis}struct {key}: EnvironmentKey {{\n  {unchecked}{vis}static let defaultValue: {ty} = {value}\n}}\n\nextension EnvironmentValues {{\n  {vis}var {name}: {ty} {{\n    get {{ self[{key}.self] }}\n    set {{ self[{key}.self] = newValue }}\n  }}\n}}\n"
         ))
     }
 
@@ -2142,7 +2140,7 @@ pub(crate) struct Witnesses {
     /// The program's aliases of a function type (`typealias ClaimsDecoder = (String) -> TokenClaims?`): a parameter of one is
     /// `@escaping`, as one written as the function type is.
     pub(crate) fn_aliases: HashSet<String>,
-    /// The program's free functions that must run on the main actor (the module's default, ADR 0016): one whose text names a class
+    /// The program's free functions that must run on the main actor (the module's default, ADR 0016): one that refers to a class
     /// or a protocol of the program (the main actor's) or a view, or that calls such a function. The others are `nonisolated`.
     pub(crate) main_actor_fns: HashSet<String>,
     /// The program's classes, protocols and views: the main actor's.
@@ -2165,7 +2163,6 @@ impl Witnesses {
         let mut builder_slots = std::collections::HashMap::new();
         let mut fn_aliases = HashSet::new();
         let mut main_types: HashSet<String> = HashSet::new();
-        let mut free_fns: Vec<(String, String)> = Vec::new();
         fn note(thrown: &mut HashSet<String>, f: &FnDecl) {
             if let Some(Throws { ty: Some(t), .. }) = &f.throws
                 && let Some(n) = crate::type_name(t)
@@ -2265,40 +2262,10 @@ impl Witnesses {
                 public_types.insert(item.kind.name().name.clone());
             }
         }
-        for file in program.modules.iter().flat_map(|m| m.files.iter()) {
-            for item in &file.ast.items {
-                if let ItemKind::Fn(f) = &item.kind {
-                    let (a, b) = (item.span.start as usize, item.span.end as usize);
-                    let text = file.source.get(a..b.min(file.source.len())).unwrap_or("").to_string();
-                    free_fns.push((f.name.name.clone(), text));
-                }
-            }
-        }
-        main_types.insert("View".into());
-        let mut main_actor_fns: HashSet<String> = HashSet::new();
-        for (name, text) in &free_fns {
-            // A function that starts a task with what it was given is the main actor's too (`Item::Fn`'s `draws`), and so
-            // are the functions that call it.
-            if main_types.iter().any(|t| mentions_word_in(text, t))
-                || text.contains("@MainActor")
-                || text.contains("Task {")
-            {
-                main_actor_fns.insert(name.clone());
-            }
-        }
-        loop {
-            let before = main_actor_fns.len();
-            for (name, text) in &free_fns {
-                if !main_actor_fns.contains(name)
-                    && main_actor_fns.iter().any(|f| f != name && mentions_call(text, f))
-                {
-                    main_actor_fns.insert(name.clone());
-                }
-            }
-            if main_actor_fns.len() == before {
-                break;
-            }
-        }
+        // The runtime owns these types. In particular, reading the live
+        // Viewport in an otherwise pure helper touches @MainActor state.
+        main_types.extend(["View".into(), "Viewport".into()]);
+        let main_actor_fns = main_actor_functions(program, &main_types);
         for file in program.modules.iter().flat_map(|m| m.files.iter()) {
             let mut spans = Vec::new();
             for item in &file.ast.items {
@@ -2603,21 +2570,65 @@ fn mentions_word_in(text: &str, word: &str) -> bool {
     false
 }
 
-/// Whether `text` calls the free function `name` (`name(`, not `.name(` of a member).
-fn mentions_call(text: &str, name: &str) -> bool {
-    let bytes = text.as_bytes();
-    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    let mut from = 0;
-    while let Some(at) = text[from..].find(name) {
-        let start = from + at;
-        let end = start + name.len();
-        let before_ok = start == 0 || (!ident(bytes[start - 1]) && bytes[start - 1] != b'.');
-        if before_ok && bytes.get(end) == Some(&b'(') {
-            return true;
+/// References in an interpolation count, but its literal text (and comments) cannot isolate a function.
+/// Index direct callers while walking the parsed code, then propagate isolation along those edges.
+fn main_actor_functions(program: &Program, main_types: &HashSet<String>) -> HashSet<String> {
+    use bloom_lang::analysis::{Node, walk_item, walk_type};
+
+    let is_main = |name: &str| name.split('.').any(|part| main_types.contains(part));
+    let mut callers: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut pending = Vec::new();
+    for item in program.modules.iter().flat_map(|m| &m.files).flat_map(|file| &file.ast.items) {
+        let ItemKind::Fn(f) = &item.kind else { continue };
+        let caller = f.name.name.as_str();
+        let mut main = item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor");
+        let mut note = |node| match node {
+            Node::Type(TypeExpr { kind: TypeKind::Named { name, .. }, .. })
+            | Node::Pattern(Pattern { kind: PatternKind::Case { ty: Some(name), .. }, .. }) => {
+                main |= is_main(&name.name);
+            }
+            Node::Expr(expr) => match &expr.kind {
+                ExprKind::Name(name) => main |= is_main(name),
+                ExprKind::TypeApply { name, .. } | ExprKind::KeyPath { root: Some(name), .. } => {
+                    main |= is_main(&name.name);
+                }
+                ExprKind::Is(_, ty) | ExprKind::CastAs(_, ty, _) => walk_type(ty, &mut |node| {
+                    if let Node::Type(TypeExpr { kind: TypeKind::Named { name, .. }, .. }) = node {
+                        main |= is_main(&name.name);
+                    }
+                }),
+                // A task can capture a closure from its caller, which a nonisolated function cannot send.
+                ExprKind::Task(_) => main = true,
+                ExprKind::Call(call) => {
+                    if let ExprKind::Name(callee) = &call.callee.kind {
+                        main |= callee == "Task" && call.trailing.is_some();
+                        callers.entry(callee).or_default().push(caller);
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        };
+        walk_item(item, &mut note);
+        for (_, ty) in f.constraints.iter().chain(&f.same_types) {
+            walk_type(ty, &mut note);
         }
-        from = end;
+        if let Some(ty) = f.throws.as_ref().and_then(|t| t.ty.as_ref()) {
+            walk_type(ty, &mut note);
+        }
+        if main {
+            pending.push(caller);
+        }
     }
-    false
+    let mut isolated = HashSet::new();
+    while let Some(name) = pending.pop() {
+        if isolated.insert(name.to_owned())
+            && let Some(direct) = callers.remove(name)
+        {
+            pending.extend(direct);
+        }
+    }
+    isolated
 }
 
 /// Whether a statement can return from its function before the end (`guard … else { return … }`, an `if` that returns).

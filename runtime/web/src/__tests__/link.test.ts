@@ -8,13 +8,18 @@ import {
   HStack,
   m$accessibilityState,
   m$foreground,
+  m$frame,
+  m$grow,
   m$link,
   m$onPress,
   m$padding,
   mount,
   Text,
   VStack,
+  ZStack,
 } from '../index';
+import { STYLESHEET } from '../styles.generated';
+import { parseSheet, resolve } from './cascade';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 let dispose: (() => void) | undefined;
@@ -54,6 +59,36 @@ afterEach(() => {
 });
 
 describe('.link(href)', () => {
+  it('keeps links reachable across an entire row on top of a painted stack', () => {
+    const sheet = parseSheet(STYLESHEET);
+    const [link, empty, growing] = draw(() =>
+      ZStack(
+        VStack(Text('Backdrop')),
+        VStack(
+          m$link(
+            m$onPress(m$frame(HStack(VStack(Text('Family'))), 'full'), () => {}),
+            '/family',
+          ),
+          m$link(m$frame(HStack(Text('Empty')), 'full'), null),
+          m$link(m$grow(m$frame(VStack(Text('Tall')), 'full')), '/tall'),
+        ),
+      ),
+    );
+    // jsdom does not hit-test. Walk the inherited pointer-events explicitly.
+    const pointer = (node: Element): string | undefined =>
+      resolve(sheet, node, 'pointer-events') ??
+      (node.parentElement ? pointer(node.parentElement) : undefined);
+    expect(pointer(link!.parentElement!)).toBe('none');
+    expect(pointer(link!.firstElementChild!)).toBe('auto');
+    expect(pointer(link!.querySelector('.bl-text')!)).toBe('auto');
+    expect(pointer(empty!.firstElementChild!)).toBe('none');
+    // A row needs a box to participate in keyboard focus without making a second tab stop.
+    expect(resolve(sheet, link!, 'display')).toBe('block');
+    expect(link!.firstElementChild!.hasAttribute('tabindex')).toBe(false);
+    expect(resolve(sheet, empty!, 'display')).toBe('contents');
+    expect(resolve(sheet, growing!, 'display')).toBe('contents');
+  });
+
   it('draws an anchor with the address around the view, in a tab of its own for an address with a scheme', () => {
     const [web, route] = draw(() =>
       VStack(
@@ -221,6 +256,37 @@ describe('a link and what is said of it', () => {
     await settle();
     expect(view.hasAttribute('tabindex')).toBe(false);
     expect(view.getAttribute('role')).toBeNull();
+  });
+
+  it('names the current destination on a button without giving it a selection state', async () => {
+    const [current, setCurrent] = $signal(true);
+    draw(() =>
+      m$accessibilityState(
+        m$onPress(Text('Home'), () => {}),
+        { current: $r(current) },
+      ),
+    );
+    const home = host.querySelector('[role="button"]')!;
+    expect(home.getAttribute('aria-current')).toBe('page');
+    expect(home.hasAttribute('aria-selected')).toBe(false);
+    setCurrent(false);
+    await settle();
+    expect(home.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('prefers an explicit current page over selected links in a computed record', async () => {
+    const [explicit, setExplicit] = $signal(false);
+    const [link] = draw(() =>
+      m$accessibilityState(
+        m$link(Text('Home'), '/'),
+        $r(() => (explicit() ? { selected: true, current: false } : { selected: true })),
+      ),
+    );
+    expect(link!.getAttribute('aria-current')).toBe('page');
+    setExplicit(true);
+    await settle();
+    expect(link!.hasAttribute('aria-current')).toBe(false);
+    expect(link!.hasAttribute('aria-selected')).toBe(false);
   });
 
   it('is the current page when it is selected: aria-current on the anchor, never aria-selected', async () => {

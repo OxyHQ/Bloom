@@ -137,7 +137,10 @@ fn a_drag_tells_where_it_began_and_a_pinch_its_turn() {
   var body: some View {
     VStack {
       Text("canvas").drag { d in pen = d.startX + d.startY }
-      Text("sticker").pinch { p in turn = p.rotation }.onPinchEnded { p in turn = p.rotation }
+      Text("sticker")
+        .onPinchBegan { point in pen = point.x + point.y }
+        .pinch { p in turn = p.rotation }
+        .onPinchEnded { p in turn = p.rotation }
       Text("frame").onShake { developed = true }
     }
   }
@@ -152,5 +155,6 @@ fn a_drag_tells_where_it_began_and_a_pinch_its_turn() {
     let js = out.code;
     // A labelled tuple is the runtime's array: startX and startY are its fifth and sixth, rotation a pinch's third.
     assert!(js.contains("[4]") && js.contains("[5]") && js.contains("[2]"), "{js}");
+    assert!(js.contains("m$onPinchBegan(") && js.contains("point[0]") && js.contains("point[1]"), "{js}");
     assert!(js.contains("m$onShake("), "{js}");
 }

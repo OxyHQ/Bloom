@@ -31,10 +31,10 @@ public struct CompositeAccessibilityRole<Map: View>: View {
       Icon(.mapPin2Fill)
     }
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
-    .bloomLabel(label)
     .bloomTestID("map-button")
     .bloomOnPress { onOpen() }
     .bloomOnLongPress(onHold)
+    .bloomLabel(label)
   }
 
   public init(label: String, onOpen: @escaping () -> Void, onHold: (() -> Void)?, @ViewBuilder map: @escaping () -> Map) {

@@ -107,6 +107,8 @@ struct CallControl: View {
   var disabled: Bool = false
   /// The small one (the top bar, the pill) rather than the stage's large one.
   var small: Bool = false
+  /// Standalone stages use Bloom's 56-point button with a 24-point glyph.
+  var large: Bool = false
   let onPress: () -> Void
 
   var body: some View {
@@ -117,7 +119,7 @@ struct CallControl: View {
       .shape(.circle)
       .style(.solid)
       .tint(.danger)
-      .size(small ? .sm : .lg)
+      .size(large ? .xl : small ? .sm : .lg)
       .label(label)
       .disabled(disabled)
       .onPress { onPress() }
@@ -128,7 +130,7 @@ struct CallControl: View {
       .style(on ? .solid : .glass)
       .tint(.neutral)
       .inverted(on)
-      .size(small ? .sm : .lg)
+      .size(large ? .xl : small ? .sm : .lg)
       .pressed(on)
       .label(label)
       .disabled(disabled)
@@ -139,7 +141,7 @@ struct CallControl: View {
       .shape(.circle)
       .style(.glass)
       .tint(.neutral)
-      .size(small ? .sm : .lg)
+      .size(large ? .xl : small ? .sm : .lg)
       .label(label)
       .disabled(disabled)
       .onPress { onPress() }

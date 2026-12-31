@@ -254,6 +254,14 @@ private final class FakeSocketIOServer {
     #expect(!Bundle.main.version.isEmpty && Bundle.main.build >= 0)
   }
 
+  @Test func aNativeScreenHasNoServerDocument() {
+    #expect(Browser.interfaceLanguage == nil && Browser.servedLanguage == nil)
+    Browser.rememberSignedIn(true)
+    #expect(!Browser.remembersSignedIn)
+    Browser.removeServedFrame()
+    #expect(!Browser.scrollPageToTop())
+  }
+
   // MARK: Core.bloom character kinds, Math.bloom currency
 
   @Test func characterKindsAsAndroid() {

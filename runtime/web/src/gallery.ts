@@ -19,6 +19,9 @@
 //
 // `Gallery(items)` itself draws nothing: it is what the cover presents (a template, as `BottomSheet` is what `.sheet` does).
 
+import { bloomWord } from './bloom-words';
+import { $env, ownCall } from './environment';
+import { presentationToolbar } from './top-toolbar';
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { coverBottomToolbar } from './bottom-toolbar-mode';
 import { bind, el, type Node } from './core';
@@ -26,11 +29,11 @@ import {
   GlyphMetaFbArrowleft,
   GlyphMetaFbArrowright,
   GlyphMetaFbCross,
-  GlyphPublish,
+  GlyphRemixShare2,
 } from './glyphs';
 import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
-import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
+import { m$colorScope, m$glass, m$iconOnly, m$label, m$shape, m$style } from './modifiers';
 import {
   closeLayer,
   focusOnOpen,
@@ -38,8 +41,10 @@ import {
   mountSurface,
   openLayer,
   restoreFocus,
+  topLayer,
+  unmountSurface,
 } from './overlay';
-import { $v, context, onCleanup, untrack, type Value } from './reactive';
+import { $v, context, onCleanup, root as createRoot, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
 /** A picture of the gallery (the kit's `GalleryImage`; the standard library's `GalleryMedia`). */
@@ -64,14 +69,6 @@ export interface GalleryLabels {
   readonly goTo: (index: number, total: number) => string;
   readonly share: string;
 }
-
-const LABELS: GalleryLabels = {
-  close: 'Close media viewer',
-  previous: 'Previous item',
-  next: 'Next item',
-  goTo: (i, n) => `Go to item ${i} of ${n}`,
-  share: 'Share media',
-};
 
 // `constants.ts`.
 const MAX_DRAG_FRACTION = 0.3;
@@ -202,9 +199,12 @@ export function findGallerySource(
   return null;
 }
 
+function viewportSize() {
+  return { width: window.innerWidth, height: window.innerHeight };
+}
+
 function onScreen(rect: GalleryRect): boolean {
-  const width = window.innerWidth || document.documentElement.clientWidth;
-  const height = window.innerHeight || document.documentElement.clientHeight;
+  const { width, height } = viewportSize();
   return (
     rect.width > 0 &&
     rect.height > 0 &&
@@ -213,6 +213,34 @@ function onScreen(rect: GalleryRect): boolean {
     rect.x + rect.width > 0 &&
     rect.y + rect.height > 0
   );
+}
+
+/**
+ * A full-width navigator may sit below a host's persistent app switcher. Use
+ * the navigation viewport, never a scrolled card or one column of a split.
+ * Display-contents wrappers have no box. Measure on open and resize only.
+ */
+function galleryHostTop(source: Element | null): number {
+  const stack = source?.closest('.bl-navigation-stack');
+  if (!stack) return 0;
+  // The presentation can be attached above the screen's toolbar, or to
+  // a thumbnail inside it. Walk from the stack to its first laid-out child.
+  const path = [];
+  for (let node = source; node && node !== stack; node = node.parentElement) path.push(node);
+  let rect: DOMRect | undefined;
+  for (const wrapper of path.reverse()) {
+    const bounds = wrapper.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) continue;
+    rect = bounds;
+    break;
+  }
+  if (!rect) return 0;
+  const { width, height } = viewportSize();
+  return Math.abs(rect.left) < 1 &&
+    Math.abs(rect.right - width) < 1 &&
+    Math.abs(rect.bottom - height) < 1
+    ? Math.max(0, rect.top)
+    : 0;
 }
 
 /** Measures `img` once, for a flight: where it is now, and how its picture sits in it. */
@@ -355,8 +383,20 @@ function present(
   closed: () => void,
 ): Viewer {
   const items = [...($v(body.items) ?? [])];
-  const labels: GalleryLabels = { ...LABELS, ...($v(body.labels) ?? {}) };
-  const opaque = $v(body.style) === 'page';
+  // Resolve at presentation, after the host has registered its catalog.
+  const labels: GalleryLabels = {
+    close: bloomWord('closeMediaViewer'),
+    previous: bloomWord('previousItem'),
+    next: bloomWord('nextItem'),
+    goTo: (index, count) => bloomWord('photoOfCount', { index, count }),
+    share: bloomWord('share'),
+    ...($v(body.labels) ?? {}),
+  };
+  const style = $v(body.style);
+  const adaptive =
+    style === 'adaptive' ||
+    (style === undefined && $env({ name: 'adaptiveGalleries', defaultValue: false })());
+  const themed = adaptive || style === 'page';
   const thumbnails = $v(body.indicator) === 'thumbnails';
   const cornerValue = $v(body.corner);
   const corner = cornerCss(cornerValue);
@@ -364,25 +404,36 @@ function present(
     Math.max(Math.round($v(body.page?.[0]) ?? 0), 0),
     Math.max(items.length - 1, 0),
   );
-  const opener = document.activeElement;
+  let opener = document.activeElement;
 
   const root = el('div', 'bl-gallery');
-  root.classList.toggle('bl-gallery-opaque', opaque);
+  root.classList.toggle('bl-gallery-themed', themed);
+  root.classList.toggle('bl-gallery-adaptive', adaptive);
   if (palette) root.dataset.bloomDomPalette = palette;
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.tabIndex = -1;
+  // Keep one pager through resize. The surrounding layer covers the window,
+  // while the dialog itself can be smaller with a fine pointer.
+  const panel = adaptive ? el('div', 'bl-gallery-window') : root;
+  // The page style follows the caller. A photo over the dark scrim needs
+  // light controls even when its source is a light page or a tinted panel.
+  if (style !== 'page') m$colorScope(panel, 'dark');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.tabIndex = -1;
   root.style.setProperty('--bl-gallery-corner', corner);
 
   // Every overlay's backdrop (`backdrop.ts`), a press that closes the viewer.
-  const backdrop = Backdrop(labels.close, 'bl-gallery-backdrop');
+  // The labelled Close action lives in the toolbar. The dismissible area
+  // around the dialog is a pointer target, never a second keyboard stop.
+  const backdrop = Backdrop(undefined, adaptive ? 'bl-gallery-scrim' : 'bl-gallery-backdrop');
+  backdrop.tabIndex = -1;
+  backdrop.setAttribute('aria-hidden', 'true');
 
   // The flight's box: the drag and the open and close move and scale the pager, its neighbours clipped to the one page.
   const stage = el('div', 'bl-gallery-stage');
   const pager = el('div', 'bl-gallery-pager');
   stage.appendChild(pager);
   const boxes: HTMLElement[] = [];
-  items.forEach((item) => {
+  items.forEach((item, index) => {
     const page = el('div', 'bl-gallery-page');
     const box = el('div', 'bl-gallery-media');
     const ratio =
@@ -394,6 +445,7 @@ function present(
     img.alt = item.alt?.trim() ?? '';
     img.draggable = false;
     img.decoding = 'async';
+    if (Math.abs(index - active) > 1) img.loading = 'lazy';
     img.addEventListener('load', () => {
       // Fitted to the picture once it is known, and never past its own width (`fitForRatio`).
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -417,10 +469,11 @@ function present(
     boxes.push(box);
   });
 
-  // The indicator: the counter pill, then the dots or the strip, 48 above the bottom of the safe area, 10 apart.
+  // Keep one row of marks. The title and count share their own space, away from the strip.
   const indicator = el('div', 'bl-gallery-indicator');
   const counter = el('span', 'bl-gallery-counter');
-  indicator.appendChild(counter);
+  counter.hidden = items.length < 2;
+  counter.setAttribute('aria-live', 'polite');
   const marks: HTMLElement[] = [];
   if (items.length > 1) {
     const row = el('div', thumbnails ? 'bl-gallery-strip' : 'bl-gallery-dots');
@@ -428,11 +481,14 @@ function present(
       if (thumbnails) {
         const tile = el('button', 'bl-gallery-tile') as HTMLButtonElement;
         tile.type = 'button';
+        tile.tabIndex = -1;
         tile.setAttribute('aria-label', labels.goTo(i + 1, items.length));
         tile.addEventListener('click', () => pageTo(i));
         const still = el('img') as HTMLImageElement;
         still.alt = '';
         still.draggable = false;
+        still.decoding = 'async';
+        still.loading = 'lazy';
         still.src = item.previewUri ?? item.uri;
         tile.appendChild(still);
         row.appendChild(tile);
@@ -449,7 +505,6 @@ function present(
   }
 
   const caption = el('div', 'bl-gallery-caption');
-  caption.classList.toggle('bl-gallery-caption-raised', items.length > 1);
   const captionText = el('span', 'bl-gallery-caption-text');
   caption.appendChild(captionText);
 
@@ -464,10 +519,9 @@ function present(
   // The top row, in the safe area: Close at its start, always (a viewer is closed by a press on what says so, not only by a tap on the
   // picture, a drag or Escape), and Share at its end where the browser has a share sheet (`navigator.share`).
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-  const top = el('div', 'bl-gallery-top');
   const close = chromeButton(GlyphMetaFbCross, labels.close, 'bl-gallery-close-button');
   close.addEventListener('click', () => dismiss());
-  const share = chromeButton(GlyphPublish, labels.share, 'bl-gallery-share-button');
+  const share = chromeButton(GlyphRemixShare2, labels.share, 'bl-gallery-share-button');
   share.addEventListener('click', () => {
     const url = shareUri(items[active]);
     if (!url || !canShare) return;
@@ -477,9 +531,25 @@ function present(
     });
   });
   share.hidden = !canShare;
-  top.append(close, share);
 
-  root.append(backdrop, stage, caption, indicator, arrows, top);
+  const details = el('div', 'bl-gallery-details');
+  details.append(caption, counter);
+  // Multiple photos share the toolbar's title and count. A single picture
+  // keeps its wrapping description outside the row of controls.
+  const toolbarDetails = adaptive && items.length > 1;
+  const top = presentationToolbar(toolbarDetails ? details : undefined);
+  top.classList.add('bl-gallery-top');
+  ownCall(top, 'scrollEdge', [adaptive ? 'always' : 'none']);
+  ownCall(top, 'titleAlign', ['center']);
+  ownCall(top, 'toolbarLeading', [close]);
+  ownCall(top, 'toolbar', [share]);
+  const footer = el('div', 'bl-gallery-footer');
+  if (!toolbarDetails) footer.append(details);
+  if (adaptive && !toolbarDetails) m$glass(captionText);
+  footer.append(indicator);
+  root.append(backdrop);
+  if (adaptive) root.append(panel);
+  panel.append(stage, top, arrows, footer);
 
   // ---- The flight and the drag ------------------------------------------------------------------------------------
   // One value, `flight`: 0 is the picture on its thumbnail, 1 the picture where the drag has it. Its 0 end is `source` (the
@@ -497,24 +567,42 @@ function present(
   let stop: () => void = () => {};
   /** The flight moves (else, under reduced motion, it only fades and leaves the thumbnail where it is). */
   const motion = !reducedMotion();
-  let stageSize = { width: 0, height: 0 };
+  let stageSize = { width: 0, height: 0, left: 0, top: 0 };
   let boxSize = { width: 0, height: 0 };
   function measureBox() {
-    stageSize = {
-      width: root.clientWidth || window.innerWidth,
-      height: root.clientHeight || window.innerHeight,
-    };
     const box = boxes[active];
-    boxSize = { width: box?.offsetWidth ?? 0, height: box?.offsetHeight ?? 0 };
+    // Layout dimensions are fractional on high-density screens. Reading
+    // offsetWidth rounds, and a client rect already includes zoom and drag.
+    const layout = box && adaptive ? getComputedStyle(box) : undefined;
+    boxSize = {
+      width: layout?.width.endsWith('px')
+        ? Number.parseFloat(layout.width)
+        : (box?.offsetWidth ?? 0),
+      height: layout?.height.endsWith('px')
+        ? Number.parseFloat(layout.height)
+        : (box?.offsetHeight ?? 0),
+    };
   }
+  // Thumbnail rectangles are measured in window coordinates. A bounded
+  // stage flies to the same point in its own coordinates, even after resize.
+  const sourceInPanel = (image: HTMLImageElement | null) => {
+    const measured = measureSource(image);
+    if (!measured || !adaptive) return measured;
+    const { left, top } = stageSize;
+    const rect = measured.rect;
+    return { ...measured, rect: { ...rect, x: rect.x - left, y: rect.y - top } };
+  };
   // The backdrop's own fade, every overlay's timing (`backdrop.ts`): over the whole window from the first frame, never the flight's.
   let fade = 0;
-  const height = () => window.innerHeight || 1;
+  const height = () => stageSize.height || 1;
+  let exitZoom = 1;
+  let exitX = 0;
+  let exitY = 0;
   const render = () => {
     const frame = galleryFrame(
       { stage: stageSize, box: boxSize, source, corner: cornerValue },
       flight,
-      { x: dragX, y: dragY, scale: dragScale },
+      { x: dragX + exitX, y: dragY + exitY, scale: dragScale * exitZoom },
       originScale,
     );
     stage.style.transform = `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})`;
@@ -569,14 +657,32 @@ function present(
   };
 
   // ---- Pages ------------------------------------------------------------------------------------------------------
+  let currentMark: HTMLElement | undefined;
+  const revealMark = () => {
+    if (thumbnails)
+      currentMark?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'instant' });
+  };
   const showPage = () => {
     counter.textContent = `${active + 1} / ${items.length}`;
-    marks.forEach((mark, i) => mark.classList.toggle('bl-gallery-mark-on', i === active));
+    const following = thumbnails && currentMark === document.activeElement;
+    if (thumbnails && currentMark) currentMark.tabIndex = -1;
+    currentMark?.classList.remove('bl-gallery-mark-on');
+    currentMark?.removeAttribute('aria-current');
+    currentMark = marks[active];
+    currentMark?.classList.add('bl-gallery-mark-on');
+    if (thumbnails && currentMark) {
+      currentMark.setAttribute('aria-current', 'true');
+      currentMark.tabIndex = 0;
+      if (following) currentMark.focus({ preventScroll: true });
+    }
+    revealMark();
     previous.style.visibility = active > 0 ? '' : 'hidden';
     next.style.visibility = active < items.length - 1 ? '' : 'hidden';
     const alt = items[active]?.alt?.trim();
     captionText.textContent = alt ?? '';
     caption.hidden = !alt;
+    details.hidden = !alt && counter.hidden;
+    panel.setAttribute('aria-label', alt || labels.goTo(active + 1, items.length));
   };
   const turnTo = (index: number) => {
     if (index === active) return;
@@ -588,30 +694,130 @@ function present(
     if (motion) standIn(findGallerySource(host, items[active]));
     void body.page?.[1](index);
   };
+  // The panel keeps its fractional CSS width even while its stage is
+  // transformed. Rounding it per page can make a settled scroll look like
+  // a fling, especially at the far end of a long strip on a high-DPI phone.
+  const pageSpan = () => panel.getBoundingClientRect().width || pager.clientWidth;
   const pageTo = (index: number) => {
     if (!settled) return;
     const clamped = Math.min(Math.max(index, 0), items.length - 1);
     resetZoom();
     pager.scrollTo({
-      left: clamped * pager.clientWidth,
+      left: clamped * pageSpan(),
       behavior: reducedMotion() ? 'auto' : 'smooth',
     });
   };
+  // A fling can deliver scroll before resize, with the old offset but
+  // the new page width. Never publish a page calculated across both sizes.
+  let pageWidth = 0;
+  let betweenPages = false;
+  const alignPage = (width = pageSpan()) => {
+    if (!width) return;
+    // Setting scrollLeft alone does not cancel a compositor snap. Reattach
+    // the same scroller only when rotating mid-swipe, keeping the loaded
+    // pictures and their listeners, and discarding the old scroll target.
+    if (betweenPages && width !== pageWidth) {
+      pager.replaceWith(pager);
+      betweenPages = false;
+    }
+    pageWidth = width;
+    pager.scrollLeft = active * width;
+  };
   pager.addEventListener('scroll', () => {
-    if (!settled || dismissing || pager.clientWidth === 0) return;
-    turnTo(
-      Math.min(Math.max(Math.round(pager.scrollLeft / pager.clientWidth), 0), items.length - 1),
-    );
+    if (!settled || dismissing) return;
+    const width = pageSpan();
+    if (!width) return;
+    if (pageWidth && pageWidth !== width) {
+      alignPage(width);
+      return;
+    }
+    pageWidth = width;
+    const offset = pager.scrollLeft;
+    const page = Math.round(offset / width);
+    betweenPages = Math.abs(offset - page * width) > 0.5;
+    turnTo(Math.min(Math.max(page, 0), items.length - 1));
   });
+  const frameHost = () => {
+    if (adaptive) root.style.setProperty('--bl-gallery-host-top', `${galleryHostTop(host)}px`);
+  };
+  // The same two slots reserve space for a wrapping caption, a filmstrip,
+  // a larger system font or a safe edge. None of these reads run per frame.
+  const measureStage = () => {
+    const bounds = panel.getBoundingClientRect();
+    stageSize = {
+      width: bounds.width || viewportSize().width,
+      height: bounds.height || viewportSize().height,
+      left: bounds.left,
+      top: bounds.top,
+    };
+    if (adaptive) {
+      const header = top.offsetHeight;
+      const clearance = Math.max(header, footer.offsetHeight);
+      panel.style.setProperty('--bl-gallery-header', `${header}px`);
+      panel.style.setProperty('--bl-gallery-bar', `${clearance}px`);
+    }
+  };
+  let detailAnimation: Animation | undefined;
+  let resizeFrame = 0;
   const onResize = () => {
-    pager.scrollLeft = active * pager.clientWidth;
+    detailAnimation?.cancel();
+    // Cancel an in-flight snap immediately. Read the host after the layout
+    // has switched between a split and a single pane, before the next paint.
+    alignPage();
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      frameHost();
+      measureStage();
+      revealMark();
+      measureBox();
+      if (source && !settled) source = sourceInPanel(hiddenThumb);
+    });
+  };
+  // In an adaptive viewer, the picture itself can be read without a filmstrip.
+  // Leave Close available and keep keyboard navigation discoverable.
+  const toggleDetails = (hidden: boolean) => {
+    const box = boxes[active];
+    const before = motion ? box?.getBoundingClientRect() : undefined;
+    detailAnimation?.cancel();
+    panel.toggleAttribute('data-unobstructed', hidden);
     measureBox();
+    if (box && before?.width && boxSize.width) {
+      const after = box.getBoundingClientRect();
+      if (!after.width) return;
+      const dy = before.top - after.top + (before.height - after.height) / 2;
+      if (Math.abs(before.width - after.width) < 1 && Math.abs(dy) < 1) return;
+      // Animate only the active picture's transform. The pager stays snapped
+      // and its image is decoded only once, even for a rapid second tap.
+      detailAnimation = box.animate?.(
+        [
+          { transform: `translateY(${dy}px) scale(${before.width / after.width})` },
+          { transform: 'none' },
+        ],
+        { duration: OPACITY_DURATION, easing: 'ease-in-out' },
+      );
+    }
   };
   const onKey = (event: KeyboardEvent) => {
+    if (
+      topLayer() !== layer ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.isComposing
+    )
+      return;
+    if (
+      panel.hasAttribute('data-unobstructed') &&
+      ['Tab', 'ArrowLeft', 'ArrowRight'].includes(event.key)
+    )
+      toggleDetails(false);
     if (event.key === 'ArrowLeft') {
+      event.preventDefault();
       event.stopPropagation();
       pageTo(active - 1);
     } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
       event.stopPropagation();
       pageTo(active + 1);
     }
@@ -648,6 +854,7 @@ function present(
     }
   });
   pager.addEventListener('pointermove', (event) => {
+    if (!settled || dismissing) return;
     const at = pointers.get(event.pointerId);
     if (!at) return;
     at.x = event.clientX;
@@ -682,7 +889,7 @@ function present(
     }
   });
   const release = (event: PointerEvent) => {
-    if (!pointers.delete(event.pointerId)) return;
+    if (!pointers.delete(event.pointerId) || !settled || dismissing) return;
     if (gesture === 'pinch' && pointers.size < 2) {
       if (zoom < ZOOM_SNAP_THRESHOLD) resetZoom();
       gesture = pointers.size === 1 && zoom > 1 ? 'pan' : 'none';
@@ -713,49 +920,87 @@ function present(
   };
   pager.addEventListener('pointerup', release);
   pager.addEventListener('pointercancel', release);
-  // A tap on the page or the picture closes it, unless it is zoomed or the press moved.
-  pager.addEventListener('click', () => {
+  pager.addEventListener('click', (event) => {
     if (moved || zoom > 1 || !settled) return;
-    dismiss();
+    if (adaptive && event.target instanceof Element && event.target.closest('.bl-gallery-media')) {
+      toggleDetails(!panel.hasAttribute('data-unobstructed'));
+    } else dismiss();
   });
   backdrop.addEventListener('click', () => dismiss());
+  if (adaptive)
+    panel.addEventListener('click', (event) => {
+      if (event.target === panel) dismiss();
+    });
 
   // ---- Open and close ---------------------------------------------------------------------------------------------
-  const layer: Layer = { root, panel: root, dismiss: () => dismiss(), children: new Set() };
+  const layer: Layer = { root, panel, dismiss: () => dismiss(), children: new Set() };
   let gone = false;
-  // A full-screen presentation: the app's bottom toolbar goes while it is up and comes back as it closes (`docs/toolbar-contract.md` §10).
-  const uncover = coverBottomToolbar();
+  // The presenting page is inert. Keep its toolbar in the blurred scene
+  // throughout an adaptive presentation, including the return drag.
+  const uncover = adaptive ? undefined : coverBottomToolbar();
+  const controls = (ready: boolean) => {
+    top.inert = arrows.inert = footer.inert = !ready;
+    root.classList.toggle('bl-gallery-settled', ready);
+  };
+  controls(false);
   const teardown = () => {
     if (gone) return;
     gone = true;
-    uncover();
+    uncover?.();
     stop();
     stopFade();
     window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(resizeFrame);
     window.removeEventListener('keydown', onKey);
+    detailAnimation?.cancel();
     closeLayer(layer);
-    root.remove();
+    unmountSurface(root);
     // The thumbnail comes back on the frame its picture goes.
     standIn(null);
-    restoreFocus(opener, root);
+    restoreFocus(opener, panel);
     closed();
   };
   function dismiss() {
     if (dismissing || gone) return;
     dismissing = true;
-    uncover();
+    uncover?.();
     settled = false;
-    root.classList.remove('bl-gallery-settled');
-    resetZoom();
+    controls(false);
+    if (motion) {
+      // Hand the visible pinch or partial details transition to the flight.
+      // Resetting the picture first would flash a frame at its fitted size.
+      const box = boxes[active];
+      exitZoom = zoom;
+      exitX = zoomX * zoom * dragScale;
+      exitY = zoomY * zoom * dragScale;
+      // A tall portrait can sit below the midpoint once its filmstrip is
+      // hidden. Transfer the actual position to the stage before it flies.
+      if (
+        box &&
+        flight === 1 &&
+        (panel.hasAttribute('data-unobstructed') || detailAnimation?.playState === 'running')
+      ) {
+        const rect = box.getBoundingClientRect();
+        if (rect.width && boxSize.width) {
+          exitZoom = rect.width / boxSize.width / dragScale;
+          exitY = rect.top + rect.height / 2 - stageSize.top - stageSize.height / 2 - dragY;
+        }
+        box.style.translate = 'none';
+      }
+      detailAnimation?.cancel();
+      if (box) box.style.transform = '';
+    }
     const [fromFlight, fromOpacity] = [flight, mediaOpacity];
     // Home is the current page's thumbnail where it is now: another after a swipe, or moved since it opened.
     const thumb = motion ? findGallerySource(host, items[active]) : null;
     measureBox();
-    source = measureSource(thumb);
+    source = sourceInPanel(thumb);
     standIn(source ? thumb : null);
     // With none on screen it shrinks towards half at the centre as it fades; under reduced motion it only fades.
     originScale = motion ? MIN_DRAG_SCALE : dragScale;
     const fades = !source;
+    // Commit the handoff synchronously. The first tween tick may be a frame away.
+    render();
     fadeBackdrop(0);
     stop();
     stop = tween(
@@ -770,14 +1015,22 @@ function present(
     );
   }
 
-  mountSurface(root);
+  frameHost();
+  mountSurface(root, host instanceof HTMLElement ? host : undefined);
   openLayer(layer);
   window.addEventListener('resize', onResize);
   window.addEventListener('keydown', onKey);
-  pager.scrollLeft = active * pager.clientWidth;
+  alignPage();
   showPage();
-  // Measured once the page is held still (its scrollbar gone), where the press left it.
-  const opened = motion ? findGallerySource(host, items[active]) : null;
+  measureStage();
+  // Touch activation can leave focus on the body. Keep the real button
+  // even with reduced motion so a rebuilt strip can restore its equivalent.
+  const fromTouch = opener === document.body;
+  const thumbnail = motion || fromTouch ? findGallerySource(host, items[active]) : null;
+  if (fromTouch && thumbnail) {
+    opener = thumbnail.closest('button, a[href], [role="button"]') ?? opener;
+  }
+  const opened = motion ? thumbnail : null;
   const known = items[active]?.aspectRatio;
   if (opened && !(known && known > 0) && opened.naturalWidth > 0 && opened.naturalHeight > 0) {
     // The thumbnail is the same picture: its ratio fits the viewer's before the full one has loaded.
@@ -787,13 +1040,15 @@ function present(
     );
   }
   measureBox();
-  source = measureSource(opened);
+  source = sourceInPanel(opened);
   // Out of a thumbnail the picture is opaque from the first frame and the thumbnail hidden under it; from nowhere it fades.
   mediaOpacity = source ? 1 : 0;
   standIn(source ? opened : null);
   render();
   fadeBackdrop(1);
-  focusOnOpen(root);
+  // The controls fade with the canvas. Keep focus inside the panel
+  // until the controls can receive input.
+  focusOnOpen(panel, panel);
   stop = tween(
     motion ? OPEN_DURATION : OPACITY_DURATION,
     easeOut,
@@ -805,7 +1060,8 @@ function present(
     () => {
       if (dismissing) return;
       settled = true;
-      root.classList.add('bl-gallery-settled');
+      controls(true);
+      if (document.activeElement === panel && topLayer() === layer) focusOnOpen(panel);
     },
   );
   void body.page?.[1](active);
@@ -840,7 +1096,16 @@ export function m$fullScreenCover(
           : node instanceof globalThis.Node
             ? node.parentElement
             : null;
-      viewer = untrack(() => present(body, $v(palette), host, closed));
+      // A presentation owns its observers for precisely one opening, including
+      // the close animation after a binding is switched off by its owner.
+      viewer = createRoot(
+        (dispose) =>
+          present(body, $v(palette), host, () => {
+            dispose();
+            closed();
+          }),
+        true,
+      );
     } else if (!on && viewer) viewer.dismiss();
   });
   onCleanup(() => viewer?.destroy());

@@ -5,9 +5,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
-#if canImport(UIKit)
-import UIKit
-#endif
 
 // ---- accessibility ------------------------------------------------------------------------
 
@@ -24,10 +21,11 @@ extension View {
 
   /// `.accessibilityState(selected: on)`: the state assistive technology announces.
   public func bloomAccessibilityState(
-    selected: Bool? = nil, checked: Bool? = nil, busy: Bool? = nil, expanded: Bool? = nil, disabled: Bool? = nil
+    selected: Bool? = nil, checked: Bool? = nil, busy: Bool? = nil, expanded: Bool? = nil, disabled: Bool? = nil,
+    current: Bool? = nil
   ) -> some View {
     self
-      .accessibilityAddTraits(selected == true || checked == true ? .isSelected : [])
+      .accessibilityAddTraits(selected == true || current == true || checked == true ? .isSelected : [])
       .accessibilityValue(checked.map { $0 ? "checked" : "unchecked" } ?? expanded.map { $0 ? "expanded" : "collapsed" } ?? "")
       .accessibilityElement(children: .combine)
       .modifier(BusyTrait(busy: busy == true, disabled: disabled == true))
@@ -41,13 +39,15 @@ public struct BloomAccessibilityState: BloomOptions, Sendable, Equatable {
   public var busy: Bool? = nil
   public var expanded: Bool? = nil
   public var disabled: Bool? = nil
+  public var current: Bool? = nil
   public init() {}
 }
 
 extension View {
   public func bloomAccessibilityState(_ state: BloomAccessibilityState) -> some View {
     bloomAccessibilityState(
-      selected: state.selected, checked: state.checked, busy: state.busy, expanded: state.expanded, disabled: state.disabled)
+      selected: state.selected, checked: state.checked, busy: state.busy, expanded: state.expanded, disabled: state.disabled,
+      current: state.current)
   }
 }
 
@@ -63,6 +63,21 @@ private struct BusyTrait: ViewModifier {
 
 // ---- layout -------------------------------------------------------------------------------
 
+/// Keep the original content until the last visibility override is known.
+/// Removing a hidden subtree eagerly prevents a width variant from showing it.
+public struct BloomVisibility<Content: View>: View {
+  let content: Content
+  let hidden: Bool
+
+  @ViewBuilder public var body: some View {
+    if !hidden { content }
+  }
+
+  public func bloomHidden(_ hidden: Bool = true) -> Self {
+    Self(content: content, hidden: hidden)
+  }
+}
+
 extension View {
   /// `.alignSelf(.center)`: the view's own place across its stack.
   public func bloomAlignSelf(_ alignment: Tokens.Alignment) -> some View {
@@ -77,8 +92,8 @@ extension View {
   }
 
   /// `.hidden()`: out of sight and of the layout (CSS's `display: none`); `.hidden(false)` draws it.
-  @ViewBuilder public func bloomHidden(_ hidden: Bool = true) -> some View {
-    if hidden { EmptyView() } else { self }
+  public func bloomHidden(_ hidden: Bool = true) -> BloomVisibility<Self> {
+    BloomVisibility(content: self, hidden: hidden)
   }
 
   /// `.clipped()`: nothing drawn past the view's frame.
@@ -93,15 +108,26 @@ extension View {
     modifier(DeviceInsetPadding(edge: edge, content: area == .content))
   }
 
+  /// Use the system help affordance without changing the accessibility label.
+  public func bloomHelp(_ text: String) -> some View { help(text) }
+
+  /// The trailing slot's proposal, before its commands decide which ones to move into overflow.
+  public func bloomOnToolbarRoom(_ report: @escaping @MainActor (Double?) -> Void) -> some View {
+    modifier(ToolbarRoomReporter(report: report))
+  }
+
   /// `.onLayout { e in width = e.nativeEvent.layout.width }`: the view's frame each time it changes, in its parent's space.
   public func bloomOnLayout(_ action: @escaping @MainActor (BloomLayoutEvent) -> Void) -> some View {
+    // Measure the allocated size, including the first layout of an empty
+    // canvas. Only the origin comes from the enclosing stack. A preceding
+    // row can grow without changing this view's own size.
     background {
       GeometryReader { box in
-        let frame = box.frame(in: .local)
-        Color.clear
-          .onAppear { action(BloomLayoutEvent(frame)) }
-          .onChange(of: box.size) { _, _ in action(BloomLayoutEvent(box.frame(in: .local))) }
-          .onAppear { _ = frame }
+        let origin = box.frame(in: .named(BloomLayoutSpace.parent)).origin
+        let frame = CGRect(origin: origin, size: box.size)
+        Color.clear.onChange(of: frame, initial: true) { _, next in
+          action(BloomLayoutEvent(next))
+        }
       }
     }
   }
@@ -160,16 +186,24 @@ public struct BloomLayoutEvent: Sendable {
   }
 }
 
-/// The device's safe-area insets (the key window's), for `.safeAreaPadding`.
-@MainActor func bloomDeviceInsets() -> EdgeInsets {
-  #if canImport(UIKit)
-  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-  if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first {
-    let i = window.safeAreaInsets
-    return EdgeInsets(top: i.top, leading: i.left, bottom: i.bottom, trailing: i.right)
+/// Reading the key window while SwiftUI resolves environment defaults can re-enter
+/// layout and stall a panel switch. Measure once per scene, outside the keyboard's
+/// safe area. Nested providers inherit the same measurement, including a real zero.
+struct BloomWindowInsets: ViewModifier {
+  @Environment(\.bloomWindowInsets) private var inherited
+  @State private var insets = EdgeInsets()
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.safeAreaInsets, inherited ?? insets)
+      .background {
+        if inherited == nil {
+          SwiftUI.Color.clear
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+            .ignoresSafeArea(.keyboard)
+        }
+      }
   }
-  #endif
-  return EdgeInsets()
 }
 
 private struct DeviceInsetPadding: ViewModifier {
@@ -177,14 +211,14 @@ private struct DeviceInsetPadding: ViewModifier {
   /// The content's safe area (`.content`): nothing at the foot while the toolbar holds it.
   var content = false
   @Environment(\.bloomBottomToolbarHoldsFoot) private var toolbarHoldsFoot
+  @Environment(\.safeAreaInsets) private var insets
   func body(content view: Content) -> some View {
-    let i = bloomDeviceInsets()
-    let foot = BottomToolbarGeometry.contentFoot(device: Double(i.bottom), content: content, toolbarHoldsFoot: toolbarHoldsFoot)
+    let foot = BottomToolbarGeometry.contentFoot(device: Double(insets.bottom), content: content, toolbarHoldsFoot: toolbarHoldsFoot)
     view.padding(EdgeInsets(
-      top: [.all, .top, .vertical].contains(edge) ? i.top : 0,
-      leading: [.all, .left, .horizontal].contains(edge) ? i.leading : 0,
+      top: [.all, .top, .vertical].contains(edge) ? insets.top : 0,
+      leading: [.all, .left, .horizontal].contains(edge) ? insets.leading : 0,
       bottom: [.all, .bottom, .vertical].contains(edge) ? CGFloat(foot) : 0,
-      trailing: [.all, .right, .horizontal].contains(edge) ? i.trailing : 0))
+      trailing: [.all, .right, .horizontal].contains(edge) ? insets.trailing : 0))
   }
 }
 
@@ -212,9 +246,11 @@ private struct RingPaint: ViewModifier {
   @Environment(\.bloomPalette) private var palette
   func body(content: Content) -> some View {
     content.overlay {
+      let ink = palette.color(color)
       RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
         .inset(by: -space - width / 2)
-        .stroke(palette.color(color), lineWidth: width)
+        .stroke(ink, lineWidth: width)
+        .modifier(BloomPaintMotion(ink: ink))
         .allowsHitTesting(false)
     }
   }
@@ -241,10 +277,61 @@ extension View {
     bloomAnimation(BloomAnimation(duration: motion.timing.duration, curve: motion.timing.curve, wait: 0), value)
   }
 
-  /// `.keyframes(track, active)`: once `active`, the track plays from its start and holds its last value; inactive, the view rests at
-  /// the track's `from`.
-  public func bloomKeyframes(_ track: BloomKeyframeTrack, _ active: Bool) -> some View {
-    modifier(KeyframePlayer(track: track, active: active))
+  /// `.keyframes(track, active)`: once `active`, the track plays from its start and holds its last value; an inactive event leaves
+  /// an existing message in its settled state.
+  public func bloomKeyframes(_ track: BloomKeyframeTrack, _ active: Bool, anchor: Tokens.Anchor = .center) -> some View {
+    modifier(KeyframePlayer(track: track, active: active, anchor: anchor.unitPoint))
+  }
+}
+
+extension View {
+  public func bloomButtonStyle(_ style: Tokens.ButtonStyle) -> some View {
+    environment(\.bloomButtonStyle, style)
+  }
+
+  public func bloomTransition(_ transition: Tokens.Transition) -> some View {
+    modifier(ItemTransition(kind: transition))
+  }
+
+  public func bloomAnimatesColors() -> some View {
+    environment(\.bloomAnimatesColors, true)
+  }
+}
+
+private struct ItemTransition: ViewModifier {
+  let kind: Tokens.Transition
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  private func movement(_ motion: Tokens.Motion, fade: Tokens.Motion) -> AnyTransition {
+    func timing(_ token: Tokens.Motion) -> SwiftUI.Animation {
+      BloomAnimation(duration: token.timing.duration, curve: token.timing.curve, wait: 0).swiftUI
+    }
+    return AnyTransition.modifier(active: RowReveal(progress: 0), identity: RowReveal(progress: 1))
+      .animation(timing(motion))
+      .combined(with: .opacity.animation(timing(fade)))
+  }
+
+  func body(content: Content) -> some View {
+    switch kind {
+    case .reveal:
+      content.transition(reduced ? .identity : .asymmetric(
+        insertion: movement(.reveal, fade: .revealFade),
+        removal: movement(.conceal, fade: .concealFade)))
+    }
+  }
+}
+
+/// Use the same layout as Collapsible. Keep the row's own height during
+/// insertion and let the rows below move by its visible fraction.
+private struct RowReveal: ViewModifier, Animatable {
+  nonisolated var progress: Double
+  nonisolated var animatableData: Double {
+    get { progress }
+    set { progress = newValue }
+  }
+  func body(content: Content) -> some View {
+    CollapsibleReveal(progress: progress, fromTop: true) { content }
+      .clipShape(RevealClip(clips: progress < 1))
   }
 }
 
@@ -260,12 +347,13 @@ private struct TimedChange<V: Equatable>: ViewModifier {
 private struct KeyframePlayer: ViewModifier {
   let track: BloomKeyframeTrack
   let active: Bool
+  let anchor: UnitPoint
   @State private var elapsed = 0.0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func body(content: Content) -> some View {
     content
-      .modifier(KeyframeFrame(track: track, elapsed: elapsed))
+      .modifier(KeyframeFrame(track: track, anchor: anchor, active: active, elapsed: elapsed))
       .onAppear { if active { play() } }
       .onChange(of: active) { _, on in if on { play() } else { elapsed = 0 } }
   }
@@ -284,6 +372,8 @@ private struct KeyframePlayer: ViewModifier {
 /// The track's value `elapsed` milliseconds in, applied to its property; animatable, so each frame reads the keyframes' own curves.
 private struct KeyframeFrame: ViewModifier, Animatable {
   let track: BloomKeyframeTrack
+  let anchor: UnitPoint
+  let active: Bool
   nonisolated var elapsed: Double
   nonisolated var animatableData: Double {
     get { elapsed }
@@ -291,13 +381,14 @@ private struct KeyframeFrame: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let v = track.value(at: elapsed)
+    let neutral = track.property == "opacity" || track.property == "scale" ? 1.0 : 0.0
+    let v = active ? track.value(at: elapsed) : neutral
     switch track.property {
     case "opacity": content.opacity(v)
     case "x": content.offset(x: v)
     case "y": content.offset(y: v)
-    case "scale": content.scaleEffect(v)
-    case "rotation": content.rotationEffect(.degrees(v))
+    case "scale": content.scaleEffect(v, anchor: anchor)
+    case "rotation": content.rotationEffect(.degrees(v), anchor: anchor)
     default: content
     }
   }
@@ -418,24 +509,26 @@ extension Button {
 }
 
 private struct SafeAreaInsetsKey: EnvironmentKey {
-  static var defaultValue: EdgeInsets { MainActor.assumeIsolated { bloomDeviceInsets() } }
+  static let defaultValue: EdgeInsets? = nil
 }
 
 private struct ContentInsetsKey: EnvironmentKey {
-  static var defaultValue: EdgeInsets { MainActor.assumeIsolated { bloomDeviceInsets() } }
+  static let defaultValue: EdgeInsets? = nil
 }
 
 extension EnvironmentValues {
+  fileprivate var bloomWindowInsets: EdgeInsets? { self[SafeAreaInsetsKey.self] }
+
   /// `@Environment(\.safeAreaInsets)`: the device's safe area as the view is drawn (Core.bloom's `EdgeInsets`).
   public var safeAreaInsets: EdgeInsets {
-    get { self[SafeAreaInsetsKey.self] }
+    get { bloomWindowInsets ?? EdgeInsets() }
     set { self[SafeAreaInsetsKey.self] = newValue }
   }
 
   /// `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear (the safe area, plus the chrome a screen draws over its
   /// content where a screen sets it).
   public var contentInsets: EdgeInsets {
-    get { self[ContentInsetsKey.self] }
+    get { self[ContentInsetsKey.self] ?? safeAreaInsets }
     set { self[ContentInsetsKey.self] = newValue }
   }
 }
@@ -542,20 +635,21 @@ extension View {
   /// `.keyframes(track, trigger)` of a counter (or any value): the track plays from its start each time `trigger` changes, and holds its
   /// last value; before the first change the view rests at the track's `from`.
   @_disfavoredOverload
-  public func bloomKeyframes<T: Equatable>(_ track: BloomKeyframeTrack, _ trigger: T) -> some View {
-    modifier(KeyframeReplay(track: track, trigger: trigger))
+  public func bloomKeyframes<T: Equatable>(_ track: BloomKeyframeTrack, _ trigger: T, anchor: Tokens.Anchor = .center) -> some View {
+    modifier(KeyframeReplay(track: track, trigger: trigger, anchor: anchor.unitPoint))
   }
 }
 
 private struct KeyframeReplay<T: Equatable>: ViewModifier {
   let track: BloomKeyframeTrack
   let trigger: T
+  let anchor: UnitPoint
   @State private var elapsed = 0.0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func body(content: Content) -> some View {
     content
-      .modifier(KeyframeAt(track: track, elapsed: elapsed))
+      .modifier(KeyframeFrame(track: track, anchor: anchor, active: true, elapsed: elapsed))
       .onChange(of: trigger) { _, _ in
         let total = track.duration
         if reduceMotion || total <= 0 {
@@ -568,27 +662,6 @@ private struct KeyframeReplay<T: Equatable>: ViewModifier {
   }
 }
 
-/// The track's value `elapsed` milliseconds in, applied to its property (each frame reads the keyframes' own curves).
-private struct KeyframeAt: ViewModifier, Animatable {
-  let track: BloomKeyframeTrack
-  nonisolated var elapsed: Double
-  nonisolated var animatableData: Double {
-    get { elapsed }
-    set { elapsed = newValue }
-  }
-
-  func body(content: Content) -> some View {
-    let v = track.value(at: elapsed)
-    switch track.property {
-    case "opacity": content.opacity(v)
-    case "x": content.offset(x: v)
-    case "y": content.offset(y: v)
-    case "scale": content.scaleEffect(v)
-    case "rotation": content.rotationEffect(.degrees(v))
-    default: content
-    }
-  }
-}
 #endif
 
 #if canImport(SwiftUI)

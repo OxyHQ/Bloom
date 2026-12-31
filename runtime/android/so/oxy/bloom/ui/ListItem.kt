@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import so.oxy.bloom.std.Binding
 
 /** `ListItem.density`: the comfortable row (56) or the compact one (30). */
-enum class ListItemDensity { comfortable, compact }
+enum class ListItemDensity { comfortable, compact, spacious }
 
 /** `ListItem.supportingLines`' token: `.adaptive` clamps the supporting line at 3, as React Native's row does. */
 object ListItemLines {
@@ -46,8 +46,9 @@ object ListItemLines {
  * phone. A row of `prefix` (in a 36 box), the text (the title in `body-medium`, one line, a person's `subtitle` (their handle) in
  * `body-2-regular`, muted, one line, and the `supporting` line in `body-2-regular` in the secondary text, 2 apart) or the caller's
  * `content`, and `trailing`; 10 apart, 10 across and 8 down, at least 56 tall (`compact`: 8 apart,
- * 6 across, `compactPadding` down (a rung of the space scale), 30 tall). The trailing slot is kept when it draws nothing, so
- * its gap stays, as in React. The row is 28 round; a press tints it with the selected fill (the
+ * 6 across, `compactPadding` down (a rung of the space scale), 30 tall). A spacious row is at least 72 tall, with 12 across and 12 between slots.
+ * The trailing slot is kept when it draws nothing, so
+ * its gap stays, as in React. The row is 28 round (20 when spacious); a press tints it with the selected fill (the
  * text colour over the surface at 6%, 9% in the dark), as `active` does; `disabled` dims it to
  * half and takes no press. Its name is `title` (or `label`), read as a button when it has a press. `onLongPress` is a hold on the
  * row (a chat's row opens its menu), one gesture with the press: a hold runs it and not the tap.
@@ -84,12 +85,13 @@ fun ListItem(
   modifier: Modifier = Modifier,
 ) {
   val compact = density == ListItemDensity.compact
+  val spacious = density == ListItemDensity.spacious
   val name = label ?: title
   val surface = Colors.surfaceFill
   val selectedFill = mixColors(surface, Colors.foreground, if (LocalDark.current) 0.09f else 0.06f)
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
-  val shape = RoundedCornerShape(28.dp)
+  val shape = RoundedCornerShape(if (spacious) 20.dp else 28.dp)
   val checked = checkable?.get() == true
   // A press of the row toggles it: a checkable row while the list selects, or one with no press of its own.
   val toggles = checkable != null && (selecting || onPress == null)
@@ -98,7 +100,7 @@ fun ListItem(
   val fill = if (active || checked || (pressed && pressable && !disabled)) selectedFill else Color.Transparent
   var row = modifier
     .fillMaxWidth()
-    .heightIn(min = if (compact) 30.dp else 56.dp)
+    .heightIn(min = if (compact) 30.dp else if (spacious) 72.dp else 56.dp)
     .alpha(if (disabled) 0.5f else 1f)
     .clip(shape)
     .background(fill)
@@ -122,9 +124,9 @@ fun ListItem(
     }
   } else row
   Row(
-    row.padding(horizontal = if (compact) 6.dp else 10.dp, vertical = if (compact) compactPadding else 8.dp),
+    row.padding(horizontal = if (compact) 6.dp else if (spacious) 12.dp else 10.dp, vertical = if (compact) compactPadding else if (spacious) 10.dp else 8.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else if (spacious) 12.dp else 10.dp),
   ) {
     if (checkable != null) {
       Box(Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp), contentAlignment = Alignment.Center) {
@@ -148,12 +150,12 @@ fun ListItem(
         content()
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          if (titleView != null) titleView() else Text(title, font = Font.body, weight = Weight.medium, foreground = Colors.foreground, lines = 1L)
+          if (titleView != null) titleView() else Text(title, font = if (spacious) Font.headline else Font.body, weight = if (spacious) Weight.semibold else Weight.medium, foreground = Colors.foreground, lines = 1L)
           if (!subtitle.isNullOrEmpty()) {
-            Text(subtitle, font = Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = 1L)
+            Text(subtitle, font = if (spacious) Font.body else Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = 1L)
           }
           if (supporting != null) {
-            Text(supporting, font = Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = supportingLines)
+            Text(supporting, font = if (spacious) Font.body else Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = supportingLines)
           }
         }
       }

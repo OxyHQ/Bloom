@@ -15,6 +15,7 @@ package so.oxy.bloom.std
 
 import android.animation.ValueAnimator
 import android.os.SystemClock
+import android.view.Choreographer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -35,11 +36,27 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import so.oxy.bloom.ui.GridRef
+import so.oxy.bloom.ui.gridRoot
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** One refresh, posted on the UI looper even for work started by Task.run. */
+internal suspend fun displayFrameMs(): Double = withContext(Dispatchers.Main.immediate) {
+  suspendCancellableCoroutine { continuation ->
+    val clock = Choreographer.getInstance()
+    val callback = Choreographer.FrameCallback { nanos -> continuation.resume(nanos / 1_000_000.0) }
+    clock.postFrameCallback(callback)
+    continuation.invokeOnCancellation { clock.removeFrameCallback(callback) }
+  }
+}
 
 /** A track and what plays it (`.keyframes(track, trigger)`). */
 class BloomKeyframes(val track: KeyframeTrack, val trigger: Any?)
@@ -75,9 +92,14 @@ private fun fires(trigger: Any?): Boolean =
 private fun reduced(): Boolean = !ValueAnimator.areAnimatorsEnabled()
 
 /** One track's play: its value while it plays, none otherwise. */
-private class TrackPlay {
-  val value = Animatable(0f)
-  var playing by mutableStateOf(false)
+private fun BloomKeyframes.canPlay(): Boolean =
+  fires(trigger) && track.keyframes.any { it.duration > 0.0 } && !reduced()
+
+// A truthy trigger on insertion is already playing when the first layer is
+// drawn. Waiting for the launched coroutine would flash the resting pose.
+private class TrackPlay(initial: BloomKeyframes) {
+  val value = Animatable(initial.track.from.toFloat())
+  var playing by mutableStateOf(initial.canPlay())
   var job: Job? = null
 }
 
@@ -162,14 +184,15 @@ fun Modifier.bloomMotion(
     if (t != null && open() && !reduced()) shiftY.animateTo(toY, spec(t)) else shiftY.snapTo(toY)
   }
   // Each track: played from `from` through its keyframes each time its trigger fires, read as it is then.
-  val plays = remember(keyframes.size) { List(keyframes.size) { TrackPlay() } }
+  val plays = remember(keyframes.size) { keyframes.map { TrackPlay(it) } }
   keyframes.forEachIndexed { i, k ->
     val play = plays[i]
-    val track by rememberUpdatedState(k.track)
-    LaunchedEffect(k.trigger) {
-      if (!fires(k.trigger) || reduced()) return@LaunchedEffect
-      val now = track
-      if (now.keyframes.sumOf { max(0.0, it.duration) } <= 0.0) return@LaunchedEffect
+    LaunchedEffect(play, k.trigger) {
+      if (!k.canPlay()) {
+        if (play.job == null) play.playing = false
+        return@LaunchedEffect
+      }
+      val now = k.track
       play.job?.cancel()
       play.job = scope.launch {
         try {
@@ -214,59 +237,67 @@ fun Modifier.bloomMotion(
   }
   val sized =
     if (animation == null || key === BloomMotionAlways) this
-    else this.drawWithContent {
-      if (resize.clip) clipRect { this@drawWithContent.drawContent() } else drawContent()
-    }.layout { measurable, constraints ->
-      resize.clip = false
-      val flight = resize.flight
-      if (flight != null) {
-        // Mid-resize: laid out in the size it shows, as the DOM's element is in the width and height the resize sets.
-        val shown = resize.shown()!!
-        val (start, end) = flight
-        val wide = start.width != end.width
-        val tall = start.height != end.height
-        val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
-        val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-        val placeable = measurable.measure(
-          Constraints(
-            minWidth = if (wide) w else constraints.minWidth,
-            maxWidth = if (wide) w else constraints.maxWidth,
-            minHeight = if (tall) h else constraints.minHeight,
-            maxHeight = if (tall) h else constraints.maxHeight,
-          ),
-        )
-        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-      }
-      val placeable = measurable.measure(constraints)
-      val next = IntSize(placeable.width, placeable.height)
-      var shown = next
-      if (resize.size != next) {
-        val start = resize.from
-        resize.from = null
-        resize.size = next
-        val t = timing
-        if (start != null && t != null && t.duration > 0 && SystemClock.uptimeMillis() <= resize.openUntil && !reduced()) {
-          val wide = abs(start.width - next.width) >= 1
-          val tall = abs(start.height - next.height) >= 1
-          if (wide || tall) {
-            val from = IntSize(if (wide) start.width else next.width, if (tall) start.height else next.height)
-            shown = from
-            resize.clip = true
-            resize.flight = from to next
-            resize.job = scope.launch {
-              try {
-                resize.progress.snapTo(0f)
-                resize.progress.animateTo(1f, spec(t))
-              } finally {
-                if (resize.flight?.second == next) resize.flight = null
+    else {
+      val grid = remember { GridRef() }
+      this.gridRoot(grid).drawWithContent {
+        if (resize.clip) clipRect { this@drawWithContent.drawContent() } else drawContent()
+      }.layout { measurable, constraints ->
+        resize.clip = false
+        val flight = resize.flight
+        if (flight != null) {
+          // Mid-resize: laid out in the size it shows, as the DOM's element is in the width and height the resize sets.
+          val shown = resize.shown()!!
+          val (start, end) = flight
+          val wide = start.width != end.width
+          val tall = start.height != end.height
+          val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+          val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+          val placeable = measurable.measure(
+            Constraints(
+              minWidth = if (wide) w else constraints.minWidth,
+              maxWidth = if (wide) w else constraints.maxWidth,
+              minHeight = if (tall) h else constraints.minHeight,
+              maxHeight = if (tall) h else constraints.maxHeight,
+            ),
+          )
+          return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+        // A fixed frame already supplies its destination. On the first pass
+        // measure its content at the visible size, just as on every later pass.
+        // Content-sized views still need their normal measurement to find it.
+        val target = if (resize.from != null) grid.fixedSize(this) else null
+        val natural = if (target == null) measurable.measure(constraints) else null
+        val next = target ?: IntSize(natural!!.width, natural.height)
+        var shown = next
+        if (resize.size != next) {
+          val start = resize.from
+          resize.from = null
+          resize.size = next
+          val t = timing
+          if (start != null && t != null && t.duration > 0 && SystemClock.uptimeMillis() <= resize.openUntil && !reduced()) {
+            val wide = abs(start.width - next.width) >= 1
+            val tall = abs(start.height - next.height) >= 1
+            if (wide || tall) {
+              val from = IntSize(if (wide) start.width else next.width, if (tall) start.height else next.height)
+              shown = from
+              resize.clip = natural != null
+              resize.flight = from to next
+              resize.job = scope.launch {
+                try {
+                  resize.progress.snapTo(0f)
+                  resize.progress.animateTo(1f, spec(t))
+                } finally {
+                  if (resize.flight?.second == next) resize.flight = null
+                }
               }
             }
           }
         }
+        val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val content = natural ?: measurable.measure(Constraints.fixed(w, h))
+        layout(w, h) { content.place(0, 0) }
       }
-      val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
-      val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-      layout(w, h) { placeable.place(0, 0) }
     }
   return sized.graphicsLayer {
     var a = faded.value

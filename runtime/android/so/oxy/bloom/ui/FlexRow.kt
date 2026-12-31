@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.Dp
 internal class FlexItem(
   var weight: Float = 0f,
   var fill: Boolean = true,
-  var shrink: Float = 0f,
+  /** Unspecified and zero both keep a row item rigid. Only explicit zero opts out of a column's height limit. */
+  var shrink: Float = Float.NaN,
   var align: Alignment.Vertical? = null,
   var alignX: Alignment.Horizontal? = null,
   /** `.alignSelf(.stretch)` in a row: as tall as the row (Yoga's `alignSelf: 'stretch'`). */
@@ -31,6 +32,8 @@ internal class FlexItem(
   var tag: Any? = null,
   /** `.position(…)`: pinned to the parent's edges, out of its flow ([bloomPosition]). */
   var pinned: Pinned? = null,
+  /** A stack-sized overlay may also carry grid, grow or alignment data. */
+  var fillsStack: Boolean = false,
 ) {
   /** Where React Native's pixel grid puts it (`Grid.kt`). */
   val grid = GridState()
@@ -39,6 +42,14 @@ internal class FlexItem(
 private class FlexData(private val update: FlexItem.() -> Unit) : ParentDataModifier {
   override fun Density.modifyParentData(parentData: Any?): Any = ((parentData as? FlexItem) ?: FlexItem()).apply(update)
 }
+
+/** A slot has no lexical RowScope, but a stack can still measure its
+ * children. Both axes consume the same FlexItem parent data. */
+fun Modifier.bloomGrow(weight: Float = 1f): Modifier = then(FlexData { this.weight = weight; fill = true })
+
+/** Menu anchors hug the leading edge in a column. In a row they follow the
+ * row's vertical alignment, including a composer with an attachment preview. */
+internal fun Modifier.menuTriggerAlignment(): Modifier = then(FlexData { alignX = Alignment.Start })
 
 /** The scope a Bloom `HStack`'s content is in: Compose's `RowScope`, over a [FlexRow]. */
 object FlexRowScope : RowScope {

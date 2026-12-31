@@ -1108,6 +1108,7 @@ pub fn ts_text(defs: &[Def], ty: &Ty) -> Option<String> {
         Ty::Int | Ty::Float => "number".into(),
         Ty::Str => "string".into(),
         Ty::Bool => "boolean".into(),
+        Ty::Option(inner) => format!("{} | undefined", ts_text(defs, inner)?),
         Ty::Adt(def, args) if args.is_empty() => defs.get(*def)?.name.clone(),
         _ => return None,
     })

@@ -6,20 +6,29 @@ order: 99
 
 # HeroFigure
 
-`HeroFigure` (`ui/Sources/HeroFigure`, `import HeroFigure`) is a home's hero: one figure, large and centred (a balance, a score, a count), the caption above it that says what it is, and one action under it, the one Button on the toolbar's glass. Behind it, a gradient from the theme's primary into the page (`gradient: false` leaves the page's background). What the figure is and how it is formatted are the app's: the hero only sets it in its place.
+`HeroFigure` centres a balance, score or count between a caption and an optional action. The app formats the value, including its sign and currency. The hero uses the theme's colours and type scale.
 
 | Parameter | Default | What it is |
 | --- | --- | --- |
-| `figure` | | The figure, formatted ("1.905 €"): `display-2` bold, one line, a level-1 heading, its digits rolling as it changes (`.numeric`). |
+| `figure` | | The formatted figure ("1.905 €"). A one-line level-1 heading set in bold `display-2` by default. Its digits roll as it changes (`.numeric`). |
 | `caption` | `""` | What the figure is, above it ("Personal · EUR"). |
-| `actionLabel`, `onAction` | none | The action under the figure ("Accounts"): the glass Button, compact. |
-| `gradient` | `true` | The primary-into-page gradient behind it. |
+| `actionLabel`, `onAction` | none | A glass button under the figure when both are supplied. |
+| `gradient` | `true` | Fades the primary colour into the page background. Set this to `false` when the page already has an underlay. |
+| `prominent` | `false` | Opts into a headline caption, a regular glass button and tabular digits sized to the available width. The default button stays compact. |
 
-The hero is at least `HERO_FIGURE_HEIGHT` (240) tall; the gradient and the words are two layers of one stack, both from its top.
+The hero is at least `HERO_FIGURE_HEIGHT` (240) tall. Its gradient and text share one stack.
+
+## A figure in a narrow column
+
+`HeroNumber(figure: "−9.846,50 €", level: 2)` draws just the prominent number, useful in a receipt or a total. Its heading level defaults to 1. It measures the width of its own line, so a narrow panel on a desktop uses the same sizing as a phone.
+
+Use `HeroNumber(figure: amount, stableHeight: true)` beside a stepper or above a keypad. It reserves one line at the largest display size, including the reader’s text scale. The buttons stay in place when a longer amount uses smaller digits. A read-only figure takes its natural height by default.
+
+`heroFigureFont(_:width:)` estimates the number's width using tabular digits and half-width separators. It picks the largest of the 56, 48, 40 and 32 point display sizes that fits the estimate, falling back to the 24 point title. Before layout it uses `display-2`. The value stays on one line, so keep very long figures concise.
 
 ## A home, from the shared pieces
 
-Every row of a banking-style home is a BloomUI piece; the app writes none of its own:
+Combine the hero with a toolbar, actions and a list of recent payments.
 
 ```swift
 import HeroFigure
@@ -28,7 +37,7 @@ import ActionTiles
 
 ScrollView {
   VStack(spacing: .md) {
-    HeroFigure(figure: balance, caption: "Personal · EUR", actionLabel: "Accounts", onAction: { openAccounts() })
+    HeroFigure(figure: balance, caption: "Personal · EUR", actionLabel: "Accounts", onAction: { openAccounts() }, prominent: true)
     PageDots(count: accounts.count, page: shown)
     TileRow(label: "Actions", scrolls: false) {
       ActionTile(icon: .add, label: "Add money", onPress: { add() })
@@ -46,11 +55,16 @@ ScrollView {
     TopToolbar("Widgets").presentation(.section).toolbar(Button(Icon(.add)).iconOnly().style(.glass).label("Add a widget").onPress { addWidget() })
   }
 }
-.topToolbar(TopToolbar(Search($query).placeholder("Search")).toolbarLeading(Avatar(me.picture, { name: me.name })).toolbar(…))
+.topToolbar(
+  TopToolbar()
+    .toolbarLeading(Avatar(me.picture, { name: me.name }))
+    .search(Search($query).placeholder("Search"))
+    .toolbar { Button(Icon(.bankCard)).style(.glass).iconOnly().label("Cards").onPress { openCards() } },
+)
 ```
 
-- The top row is the screen's `TopToolbar`: the person's picture leading, a search capsule, round glass Buttons trailing.
-- [`PageDots`](carousel.mdx#pagedots) say which account the hero shows; [`ActionTiles`](action-tiles.mdx) share the row's width.
+- The screen's `TopToolbar` holds the person's picture, a search capsule and the cards button.
+- [`PageDots`](carousel.mdx#pagedots) identify the active account. [`ActionTiles`](action-tiles.mdx) share the row's width.
 - The latest payments are a `GroupedSection` of `ListItem`s (the merchant's mark leading, the amount trailing) with
   `.footerAction("See all")` as its last row.
 - A section's heading with its + is `TopToolbar(…).presentation(.section)`.

@@ -21,7 +21,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -193,6 +192,10 @@ private fun Modifier.hoverWash(active: Boolean?): Modifier {
   return this.background(wash)
 }
 
+// As with the DOM's .bl-gapped, a stack with explicit room between children owns
+// the gap beside a section. A nested stack establishes its own spacing again.
+private val LocalStackHasGap = staticCompositionLocalOf { false }
+
 /**
  * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
@@ -221,7 +224,15 @@ fun VStack(
   wrap: Boolean = false,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val modifier = (if (fitContent) modifier.width(IntrinsicSize.Max) else modifier).hoverWash(hoverHighlight)
+  // Only a flexible column needs a content width. In particular a .frame(width:)
+  // or .grow() parent already sized it. IntrinsicSize.Max asks even in that case
+  // and crashes if the column contains subcomposed children such as a slider.
+  val modifier = (if (fitContent) modifier.layout { child, room ->
+    val width = if (room.hasFixedWidth) room.maxWidth
+      else child.maxIntrinsicWidth(room.maxHeight).coerceIn(room.minWidth, room.maxWidth)
+    val placed = child.measure(room.copy(minWidth = width, maxWidth = width))
+    layout(placed.width, placed.height) { placed.place(0, 0) }
+  } else modifier).hoverWash(hoverHighlight)
   val column = @Composable {
     if (axis == Axis.horizontal) {
       val across = when (alignment) {
@@ -260,7 +271,9 @@ fun VStack(
       }
     }
   }
-  if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
+  CompositionLocalProvider(LocalStackHasGap provides ((verticalSpacing ?: spacing) > 0.dp)) {
+    if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
+  }
 }
 
 /**
@@ -353,9 +366,9 @@ fun ZStack(
     val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
     var width = constraints.minWidth
     var height = constraints.minHeight
-    val sized = measurables.any { it.parentData !== StackFill }
+    val sized = measurables.any { !it.fillsStack }
     measurables.forEachIndexed { index, child ->
-      if (sized && child.parentData === StackFill) return@forEachIndexed
+      if (sized && child.fillsStack) return@forEachIndexed
       val placeable = child.measure(loose)
       placeables[index] = placeable
       width = maxOf(width, placeable.width)
@@ -397,8 +410,23 @@ fun BloomOverlay(
   overlay: @Composable () -> Unit,
   content: @Composable () -> Unit,
 ) {
+  // In a toolbar, a scroll viewport records the base once. A nested overlay
+  // contributes its own area (e.g. a tray's gradient) only to the layers above it.
+  val screen = LocalScreenBackdrop.current
+  val outer = LocalOverlayContent.current
+  val scope = if (screen == null) null else remember(screen, outer) { ChromeLayers(outer) }
+  val layers: List<@Composable @androidx.compose.ui.UiComposable () -> Unit> =
+    if (scope == null) listOf(content, overlay) else listOf(
+      { CompositionLocalProvider(LocalOverlayContent provides scope) { content() } },
+      {
+        CompositionLocalProvider(LocalOverlayLens provides scope, LocalOverlayContent provides null) {
+          if (outer == null) overlay()
+          else Box(Modifier.chromeBacking(outer), contentAlignment = alignment.alignment) { overlay() }
+        }
+      },
+    )
   androidx.compose.ui.layout.Layout(
-    contents = listOf(content, overlay),
+    contents = layers,
     modifier = modifier,
   ) { (contentMeasurables, overlayMeasurables), constraints ->
     val placed = contentMeasurables.map { it.measure(constraints) }
@@ -417,8 +445,15 @@ fun BloomOverlay(
  * A `ZStack` child that covers the stack's other children rather than sizing the stack (see
  * [ZStack]): `LinearGradient`'s. Any other parent data a child has (a row's weight) stays its own.
  */
+private val androidx.compose.ui.layout.Measurable.fillsStack: Boolean
+  get() = parentData === StackFill || (parentData as? FlexItem)?.fillsStack == true
+
 internal object StackFill : androidx.compose.ui.layout.ParentDataModifier {
-  override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = parentData ?: StackFill
+  override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = when (parentData) {
+    is FlexItem -> parentData.apply { fillsStack = true }
+    null -> StackFill
+    else -> parentData
+  }
 }
 
 /** Where a ZStack's children sit (`ZStack(alignment:)`, the spec's `overlayAlignment`). */
@@ -441,9 +476,10 @@ fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation
 @Composable @androidx.compose.ui.UiComposable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
-/** `Spacer()` outside a stack (a ZStack's layer, AppShell's scrim): an empty view as large as its frame. In a stack the scoped ones above win. */
+/** A view slot loses the lexical RowScope. Pass the same weight as a direct
+ * child. Only a flex parent reads it, so a layer in a ZStack keeps its frame. */
 @Composable @androidx.compose.ui.UiComposable
-fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier)
+fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.bloomGrow())
 
 /**
  * `EmptyView()`: draws nothing and emits no layout node, so it takes no room and a stack gives it
@@ -532,6 +568,7 @@ fun ScrollArea(
             LocalPageViewport provides page,
             LocalRowFocus provides null,
             LocalScrollOffset provides offset,
+            LocalSelectionScroll provides remember(state) { SelectionScroll(state) },
           ) { content() }
         }
       }
@@ -718,11 +755,14 @@ fun ScrollView(
   androidx.compose.runtime.CompositionLocalProvider(
     androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outerFocusSpec),
   ) {
-  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+  androidx.compose.runtime.CompositionLocalProvider(
+    LocalScrollOffset provides offset,
+    LocalSelectionScroll provides remember(scrolled) { SelectionScroll(scrolled) },
+  ) {
     // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
     // same pass, from the first frame (a height told after layout reached them a frame late).
     androidx.compose.ui.layout.Layout(content = {
-      ScrollGlassViewport(Modifier.fillMaxSize().then(followEnd)) { viewport, events ->
+      ScrollGlassViewport(Modifier.screenViewport().then(followEnd)) { viewport, events ->
         Column(viewport.pageViewport(page).verticalScroll(scrolled, events)) {
           androidx.compose.foundation.layout.Spacer(
             Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
@@ -768,7 +808,7 @@ fun ScrollView(
           ) { inset() }
         }
       }
-    }, modifier = modifier.fillMaxSize()) { measurables, constraints ->
+    }, modifier = modifier.screenViewport()) { measurables, constraints ->
       val loose = constraints.copy(minWidth = 0, minHeight = 0)
       val pinned = measurables.firstOrNull { it.layoutId == ScrollInsetSlot }?.measure(loose)
       val placeables = measurables.map { if (it.layoutId == ScrollInsetSlot) pinned!! else it.measure(loose) }
@@ -852,7 +892,7 @@ fun <T> VirtualList(
   val header: (@Composable () -> Unit)? =
     if (headerFitsContent && headerContent != null) { { Box(Modifier.fillMaxWidth()) { headerContent() } } } else headerContent
   val keyed = remember(items, itemKey) {
-    items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id ?: i.toString()) }
+    items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id?.toString() ?: i.toString()) }
   }
   val kind: ((Int, KeyedRow<T>) -> Any?)? = itemType?.let { type -> { i, r -> type(r.value, i.toLong()) } }
   val column = contentMaxWidth?.toFloat()?.dp
@@ -1024,7 +1064,7 @@ private fun <T : Identifiable> LazyVirtualList(
     val headed = headerContent != null
     LaunchedEffect(target, items.size) {
       if (target == null) return@LaunchedEffect
-      val at = latest.indexOfFirst { it.id == target }
+      val at = latest.indexOfFirst { it.id.toString() == target }
       if (at < 0) return@LaunchedEffect
       if (fromEnd) state.animateScrollToItem(latest.size - 1 - at)
       else state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
@@ -1080,10 +1120,10 @@ private fun <T : Identifiable> LazyVirtualList(
           state.animateScrollToItem(0)
         },
         visible = inSight,
-        holds = { id -> rowsNow.any { it.id == id } },
+        holds = { id -> rowsNow.any { it.id.toString() == id } },
         // The row to the top of the list's view, as `.scrollPosition(id:)` puts it; at once with the system's animations off.
         toRow = { id ->
-          val at = rowsNow.indexOfFirst { it.id == id }
+          val at = rowsNow.indexOfFirst { it.id.toString() == id }
           if (at >= 0) {
             val index = lazyRowIndex(at, rowsNow.size, fromEndNow, (if (headedNow) 1 else 0) + (if (titled[0]) 1 else 0))
             state.bloomScrollToRow(index, fromEndNow, android.animation.ValueAnimator.areAnimatorsEnabled())
@@ -1112,7 +1152,11 @@ private fun <T : Identifiable> LazyVirtualList(
   val before = remember { intArrayOf(0) }
   before[0] = leading
   val rowScroll: suspend (Int) -> Unit = remember(state, leading) { { index -> state.scrollToItem(index + leading) } }
-  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset, LocalRowScroll provides rowScroll) {
+  androidx.compose.runtime.CompositionLocalProvider(
+    LocalScrollOffset provides offset,
+    LocalRowScroll provides rowScroll,
+    LocalSelectionScroll provides remember(state, fromEnd) { SelectionScroll(state, fromEnd) },
+  ) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   RecomposeProbe.hit("VirtualList")
@@ -1175,7 +1219,7 @@ private fun <T : Identifiable> LazyVirtualList(
           // A row a view in which says it is top content for the floating view (`.floatingContentAnchor()`) joins the stack by its key.
           if (floatingContent == null) row(VirtualListRow(item, (start + i).toLong()))
           else androidx.compose.runtime.CompositionLocalProvider(
-            LocalFloatingAnchorRow provides remember(source, state, item.id) { FloatingAnchorRow(source, state, item.id, start + i) },
+            LocalFloatingAnchorRow provides remember(source, state, item.id) { FloatingAnchorRow(source, state, item.id.toString(), start + i) },
           ) {
             row(VirtualListRow(item, (start + i).toLong()))
           }
@@ -1360,7 +1404,7 @@ private fun <T : Identifiable> SizedPagingList(
   val settled = remember { arrayOfNulls<String>(1) }
   LaunchedEffect(state) {
     androidx.compose.runtime.snapshotFlow { state.settledPage }.collect { page ->
-      val id = latest.getOrNull(page)?.id ?: return@collect
+      val id = latest.getOrNull(page)?.id?.toString() ?: return@collect
       if (id != settled[0]) {
         settled[0] = id
         write?.set?.invoke(id)
@@ -1370,7 +1414,7 @@ private fun <T : Identifiable> SizedPagingList(
   val target = position?.value
   LaunchedEffect(target, items.size) {
     if (target == null || target == settled[0]) return@LaunchedEffect
-    val page = latest.indexOfFirst { it.id == target }
+    val page = latest.indexOfFirst { it.id.toString() == target }
     if (page >= 0) {
       settled[0] = target
       state.animateScrollToPage(page)
@@ -2395,13 +2439,15 @@ private fun resolvedButtonSize(size: ButtonSize): ButtonSize = when {
   else -> size
 }
 
+val LocalBloomButtonStyle = staticCompositionLocalOf { ButtonStyle.solid }
+
 /** `Button("Save") { … }`: a label's button. */
 @Composable @androidx.compose.ui.UiComposable
 fun Button(
   label: String,
   onPress: (() -> Unit)? = null,
   size: ButtonSize = inheritedButtonSize,
-  style: ButtonStyle = ButtonStyle.solid,
+  style: ButtonStyle = LocalBloomButtonStyle.current,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
@@ -2429,15 +2475,21 @@ fun Button(
   popOnActivate: Boolean = false,
   // `.underline()`: the label's line under it.
   underline: Boolean = false,
+  iconSize: IconSize? = null,
 ) {
-  val (font, rungWeight) = buttonType(resolvedButtonSize(size))
+  val inToolbar = LocalTopToolbarControls.current || LocalButtonGroup.current
+  val (font, rungWeight) = buttonType(if (adaptiveTouch && link == null && linkTone == null) ButtonSize.large else resolvedButtonSize(size))
   Button(
     content = {
       val line = if (underline) androidx.compose.ui.text.style.TextDecoration.Underline else null
-      BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight, textDecoration = line)))
+      BasicText(
+        label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight, textDecoration = line)),
+        maxLines = if (inToolbar) 1 else Int.MAX_VALUE,
+        overflow = if (inToolbar) TextOverflow.Ellipsis else TextOverflow.Clip,
+      )
     },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
-    colors = colors, onLongPress = onLongPress, disabled = disabled, popOnActivate = popOnActivate,
+    colors = colors, onLongPress = onLongPress, disabled = disabled, popOnActivate = popOnActivate, iconSize = iconSize,
   )
 }
 
@@ -2477,7 +2529,7 @@ fun Button(
   content: @Composable () -> Unit,
   onPress: (() -> Unit)? = null,
   size: ButtonSize = inheritedButtonSize,
-  style: ButtonStyle = ButtonStyle.solid,
+  style: ButtonStyle = LocalBloomButtonStyle.current,
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
   foreground: Color? = null,
@@ -2509,6 +2561,7 @@ fun Button(
   // `Button(Icon(.more))`: the content is one icon. Bloom's square (`isSquare`): as wide as it is
   // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
   iconOnly: Boolean = false,
+  iconSize: IconSize? = null,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
   decoration: (@Composable () -> Unit)? = null,
@@ -2555,7 +2608,8 @@ fun Button(
   val ownsHeight = LocalTopToolbarControls.current || LocalButtonGroup.current || LocalSeparatedButtonGroup.current
   val requested = if (fullWidth) modifier.fillMaxWidth() else modifier
   @Suppress("NAME_SHADOWING")
-  val modifier = if (ownsHeight) Modifier.height(chromeControl).then(requested) else requested
+  val joined = LocalFloatingBottomToolbarInput.current && style == ButtonStyle.plain && !LocalButtonGroup.current
+  val modifier = if (ownsHeight) Modifier.height(toolbarControl(joined)).then(requested) else requested
   // A label-only button lets the menu own the hit target and its accessibility action; on a TV it is the menu's control itself, the
   // focus stop that opens it (`Menu`).
   val trigger = LocalTriggerPress.current
@@ -2573,7 +2627,10 @@ fun Button(
   // of its neutral glass islands; a prominent one (solid, glassProminent, `.colors`, `.inverted()`) keeps its tint, as on the web.
   val prominent = ((style == ButtonStyle.solid || style == ButtonStyle.glassProminent) && tint != Tone.neutral) || colors != null || inverted
   if (LocalButtonGroup.current || (LocalTopToolbarControls.current && !prominent)) {
-    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
+    ChromeButton(
+      content, press, named, pressed = pressed, decoration = decoration, joined = joined, iconOnly = iconOnly,
+      iconSize = iconSize, disabled = disabled, loading = loading, onLongPress = onLongPress,
+    )
     return
   }
   val isLink = style == ButtonStyle.plain && (link != null || linkTone != null)
@@ -2597,13 +2654,16 @@ fun Button(
   }
   val on = pressed == true
   val bg = when {
-    colors != null -> if (on) androidx.compose.ui.graphics.lerp(rest, Color.Black, 0.08f) else rest
+    // An inverted button keeps its foreground / background pair when selected.
+    // A neutral pressed fill here leaves the dark glyph over a dark surface.
+    colors != null || inverted -> if (on) androidx.compose.ui.graphics.lerp(rest, Color.Black, 0.08f) else rest
     on && linkInk == null -> pressedFill(style, tint, rest)
     else -> rest
   }
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
   // link's turns to it.
   val fg = when {
+    inverted || colors != null -> restFg
     on && linkInk == LinkTone.text -> Colors.muted
     on && linkInk == null && neutral && style == ButtonStyle.plain -> Colors.foreground
     else -> restFg
@@ -2612,7 +2672,8 @@ fun Button(
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (rung, sidePad) = buttonRung(size)
-  val h = if (ownsHeight) chromeControl else height ?: rung
+  val touch = adaptiveTouch
+  val h = if (ownsHeight) chromeControl else height ?: if (touch) maxOf(rung, ChromeMetrics.touchTarget) else rung
   // One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every style but plain is the toolbar's glass, its light rim the
   // hairline; the style and tint choose only the glass's tint and the label's ink (the web's `.bl-button.bl-glass`, iOS's `bloomButtonBase`).
   // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height:
@@ -2632,6 +2693,7 @@ fun Button(
     square -> Modifier.size(h)
     bare -> Modifier
     shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
+    touch && height == null -> Modifier.heightIn(min = h).widthIn(min = ChromeMetrics.touchTarget)
     else -> Modifier.height(h)
   }
   // The glass's tint: none for the neutral glass (`glass`, `outline`, the neutral tone), the tone's fill for `solid` and `glassProminent`, its
@@ -2651,7 +2713,12 @@ fun Button(
   val material = when {
     // A plain button has no base: on, its fill is the tone's wash alone.
     !base -> if (on) Modifier.background(bg, outline) else Modifier
-    else -> Modifier.bloomGlass((glassTint?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular).interactive(), corner)
+    else -> {
+      val glass = glassTint?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular
+      // Keep the solid tone under its contrasting label, including over a light sheet.
+      val solid = touch && style == ButtonStyle.solid && !neutral && !disabled && colors == null && !inverted
+      Modifier.bloomGlass(glass.copy(opaqueTint = solid).interactive(), corner)
+    }
   }
   // The D-pad's focus on it (a key's, not a touch's): the fill inverts, the theme's text colour under its background as the label
   // (`docs/tv.mdx` §2), in its own shape; no ring, no shadow.
@@ -2688,11 +2755,12 @@ fun Button(
       ) {
         CompositionLocalProvider(LocalToolbarActions provides false, LocalForeground provides color) {
           if (iconOnly) {
-            CompositionLocalProvider(LocalIconSize provides iconButtonGlyph(size)) { content() }
+            CompositionLocalProvider(LocalIconSize provides (iconSize?.dp ?: iconButtonGlyph(size))) { content() }
           } else if (bare) {
             CompositionLocalProvider(LocalButtonGap provides 4.dp) { content() }
-          } else if (weight != null) {
-            CompositionLocalProvider(LocalLabelType provides (buttonType(size).first to weight)) { content() }
+          } else if (weight != null || touch) {
+            val (font, defaultWeight) = buttonType(if (touch) ButtonSize.large else size)
+            CompositionLocalProvider(LocalLabelType provides (font to (weight ?: defaultWeight))) { content() }
           } else {
             content()
           }
@@ -2726,7 +2794,11 @@ internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Uni
 }
 
 /** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE`: 16 compact, 20 regular, 24 large (14, 16, 20, 20 and 24 on the older rungs). */
-internal fun iconButtonGlyph(size: ButtonSize) = when (size) {
+@Composable @androidx.compose.ui.UiComposable
+internal fun iconButtonGlyph(size: ButtonSize) = if (adaptiveTouch) when (size) {
+  ButtonSize.xs, ButtonSize.compact, ButtonSize.sm, ButtonSize.md -> 22.dp
+  else -> 24.dp
+} else when (size) {
   ButtonSize.xs -> 14.dp
   ButtonSize.compact, ButtonSize.sm -> 16.dp
   ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
@@ -2821,10 +2893,11 @@ fun GroupedSection(
   val fill = when (style) {
     GroupedSectionStyle.filled -> Colors.surface
     GroupedSectionStyle.plain -> Colors.card
-    null -> containerFillOn(parent)
+    null -> Colors.raisedFill
   }
   val shape = RoundedCornerShape(28.dp)
-  Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+  val section = modifier.fillMaxWidth()
+  Column(if (LocalStackHasGap.current) section else section.padding(bottom = 16.dp)) {
     if (!title.isNullOrEmpty()) {
       BasicText(
         title.uppercase(),
@@ -3057,6 +3130,7 @@ fun GroupedSectionItem(
 // the count's roll.
 
 private const val ENGAGEMENT_BLEED = 6
+private const val ENGAGEMENT_TOUCH_PADDING = 2
 private const val ENGAGEMENT_COUNT_GAP = 4
 /** The original EngagementBar's vertical action: a 44 target, and its count's line (13 in the face's own line, 16). */
 private const val ENGAGEMENT_TARGET = 44
@@ -3142,6 +3216,15 @@ fun ActionBar(
     // content's width and no bleed past the island, its actions the group's segments. Bled there, in a row that scrolls (no width to
     // fill), the island was 12 narrower than its action: a pill narrower than tall.
     val bar = if (LocalButtonGroup.current) modifier else modifier.fillMaxWidth().bleed(ENGAGEMENT_BLEED.dp)
+    // Reserve the trailing buttons' natural width first. Extra actions or large counts
+    // can flow onto another line without shrinking Save or taking the feed's swipe.
+    if (adaptiveTouch && trailing != null && !LocalButtonGroup.current) {
+      Row(bar) {
+        HStack(wrap = true, modifier = Modifier.weight(1f), content = content)
+        trailing()
+      }
+      return@CompositionLocalProvider
+    }
     Row(bar, verticalAlignment = Alignment.CenterVertically) {
       content()
       if (trailing != null) {
@@ -3218,6 +3301,7 @@ fun Action(
 ) {
   val format = LocalCountFormat.current
   val look = LocalEngagementLook.current
+  val touch = adaptiveTouch && !LocalButtonGroup.current
   val glyph = if (active) Icons.active(icon) else icon
   val pop = remember { androidx.compose.animation.core.Animatable(1f) }
   var pressedOn by remember { mutableStateOf(false) }
@@ -3264,7 +3348,11 @@ fun Action(
       }
     }
     if (look.vertical) {
-      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp)) {
+      Column(
+        modifier = if (touch) Modifier.padding(vertical = 4.dp) else Modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp),
+      ) {
         glyphBox()
         countView()
       }
@@ -3277,10 +3365,10 @@ fun Action(
   }
   Button(
     content = content,
-    onPress = if (loading) ({}) else ({
+    onPress = if (loading) ({}) else if (onPress == null) null else ({
       pressedOn = !active
       if (rollCount) pressedText = shown?.let(format)
-      onPress?.invoke()
+      onPress()
     }),
     size = ButtonSize.compact,
     style = ButtonStyle.plain,
@@ -3288,18 +3376,17 @@ fun Action(
     tint = if (active) tint else Tone.neutral,
     foreground = if (look.onImage && !active) MediaTokens.ink else null,
     label = label,
-    // A column's action is never narrower than its 44 target (the original EngagementBar's vertical `minWidth`).
-    modifier = if (look.vertical) modifier.widthIn(min = ENGAGEMENT_TARGET.dp) else modifier,
+    modifier = if (look.vertical && !touch) modifier.widthIn(min = ENGAGEMENT_TARGET.dp) else modifier,
     onLongPress = onLongPress,
-    // A column's action (a video's), the original EngagementBar's vertical one: its glyph over its count (4 apart, the count's own line of
-    // 16), 4 above and below, 6 each side, and never shorter than the 44 target (an action with no count is a 44 square). A row's: its
-    // glyph and 2 above and below, 6 of room each side.
-    height = if (look.vertical) {
-      maxOf(ENGAGEMENT_TARGET.dp, look.icon.dp + 8.dp + if (shown != null) (ENGAGEMENT_COUNT_GAP + ENGAGEMENT_COUNT_LINE).dp else 0.dp)
-    } else {
-      look.icon.dp + 4.dp
+    // A fixed height also opts out of Button's minimum width. Let it measure a full touch
+    // target around the glyph and the count at the reader's text size. Compact the side
+    // padding so five actions with counts still fit a 320 dp phone's post column.
+    height = when {
+      touch -> null
+      look.vertical -> maxOf(ENGAGEMENT_TARGET.dp, look.icon.dp + 8.dp + if (shown != null) (ENGAGEMENT_COUNT_GAP + ENGAGEMENT_COUNT_LINE).dp else 0.dp)
+      else -> look.icon.dp + 4.dp
     },
-    padding = ENGAGEMENT_BLEED.dp,
+    padding = if (touch && !look.vertical) ENGAGEMENT_TOUCH_PADDING.dp else ENGAGEMENT_BLEED.dp,
   )
 }
 

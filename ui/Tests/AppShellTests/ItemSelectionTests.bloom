@@ -1,0 +1,40 @@
+import AppShell
+
+test("a hold selects a range by identity and reversing it preserves earlier choices") {
+  let selection = ItemSelection()
+  selection.toggle("b")
+  selection.drag("d", phase: "began", items: { ["a", "b", "c", "d", "e"] })
+  #expect(selection.ids == ["b", "d"])
+  selection.drag("a", phase: "changed", items: { [] })
+  #expect(selection.ids == ["b", "a", "c", "d"])
+  selection.drag("e", phase: "changed", items: { [] })
+  #expect(selection.ids == ["b", "d", "e"])
+  selection.drag("e", phase: "ended", items: { [] })
+  selection.toggle("b")
+  #expect(selection.ids == ["d", "e"])
+  selection.clear()
+  #expect(selection.ids.isEmpty)
+}
+
+test("the order is read once and a cancellation restores both selection and anchor") {
+  let selection = ItemSelection()
+  selection.toggle("c")
+  selection.drag("a", phase: "began", items: { ["a", "b", "c"] })
+  selection.drag("b", phase: "changed", items: { ["a", "new", "b", "c"] })
+  #expect(selection.ids == ["c", "a", "b"])
+  selection.drag("a", phase: "cancelled", items: { [] })
+  #expect(selection.ids == ["c"])
+  selection.drag("d", phase: "extend", items: { ["a", "b", "c", "d"] })
+  #expect(selection.ids == ["c", "d"])
+  selection.drag("missing", phase: "began", items: { ["a", "b"] })
+  selection.drag("b", phase: "changed", items: { [] })
+  #expect(selection.ids == ["c", "d"])
+}
+
+test("exiting selection invalidates the active range before another move") {
+  let selection = ItemSelection()
+  selection.drag("a", phase: "began", items: { ["a", "b"] })
+  selection.clear()
+  selection.drag("b", phase: "changed", items: { [] })
+  #expect(selection.ids.isEmpty)
+}

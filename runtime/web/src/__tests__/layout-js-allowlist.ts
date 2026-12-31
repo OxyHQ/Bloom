@@ -98,6 +98,10 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     read: 12,
     why: "onGeometryChange and the toolbar's room are data the program reads",
   },
+  'focus-target.ts': {
+    read: 1,
+    why: 'focus traps and navigation handoffs must skip controls hidden by a responsive display rule',
+  },
   'gestures.ts': {
     scroll: 1,
     read: 1,
@@ -136,6 +140,12 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     read: 6,
     why: "a submenu is placed beside its row and the pointer's aim toward it keeps it open (a moving triangle)",
   },
+  'message-context-menu.ts': {
+    scroll: 2,
+    resize: 2,
+    read: 12,
+    why: 'Only an open selection measures the source bubble, speaker and preview. Its modal lives outside the virtual list. The lift and return need both boxes, and a keyboard or zoom can pan the visual viewport independently of the list. CSS anchors cannot follow both in all hosts. Changes share one animation frame.',
+  },
   'modifiers.ts': {
     resize: 1,
     read: 17,
@@ -152,8 +162,8 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: 'a slider maps the pointer to a value (data); the sheet reads the window once as it opens',
   },
   'overlay.ts': {
-    read: 7,
-    why: "a modal's focus trap skips what is not shown, its first focus is a control wholly in view, and the scroll lock keeps the scrollbar's room",
+    read: 6,
+    why: "a modal's first focus is a control wholly in view, and the scroll lock keeps the scrollbar's room",
   },
   'pager.ts': {
     scroll: 2,
@@ -175,6 +185,11 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     read: 2,
     why: "a picture that opens a route is measured for the route's shared transition",
   },
+  'scroll-buttons.ts': {
+    scroll: 1,
+    read: 3,
+    why: 'CSS cannot update aria-disabled and tab order at either end. Only a button press reads direction, item edges and page width to step variable-width cards in browsers without scroll buttons.',
+  },
   'scroll-restoration.ts': {
     scroll: 3,
     resize: 1,
@@ -182,6 +197,10 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     why: "a screen's scroll place is data kept per history entry and per moved stack, written back with retries as content arrives; a restoration gives way to the person's wheel, touch or key. A list that starts from its end (a conversation) is placed at its end the same way where CSS cannot (`scroll-initial-target` is the page's first scroll only, and the browser keeps no anchor at the very top): whether the end is in sight is read",
   },
   'segmented.ts': { read: 1, why: 'arrow keys read the text direction once per key' },
+  'selection-drag.ts': {
+    read: 7,
+    why: 'once per recognized hold, locate the scroll owner and its visible edges between floating toolbars for pointer-driven range selection and auto-scroll, including virtualized rows',
+  },
   'shared-element.ts': {
     read: 8,
     why: 'a shared element flies between two measured boxes, its picture from one fit to the other, read once per move (View Transitions cannot carry a playing video between screens)',

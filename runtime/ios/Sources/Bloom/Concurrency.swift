@@ -128,7 +128,12 @@ extension Task where Failure == any Error {
   public static func run(
     _ work: @escaping @isolated(any) (TaskSignal) async throws -> Success
   ) -> Task<Success, any Error> {
-    let box = BloomUncheckedBox(work)
+    // Boxing an @isolated(any) function as a generic argument requires
+    // iOS 18 / macOS 15 runtime metadata. Box the ordinary async invocation
+    // instead. Awaiting the original work still hops to its owning actor.
+    let box = BloomUncheckedBox { (signal: TaskSignal) async throws -> Success in
+      try await work(signal)
+    }
     return Task {
       let signal = TaskSignal()
       return try await withTaskCancellationHandler {
@@ -172,37 +177,38 @@ public struct TimeoutError: Error, Equatable, Sendable {
 
 /// `work`'s result, or a `TimeoutError` once `duration` has passed first: the work is then
 /// cancelled and its result dropped, and the caller goes on at once.
-public func withTimeout<T: Sendable>(_ duration: Duration, _ work: sending @escaping @isolated(any) (TaskSignal) async throws -> T) async throws -> T {
-  let task = Task<T, any Error>.run(work)
-  let outcome = Locked<Result<T, any Error>?>(nil)
+/// Like Swift's `Task { }`, the closure inherits its actor. Keep `sending` so the compiler
+/// still checks transfers of values from nonisolated callers.
+public func withTimeout<T: Sendable>(
+  _ duration: Duration,
+  @_inheritActorContext _ work: sending @escaping @isolated(any) (TaskSignal) async throws -> T
+) async throws -> T {
+  try Task.checkCancellation()
+  let deadline = ContinuousClock.now + max(.zero, duration)
+  // A task group would wait for an uncooperative child even after cancelAll(). Let only
+  // the first completion through, and use the stream's cancellation-aware wait.
+  let (results, continuation) = AsyncStream<Result<T, any Error>>.makeStream()
+  let signal = TaskSignal()
+  let task = Task {
+    do {
+      continuation.yield(.success(try await work(signal)))
+    } catch {
+      continuation.yield(.failure(error))
+    }
+  }
   let timer = Task {
-    try? await Task.sleep(for: duration < .zero ? .zero : duration)
-    if outcome.withLock({ $0 == nil }) { task.cancel() }
+    try await Task.sleep(until: deadline, clock: .continuous)
+    continuation.finish()
   }
   defer { timer.cancel() }
-  return try await withTaskCancellationHandler {
-    let finished = Task { () -> Result<T, any Error> in
-      do { return .success(try await task.value) } catch { return .failure(error) }
-    }
-    let race = await withTaskGroup(of: Result<T, any Error>?.self) { group in
-      group.addTask { await finished.value }
-      group.addTask {
-        try? await Task.sleep(for: duration < .zero ? .zero : duration)
-        return nil
-      }
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first
-    }
-    guard let result = race else {
-      task.cancel()
-      throw TimeoutError(duration: duration)
-    }
-    outcome.withLock { $0 = result }
-    return try result.get()
-  } onCancel: {
+  var iterator = results.makeAsyncIterator()
+  guard let result = await iterator.next() else {
+    signal.cancel()
     task.cancel()
+    try Task.checkCancellation()
+    throw TimeoutError(duration: duration)
   }
+  return try result.get()
 }
 
 /// Whether `error` is a task's cancellation (not a failure to report): Swift's

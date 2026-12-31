@@ -1837,10 +1837,11 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .dots }
   }
 
-  /// `galleryStyle`: 2 token(s).
+  /// `galleryStyle`: 3 token(s).
   public enum GalleryStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case overlay = "overlay"
     case page = "page"
+    case adaptive = "adaptive"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .overlay }
@@ -2322,11 +2323,12 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .contain }
   }
 
-  /// `menuStyle`: 3 token(s).
+  /// `menuStyle`: 4 token(s).
   public enum MenuStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case platform = "platform"
     case dropdown = "dropdown"
     case sheet = "sheet"
+    case prominent = "prominent"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .platform }
@@ -2916,7 +2918,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
-  /// `role`: 19 token(s).
+  /// `role`: 20 token(s).
   public enum Role: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case button = "button"
     case link = "link"
@@ -2937,6 +2939,7 @@ public enum Tokens {
     case option = "option"
     case listbox = "listbox"
     case region = "region"
+    case navigation = "navigation"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .button }

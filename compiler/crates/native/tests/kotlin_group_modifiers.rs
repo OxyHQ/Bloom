@@ -99,3 +99,29 @@ fn a_group_reports_what_needs_a_box() {
     );
     assert!(problems.iter().any(|p| p.contains("`.keyboardAvoiding`")), "{problems:?}");
 }
+
+#[test]
+fn a_growing_view_value_receives_the_remaining_room_on_both_axes() {
+    let (text, problems) = emit(
+        "slots",
+        r#"public struct Gate: View {
+  let content: View
+
+  var body: some View {
+    VStack {
+      content.grow().basis(.none).shrink(.normal)
+      HStack {
+        content.shrink(.normal).basis(.none).grow()
+        content.basis("120")
+      }
+      content.basis(.none)
+    }
+  }
+}
+"#,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(text.matches("Box(modifier = Modifier.weight(1f))").count(), 2, "{text}");
+    assert_eq!(text.matches("bloomFrame(height = Space.none)").count(), 1, "{text}");
+    assert!(text.contains("bloomFrame(width = Space._120)"), "{text}");
+}

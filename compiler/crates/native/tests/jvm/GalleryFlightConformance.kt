@@ -4,7 +4,11 @@
 // scripts/gallery-flight-conformance.sh.
 import so.oxy.bloom.ui.GalleryFlightFrame
 import so.oxy.bloom.ui.GalleryFlightSource
+import so.oxy.bloom.ui.galleryCanvasAlpha
+import so.oxy.bloom.ui.galleryDetailsAlpha
 import so.oxy.bloom.ui.galleryFlightFrame
+import so.oxy.bloom.ui.galleryLanding
+import so.oxy.bloom.ui.gallerySideWidth
 import kotlin.math.abs
 
 private var failed = 0
@@ -72,9 +76,32 @@ fun main() {
     galleryFlightFrame(400f, 800f, 360f, 360f, null, 12f, false, 0.5f, dragX = 40f, dragY = 80f, dragScale = 0.8f, fallbackScale = 0.5f),
     GalleryFlightFrame(20f, 40f, 0.65f),
   )
+  expect("square clear of the toolbar", galleryLanding(800f, 380f, 100f, 68f, 1f), GalleryFlightFrame(0f, 0f, 1f))
+  expect("only top in the way", galleryLanding(800f, 640f, 100f, 60f, 1f), GalleryFlightFrame(0f, 20f, 1f))
+  expect("only caption in the way", galleryLanding(800f, 640f, 60f, 100f, 1f), GalleryFlightFrame(0f, -20f, 1f))
+  expect("tall photo", galleryLanding(800f, 750f, 100f, 130f, 1f), GalleryFlightFrame(0f, -15f, 0.76f))
+  expect("halfway to the safe edge", galleryLanding(800f, 750f, 100f, 130f, 0.5f, 30f), GalleryFlightFrame(0f, 10f, 620f / 750f))
+  expect("strip hidden", galleryLanding(800f, 750f, 100f, 130f, 0f, 30f), GalleryFlightFrame(0f, 35f, 670f / 750f))
+  for (step in 0..100) {
+    val frame = galleryLanding(2400f, 2304f, 331f, 278f, step / 100f, 84f)
+    val y = 1200f + frame.y
+    check(y - 1152f * frame.scale >= 330.99f && y + 1152f * frame.scale <= 2316.01f)
+  }
+  // A portrait leaves room for the title and filmstrip beside it. A wider
+  // picture, a cutout eating that space, or a phone upright keeps two rows.
+  check(gallerySideWidth(844f, 390f, 0.5f, 208) == 324)
+  check(gallerySideWidth(844f, 390f, 1.5f, 208) == 0)
+  check(gallerySideWidth(844f, 390f, 1f, 228) == 0)
+  check(gallerySideWidth(390f, 844f, 0.5f, 208) == 0)
+  for (step in 0..100) {
+    val progress = step / 100f
+    check(galleryCanvasAlpha(progress) == 1f || galleryDetailsAlpha(progress) == 0f)
+  }
+  check(galleryCanvasAlpha(0f) == 0f && galleryDetailsAlpha(1f) == 1f)
+  check(galleryDetailsAlpha(0.9f) in 0.49f..0.51f)
   if (failed > 0) {
     println("gallery-flight-conformance: $failed of $cases cases differ")
     kotlin.system.exitProcess(1)
   }
-  println("gallery-flight-conformance: $cases cases match gallery.ts")
+  println("gallery-flight-conformance: $cases frames match gallery.ts, side clearance and label fades passed")
 }

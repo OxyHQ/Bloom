@@ -39,5 +39,8 @@ fn a_top_toolbar_over_media_takes_its_tone() {
         ),
         "{text}"
     );
+    assert!(text.contains("topToolbarPlacement = ChromePlacement.overlay"), "{text}");
+    // A change of ink, even at runtime, must not change the screen's insets.
+    assert!(!text.contains("topToolbarOverMedia"), "{text}");
     assert!(text.contains("tone = TopToolbarTone.onImage, scrollEdge = ScrollEdge.none"), "{text}");
 }

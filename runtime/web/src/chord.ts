@@ -74,22 +74,25 @@ function parseKey(text: string): string | null {
   const lower = text.toLowerCase();
   if (lower === 'space') return ' ';
   if (lower === 'plus') return '+';
-  return NAMED_BY_LOWER.get(lower) ?? ALIASES[lower] ?? null;
+  return NAMED_BY_LOWER.get(lower) ?? (Object.hasOwn(ALIASES, lower) ? ALIASES[lower] : null);
 }
 
 /** A chord from its declared text, or null when the text is not one. */
 export function parseChord(text: string): Chord | null {
-  const match = /^((?:\s*[A-Za-z]+\s*\+)*)\s*(.+?)\s*$/.exec(text);
-  if (!match) return null;
+  // The final + can be the key itself. Consume each modifier once, even when
+  // a caller supplied malformed text with a long run of whitespace.
+  const source = text === ' ' ? 'Space' : text.trim();
   const chord = { key: '', mod: false, ctrl: false, alt: false, shift: false, meta: false };
-  for (const part of (match[1] ?? '').split('+')) {
-    const name = part.trim().toLowerCase();
-    if (!name) continue;
-    const modifier = MODIFIERS[name as keyof typeof MODIFIERS];
-    if (!modifier) return null;
-    chord[modifier] = true;
+  let start = 0;
+  while (start < source.length) {
+    const end = source.indexOf('+', start);
+    if (end < 0 || end === source.length - 1) break;
+    const name = source.slice(start, end).trim().toLowerCase();
+    if (!Object.hasOwn(MODIFIERS, name)) return null;
+    chord[MODIFIERS[name as keyof typeof MODIFIERS]] = true;
+    start = end + 1;
   }
-  const key = parseKey(match[2] ?? '');
+  const key = parseKey(source.slice(start).trim());
   if (key === null) return null;
   chord.key = key;
   return chord;

@@ -4,6 +4,16 @@ import Testing
 @testable import BloomUI
 
 @Suite struct ColorParameterTests {
+  @Test func clearInkNeverRequiresAPaletteEntry() {
+    let absent = BloomPalette.unresolved
+    let clear = BloomRGBA(red: 0, green: 0, blue: 0, alpha: 0)
+    #expect(absent.resolved(.clear) == clear)
+    #expect(absent.resolved(.transparent) == clear)
+    let tint = BloomColor(hex: "#336699")
+    let wash = absent.resolved(BloomColor(mix: .clear, with: tint, by: 0.5))
+    #expect(wash == absent.resolved(tint.opacity(0.5)))
+  }
+
   @Test func islandInkAndLiteralColoursPaintTheSameAsTheirSource() throws {
     let palette = BloomPalette(scheme: .dark) { _ in BloomRGBA(red: 0, green: 1, blue: 0) }
     let ink = try JSONDecoder().decode(BloomColor.self, from: Data(#""muted/25""#.utf8))

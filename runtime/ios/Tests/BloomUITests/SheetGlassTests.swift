@@ -141,6 +141,10 @@ private struct LitButtons: View {
     .padding(40)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(SwiftUI.Color.black)
+    // AppKit's cacheDisplay can return an empty bitmap for layer-backed SwiftUI buttons.
+    // Rasterize the source row alone. The live sheet and its material stay outside the
+    // group so the backdrop cannot flatten both decoration samples to the same colour.
+    .drawingGroup()
     .bloomSheetHost()
   }
 }

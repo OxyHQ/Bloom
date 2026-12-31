@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -68,10 +69,11 @@ fun Checkbox(
   val off = disabled || field?.disabled == true
   val on = isOn.get()
   val marked = on || indeterminate
+  val touch = adaptiveTouch
   val box = when (size) {
     ControlSize.xs -> 12.dp
     ControlSize.sm -> 14.dp
-    ControlSize.md -> 16.dp
+    ControlSize.md -> if (touch) 20.dp else 16.dp
     ControlSize.lg, ControlSize.xl -> 20.dp
   }
   val gap = when (size) {
@@ -115,7 +117,14 @@ fun Checkbox(
   val hasText = name.isNotEmpty() || description != null
   // The box sits centred on the label's first line.
   val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { labelType.lineHeight.toDp() }
-  Row(modifier.then(press), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
+  // Reserve the target in the layout so the neighbouring editor and this
+  // checkbox have disjoint touch bounds even when the row has no label.
+  val target = if (touch) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier
+  Row(
+    modifier.then(press).then(target),
+    horizontalArrangement = if (touch && !hasText) Arrangement.Center else Arrangement.spacedBy(gap),
+    verticalAlignment = if (touch && !hasText) Alignment.CenterVertically else Alignment.Top,
+  ) {
     CheckboxBox(box, marked, indeterminate, tint, off, Modifier.padding(top = if (hasText) ((lineHeight - box) / 2).coerceAtLeast(0.dp) else 0.dp))
     if (hasText) {
       Column {

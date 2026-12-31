@@ -9,6 +9,7 @@ import {
   m$frame,
   m$cutout,
   m$grow,
+  m$lines,
   m$id,
   mount,
   ScrollView,
@@ -18,6 +19,7 @@ import {
   ZStack,
 } from '../index';
 import { el } from '../core';
+import { childrenChanged, coveredChanged, COVERED } from '../marks';
 
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 let dispose: (() => void) | undefined;
@@ -119,6 +121,22 @@ test('a stack with a Spacer, a child that grows and one that is the column wide 
   );
 });
 
+test('a truncation limit preserves intrinsic trailing alignment, an explicit flexible frame fills', async () => {
+  let time!: HTMLElement;
+  let wide!: HTMLElement;
+  let minimum!: HTMLElement;
+  dispose = mount(() => {
+    time = HStack(m$lines(Text('14:00'), 1));
+    wide = HStack(m$frame(Text('ok'), { maxWidth: 'full' }));
+    minimum = HStack(m$frame(Text('ok'), { minWidth: 'full' }));
+    return VStack(time, wide, minimum);
+  }, host);
+  await settle();
+  expect(time.classList.contains('bl-holds-full-width')).toBe(false);
+  expect(wide.classList.contains('bl-holds-full-width')).toBe(true);
+  expect(minimum.classList.contains('bl-holds-full-width')).toBe(true);
+});
+
 test('a stack loses the mark of a Spacer taken out of it', async () => {
   const [spaced, setSpaced] = $signal(true);
   let row!: HTMLElement;
@@ -172,6 +190,54 @@ test('the root says what its view is: one that fills the height bounds the page,
   dispose();
   dispose = mount(() => VStack(Text('a page')), host);
   await settle();
+  expect(document.documentElement.classList.contains('bl-bounded')).toBe(false);
+});
+
+test('only the visible screen through boxless navigation and groups bounds the page', async () => {
+  const stack = el('div', 'bl-navigation-stack');
+  const screens = el('div', 'bl-navigation-screens');
+  const active = el('div', 'bl-navigation-screens bl-navigation-screen');
+  const group = el('div', 'bl-group-contents');
+  host.append(stack);
+  stack.append(screens);
+  screens.append(active);
+  active.append(group);
+  childrenChanged(host);
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(false);
+
+  // The app becomes ready inside a mounted route.
+  group.append(m$frame(VStack(Text('inbox')), { maxHeight: 'full' }));
+  childrenChanged(group);
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(true);
+  expect(document.documentElement.classList.contains('bl-bounded')).toBe(true);
+  active.setAttribute(COVERED, '');
+  active.hidden = true;
+  coveredChanged();
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(false);
+  expect(document.documentElement.classList.contains('bl-bounded')).toBe(false);
+  active.removeAttribute(COVERED);
+  active.hidden = false;
+  coveredChanged();
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(true);
+
+  // A tab bar makes its stack a column with its own height.
+  stack.classList.add('bl-navigation-tabs');
+  childrenChanged(stack);
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(false);
+});
+
+test('a panel in an ordinary column does not bind a scrolling page to the viewport', async () => {
+  dispose = mount(
+    () => VStack(Text('above'), m$frame(VStack(Text('panel')), { maxHeight: 'full' })),
+    host,
+  );
+  await settle();
+  expect(host.classList.contains('bl-root-fill')).toBe(false);
   expect(document.documentElement.classList.contains('bl-bounded')).toBe(false);
 });
 

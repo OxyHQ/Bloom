@@ -268,7 +268,7 @@ internal fun <T : Identifiable> PagedList(
     }
   }
   // The page it rests on keeps its place when rows come or go before it.
-  val anchor = remember(state) { arrayOfNulls<String>(1) }
+  val anchor = remember(state) { arrayOfNulls<Any>(1) }
   LaunchedEffect(items) {
     val key = anchor[0] ?: return@LaunchedEffect
     val index = items.indexOfFirst { it.id == key }

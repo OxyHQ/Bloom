@@ -407,17 +407,82 @@ const injected = new Map<string, string>();
 const recipeOf = new Map<string, Recipe>();
 let next = 0;
 
-/**
- * Adds the paints of `palette` to the page, once, under a scope name the view carries (`data-bloom-scope`),
- * and returns the name: its variables (the engine's, the `--color-*` aliases left out: the DOM does not read
- * them) and the paints `domStyleParts` bakes (surfaces, dialogs, menus, every button style and tone).
- */
+// An unopened popover can own dozens of palette previews. A scope name is
+// cheap, a style sheet for all six surface levels of every control is not.
+// Track the live roots, including copies made by portals. A move in one batch
+// keeps the same sheet and never changes the order between nested scopes.
+type ScopePaint = { palette: Palette; style?: HTMLStyleElement; users: number };
+const paints = new Map<string, ScopePaint>();
+const attached = new WeakMap<Element, string>();
+let styleObserver: MutationObserver | undefined;
+const scopeSelector = '[data-bloom-scope]';
+
+function updateStyles(records: MutationRecord[]) {
+  const changed = new Set<Element>();
+  function collect(node: Node) {
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    if (attached.has(element) || element.hasAttribute('data-bloom-scope')) changed.add(element);
+    if (element.childElementCount) {
+      for (const child of element.querySelectorAll(scopeSelector)) changed.add(child);
+    }
+  }
+  for (const record of records) {
+    if (record.type === 'attributes') changed.add(record.target as Element);
+    else {
+      record.removedNodes.forEach(collect);
+      record.addedNodes.forEach(collect);
+    }
+  }
+  const unused = new Set<ScopePaint>();
+  for (const element of changed) {
+    const before = attached.get(element);
+    const name = element.isConnected ? element.getAttribute('data-bloom-scope') : null;
+    if (before === name) continue;
+    if (before) {
+      const old = paints.get(before);
+      if (old && --old.users === 0) unused.add(old);
+      attached.delete(element);
+    }
+    if (!name) continue;
+    const paint = paints.get(name);
+    if (!paint) continue;
+    attached.set(element, name);
+    ++paint.users;
+    if (!paint.style) paint.style = paletteStyle(name, paint.palette);
+  }
+  for (const paint of unused) {
+    if (paint.users) continue;
+    paint.style?.remove();
+    paint.style = undefined;
+  }
+}
+
 function scopeOf(recipe: Recipe, palette: Palette): string {
   const key = keyOf(recipe);
   const held = injected.get(key);
   if (held) return held;
   const name = `scope-${++next}`;
+  injected.set(key, name);
   recipeOf.set(name, recipe);
+  const paint: ScopePaint = { palette, users: 0 };
+  paints.set(name, paint);
+  // Without @scope the original insertion order breaks specificity ties.
+  if (!supportsScope() || typeof MutationObserver === 'undefined') {
+    paint.style = paletteStyle(name, palette);
+  } else if (!styleObserver) {
+    styleObserver = new MutationObserver(updateStyles);
+    styleObserver.observe(globalThis.document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-bloom-scope'],
+    });
+  }
+  return name;
+}
+
+function paletteStyle(name: string, palette: Palette): HTMLStyleElement {
   const root = `[data-bloom-scope="${name}"]`;
   const doc = globalThis.document;
   const variables = (mode: Mode) =>
@@ -426,24 +491,18 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
         ([k]) => k.startsWith('--') && !k.startsWith('--color-'),
       ),
     );
-  const parts = (button?: { style: string; tone: string }) =>
-    domStyleParts(
-      {
-        spec: DOM_PAINT_SPEC as never,
-        theme: palette.theme,
-        active: { mode: 'system', root, button, scope: true },
-      },
-      engine as never,
-    );
   const css = [
-    // The variables per mode, as the page's `:root` carries them.
     scopedModes(
       modeRules((r) => r, variables),
       root,
     ),
-    ...parts(),
-    ...DOM_PAINT_SPEC.buttonStyle.flatMap((style) =>
-      DOM_PAINT_SPEC.tone.flatMap((tone) => parts({ style, tone })),
+    ...domStyleParts(
+      {
+        spec: DOM_PAINT_SPEC as never,
+        theme: palette.theme,
+        active: { mode: 'system', root, scope: true, complete: true },
+      },
+      engine as never,
     ),
   ]
     .map((part) => (supportsScope() ? nearestScopeWins(part, root) : part))
@@ -452,8 +511,7 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
   style.setAttribute('data-bloom-scope-style', name);
   style.textContent = css;
   doc.head.appendChild(style);
-  injected.set(key, name);
-  return name;
+  return style;
 }
 
 /**
@@ -666,9 +724,9 @@ function applyColour(target: HTMLElement): void {
 }
 
 /**
- * A screen's colour (Bloom `Screen`'s `colorPreset` / `seed`) reaches past the screen: its panel, and, outside a Deck, the shell around it (the
- * page: sidebar, bars and background), restored when the screen leaves. In a Deck each panel keeps its own, so a profile opened in one panel
- * colours that panel alone; a dialog's screen colours its dialog alone. The claim is the screen's, laid over what its targets own and taken back with it.
+ * A screen lends its palette to its panel and, by default, to the page behind it.
+ * Deck, PanelRow, dialogs and AppShell with independentPanelColors keep claims local.
+ * When the screen leaves, each target recovers its original palette.
  */
 interface Claim extends Recipe {
   targets?: HTMLElement[];
@@ -736,7 +794,13 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
   // A dialog is its screens' panel and keeps their colour to itself (the kit's `DialogFrame` `colorPreset`): the page behind it keeps its own.
   const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel, .bl-dialog');
   const targets = panel ? [panel] : [];
-  if (!host.closest('.bl-deck-panel, .bl-dialog')) {
+  // Side-by-side ShellPanels own their screens independently. A release or profile
+  // may change the colour of its own toolbar, never the sidebar or the next panel.
+  if (
+    !host.closest(
+      '.bl-deck-panel, .bl-dialog, [data-bl-id="app-shell-panels"], [data-bl-id="app-shell-panel-colors"]',
+    )
+  ) {
     // The shell takes it: the page, and every view around the screen that has a colour of its own (the app's root view says its own preset), which would
     // otherwise keep reading its variables under the page's and leave the sidebar, the rail and the bars in the app's colour.
     targets.push(doc.documentElement);

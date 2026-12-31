@@ -1,0 +1,342 @@
+/// A floating inspector leaves the canvas visible underneath. A short, wide
+/// window puts the inspector at the side even if it is a landscape phone.
+public struct CanvasPanelLayout {
+  public let width: Double
+  public let height: Double
+  public let safe: EdgeInsets
+  public var panelExpanded: Bool = false
+  /// Natural height of the content to show before expansion, including controls.
+  /// A zero height selects the standard browsing detent.
+  public var previewHeight: Double = 0.0
+  /// Optional shorter group for phones where the whole preview would
+  /// leave too little of the canvas visible.
+  public var compactPreviewHeight: Double = 0.0
+
+  /// A short, self-contained page can also use its natural height at the side.
+  public var contentHeight: Double = 0.0
+
+  /// A side panel leaves the canvas reachable at either detent.
+  public var coversCanvas: Bool {
+    panelExpanded && !side
+  }
+
+  public var side: Bool {
+    let available = width - safe.leading - safe.trailing
+    return available >= 720.0 ||
+      (available >= 560.0 && height < 480.0) ||
+      (available >= 460.0 && height < 380.0)
+  }
+
+  public var gutter: Double {
+    side && height >= 480.0 ? 16.0 : 8.0
+  }
+
+  public var panelWidth: Double {
+    let available = width - safe.leading - safe.trailing
+    if side {
+      let narrow = available < 560.0 || height < 300.0
+      return min(368.0, max(narrow ? 248.0 : 284.0, available * 0.42))
+    }
+    return max(1.0, available - 2.0 * gutter)
+  }
+
+  public var openHeight: Double {
+    let room = max(1.0, height - safe.top - max(safe.bottom, gutter) - gutter)
+    if !side { return room }
+    let limit = min(room, max(880.0, panelWidth * 2.5))
+    return contentHeight > 0.0 ? min(limit, max(244.0, contentHeight)) : limit
+  }
+
+  private var standard: Double {
+    min(openHeight, min(396.0, max(244.0, openHeight * 0.56)))
+  }
+
+  /// The largest preview that still leaves room for the canvas controls.
+  /// It depends only on the window, never on the current sheet height.
+  public var previewLimit: Double {
+    if side { return openHeight }
+    return max(standard, min(openHeight * 0.8, openHeight - 108.0))
+  }
+
+  public var restingHeight: Double {
+    if side { return openHeight }
+    if previewHeight <= 0.0 && contentHeight <= 0.0 { return standard }
+    // A compact page includes the handle above its own header. Long
+    // pages reveal at most one extra row until the reader asks for more.
+    let page = min(standard + 64.0, contentHeight + 16.0)
+    // Allow one extra control row before falling back to the shorter group.
+    let compact = compactPreviewHeight > 0.0 && previewHeight > min(previewLimit, standard + 48.0)
+    let preview = compact ? min(previewHeight, compactPreviewHeight) : previewHeight
+    let target = preview > 0.0 ? preview : page
+    return min(previewLimit, max(min(standard, 244.0), target))
+  }
+
+  public var travel: Double {
+    max(1.0, openHeight - restingHeight)
+  }
+
+  /// Change the inspector's frame without reconstructing its search field
+  /// or losing a scroll position during a drag.
+  public func panelHeight(_ fraction: Double, folded: Double = 0.0, summary: Double = 0.0) -> Double {
+    if side { return openHeight }
+    let lower = max(0.0, restingHeight - max(0.0, summary))
+    let raised = min(openHeight, restingHeight + travel * max(0.0, min(1.0, fraction)))
+    return raised - lower * max(0.0, min(1.0, folded))
+  }
+
+  /// Space for floating controls above the resting inspector, with a gutter
+  /// at both ends. The height stays constant while dragging the handle.
+  public func toolHeight(visible: Bool) -> Double {
+    let edge = insets(visible: visible)
+    return max(0.0, height - edge.top - edge.bottom - 2.0 * gutter)
+  }
+
+  /// The unobscured region at rest. Expansion is transient and never moves a
+  /// map or restarts a canvas gesture as the finger lifts the inspector.
+  public func insets(visible: Bool) -> EdgeInsets {
+    let covered = visible && side ? panelWidth + gutter : 0.0
+    let raised = visible && !side ? restingHeight : 0.0
+    return EdgeInsets(
+      top: safe.top,
+      leading: safe.leading + covered,
+      bottom: max(safe.bottom, gutter) + raised,
+      trailing: safe.trailing,
+    )
+  }
+}
+
+/// Panel measurements are an environment value, so a change of window or
+/// keyboard height updates dependent views without replacing the panel.
+private let emptyPanelLayout = CanvasPanelLayout(
+  width: 0.0,
+  height: 0.0,
+  safe: EdgeInsets(top: 0.0, leading: 0.0, bottom: 0.0, trailing: 0.0),
+)
+public let canvasPanelLayout = EnvironmentKey("canvasPanelLayout", default: emptyPanelLayout)
+
+// A scroll and its grip use the same spans. Only an inspector's own
+// scroll can hand off a downward pull at the beginning of its content.
+private struct CanvasPull {
+  let tray: TrayState
+  let span: Double
+  let below: Double
+  let onHide: () -> Void
+
+  @MainActor
+  func move(_ y: Double, restoring: Bool = false) {
+    tray.move(y, span: span, below: below, fromSummary: restoring)
+  }
+
+  @MainActor
+  func finish(_ y: Double, velocity: Double) {
+    tray.finish(y, velocity: velocity, span: span, below: below, onHide: onHide)
+  }
+}
+
+private let noCanvasPull: CanvasPull? = none
+private let canvasPull = EnvironmentKey("canvasPull", default: noCanvasPull)
+
+/// Place directly inside a custom inspector's ScrollView. PanelScroll
+/// already supplies it. The list keeps upward drags and all scrolled drags.
+public struct CanvasPanelContent: View {
+  public let content: View
+  @Environment(\.canvasPull) private var pull
+
+  public var body: some View {
+    if let pull {
+      VStack(alignment: .leading, spacing: .none) { content }
+      .frame(width: .full)
+      .drag(.vertical) { drag in pull.move(drag.y) }
+      .onDragEnded { drag in pull.finish(drag.y, velocity: drag.velocityY) }
+      .dragFromScrollTop(true)
+      .mouseDrags(false)
+    } else {
+      content
+    }
+  }
+}
+
+/// Blend the inspector into its restore action in the last row of travel.
+private func panelVisibility(_ amount: Double) -> Opacity {
+  if amount <= 0.0 { return .transparent }
+  if amount < 0.15 { return "10" }
+  if amount < 0.25 { return "20" }
+  if amount < 0.35 { return "30" }
+  if amount < 0.45 { return "40" }
+  if amount < 0.55 { return .half }
+  if amount < 0.65 { return "60" }
+  if amount < 0.75 { return "70" }
+  if amount < 0.85 { return "80" }
+  if amount < 0.95 { return "90" }
+  return .opaque
+}
+
+/// A continuous canvas with a movable bottom panel or a floating sidebar.
+/// The canvas receives the same insets used to place its sibling panel.
+/// Only the panel scrolls. The canvas keeps its identity across detents.
+public struct CanvasPanels: View {
+  public let tray: TrayState
+  public let visible: Bool
+  public let canvasLabel: String
+  public let expandLabel: String
+  public let collapseLabel: String
+  public let onHide: () -> Void
+  /// A full-bleed cover can run behind the handle.
+  public var underHandle: Bool = false
+  /// Measure only an intrinsic group inside the scroller. Measuring the
+  /// viewport itself would feed the result of a drag back into its span.
+  public var previewHeight: Double = 0.0
+  /// Optional shorter group for phones where the whole preview would
+  /// leave too little of the canvas visible.
+  public var compactPreviewHeight: Double = 0.0
+  /// Some inspectors need the first intrinsic group measured before
+  /// showing a resting sheet. Side and expanded panels already know their size.
+  public var waitsForPreview: Bool = false
+  /// Fit a self-contained PanelScroll without a footer. Keep a full-height
+  /// workspace while filtering a changing list or editing a search field.
+  public var fitsContent: Bool = false
+  /// A compact way to restore the inspector when it is dismissed.
+  public var summary: ((Bool) -> View)? = none
+  /// The height of the restore action at rest. A large pill is 52 points.
+  public var summaryHeight: Double = 52.0
+  /// Supply to let the user pull the summary back into the inspector.
+  public var onShow: (() -> Void)? = none
+  public let canvas: (CanvasPanelLayout) -> View
+  public let tools: (CanvasPanelLayout) -> View
+  public let content: View
+  @Environment(\.safeAreaInsets) private var safe: EdgeInsets
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var fit = PanelScrollSize()
+  @State private var width = 0.0
+  @State private var height = 0.0
+
+  public var body: some View {
+    let layout = CanvasPanelLayout(
+      width: width,
+      height: height,
+      safe: safe,
+      panelExpanded: visible && tray.fraction >= 1.0,
+      previewHeight: previewHeight,
+      compactPreviewHeight: compactPreviewHeight,
+      contentHeight: fitsContent ? fit.height : 0.0,
+    )
+    let side = layout.side
+    let collapsed = summary == none ? 0.0 : max(0.0, summaryHeight)
+    let below = side ? 0.0 : max(0.0, layout.restingHeight - collapsed)
+    let pull = CanvasPull(tray: tray, span: layout.travel, below: below, onHide: onHide)
+    let extent = layout.panelHeight(tray.fraction, folded: tray.folded, summary: collapsed)
+    // Even a short window starts fully visible. Only motion below rest blends
+    // the last control row into the summary.
+    let remaining = (1.0 - tray.folded) * max(1.0, below / 72.0)
+    let blend = !visible ? 1.0 : (side ? 0.0 : max(0.0, 1.0 - remaining))
+    let covered = layout.coversCanvas
+    let measuring = waitsForPreview && !side && !covered && previewHeight <= 0.0
+    ZStack {
+      // Scope visibility to the canvas group. On iOS, applying a visible
+      // state directly to descendants can expose decorative tiles above
+      // the inspector's buttons to accessibility hit testing.
+      canvas(layout)
+      .role(.region)
+      .label(canvasLabel)
+      .accessibilityHidden(covered)
+      .allowsHitTesting(!covered)
+      if height > 0.0 && width > 0.0 {
+        if !covered {
+          VStack(alignment: .trailing, spacing: .none) { tools(layout) }
+          .padding(.trailing, layout.gutter + safe.trailing)
+          .padding(.top, layout.gutter + safe.top)
+          .layerAlignment(x: 1.0, y: 0.0)
+        }
+        if visible {
+          // Keep the panel mounted across window and keyboard changes. The
+          // bottom inset is consumed here once for the whole inspector.
+          VStack(spacing: .none) {
+            // Below rest, move the intact viewport with the finger. The
+            // mask reveals the canvas without squeezing either toolbar.
+            VStack(spacing: .none) {
+              ZStack {
+                // The inspector already lies inside the safe edges of its canvas.
+                PanelRow(edgeToEdge: true) { content }
+                .environment(canvasPanelLayout, layout)
+                .environment(canvasPull, side ? none : pull)
+                .environment(fittingPanel, fitsContent ? fit : none)
+                .padding(.top, side || underHandle ? 0.0 : 16.0)
+                .frame(width: .full, height: .full)
+                if !side {
+                  // A full touch target without a second row above the toolbar.
+                  VStack(spacing: .none) {
+                    Button(
+                      VStack(alignment: .center, spacing: .none) {
+                        HStack {}
+                        .frame(width: "44", height: .xs)
+                        .background(underHandle ? .white : .muted)
+                        .corner(.full)
+                        .opacity(.half)
+                      }
+                        .padding(.top, .sm)
+                        .padding(.bottom, .xxxl)
+                        .frame(width: "96", height: "44"),
+                    )
+                    .style(.plain)
+                    .size(.xs)
+                    .frame(width: "96", height: "44")
+                    .label(tray.expanded ? collapseLabel : expandLabel)
+                    .onPress { tray.snap(!tray.expanded) }
+                    .drag(.vertical) { drag in pull.move(drag.y) }
+                    .onDragEnded { drag in pull.finish(drag.y, velocity: drag.velocityY) }
+                  }
+                  .frame(width: "96", height: "44")
+                  .layerAlignment(x: 0.5, y: 0.0)
+                }
+              }
+              .frame(width: layout.panelWidth, height: layout.panelHeight(tray.fraction))
+              .shrink(.never)
+            }
+            .frame(width: layout.panelWidth, height: extent)
+            .background(.card)
+            .corner(.xxxl)
+            .clipped()
+            .padding(.leading, safe.leading + layout.gutter)
+            .padding(.top, side ? safe.top + layout.gutter : 0.0)
+            .padding(.bottom, max(0.0, layout.gutter - safe.bottom))
+            .safeAreaPadding(.bottom)
+          }
+          // Keep layout observers mounted. The first usable frame already
+          // keeps both toolbars aligned with the scroll port.
+          .opacity(measuring ? .transparent : panelVisibility(1.0 - blend))
+          .allowsHitTesting(!measuring)
+          .accessibilityHidden(measuring)
+          .layerAlignment(x: 0.0, y: side ? 0.0 : 1.0)
+        }
+        if let summary, !visible || blend > 0.0 || tray.restoring {
+          VStack(alignment: .leading, spacing: .none) { summary(side) }
+          .frame(width: layout.panelWidth)
+          .padding(.leading, safe.leading + layout.gutter)
+          .padding(.top, side ? safe.top + layout.gutter : 0.0)
+          .padding(.bottom, side ? 0.0 : max(safe.bottom, layout.gutter))
+          .opacity(panelVisibility(blend))
+          .accessibilityHidden(visible)
+          .allowsHitTesting(!visible || tray.restoring)
+          .drag(.vertical) { drag in
+            if !side, let onShow {
+              pull.move(drag.y, restoring: true)
+              if !visible { onShow() }
+            }
+          }
+          .onDragEnded { drag in
+            if tray.restoring { pull.finish(drag.y, velocity: drag.velocityY) }
+          }
+          .layerAlignment(x: 0.0, y: side ? 0.0 : 1.0)
+        }
+      }
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+    .onLayout { event in
+      width = event.nativeEvent.layout.width
+      height = event.nativeEvent.layout.height
+    }
+    .task { tray.show() }
+    .task(id: reduceMotion) { tray.reduceMotion = reduceMotion }
+  }
+}

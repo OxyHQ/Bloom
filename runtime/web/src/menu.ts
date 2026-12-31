@@ -29,10 +29,11 @@ import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
 import { choosingMenuItem } from './navigation';
+import { offerMenuOrigin } from './glass-presentation';
 import { GlyphMetaChevronleftpano, GlyphMetaChevronrightpano } from './glyphs';
 import type { DestinationAvatarValue } from './bottom-bar';
 import { Avatar, Skeleton } from './display';
-import { ownCall } from './environment';
+import { applyAdaptiveControls, ownCall } from './environment';
 import { Icon, own, type BloomElement } from './nodes';
 import { bloomWord, nameWithWord } from './bloom-words';
 import { $v, onCleanup, type Value, callback } from './reactive';
@@ -74,6 +75,7 @@ function selectionOf(row: Row): SectionElement | null {
  */
 export function Item(title: Value<string>): BloomElement {
   const row: Row = el('div', 'bl-menu-item');
+  applyAdaptiveControls(row);
   row.setAttribute('role', 'menuitem');
   row.tabIndex = -1;
   const text = el('span', 'bl-menu-text');
@@ -316,6 +318,8 @@ export interface MenuPanelOptions {
   readonly anchor: HTMLElement;
   /** The control that opens it: told it is expanded, and given focus back as the panel closes. */
   readonly control: () => HTMLElement;
+  /** A context menu belongs to an existing control, which keeps its own appearance and expanded state. */
+  readonly contextual?: boolean;
   /** The person closed it (a press outside, Escape, a row chosen): its owner closes it. */
   readonly dismiss: () => void;
   /** It closed with the layer it is in; `dismissed` when the person closed that layer. */
@@ -391,6 +395,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     for (const section of panel.querySelectorAll<SectionElement>('.bl-menu-section'))
       section.$mark?.();
     syncTint();
+    panel.style.removeProperty('visibility');
     const control = o.control();
     const Observer = control.ownerDocument.defaultView?.MutationObserver;
     if (Observer) {
@@ -398,10 +403,12 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
       tintObserver.observe(control, { attributes: true, attributeFilter: ['class', 'style'] });
     }
     floating = openFloating({
-      anchor,
+      // Keyboard context menus follow the focused row. A pointer supplies its own point.
+      anchor: o.contextual && pendingEdge ? control : anchor,
       trigger: control,
       panel,
       minWidth: o.minWidth ?? MIN_WIDTH,
+      ...(o.contextual ? { morph: false } : {}),
       ...(o.anchorPresses ? { anchorPresses: true } : {}),
       dismiss: o.dismiss,
       closeWithOwner: (dismissed) => {
@@ -409,7 +416,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
         o.closedWithOwner(dismissed);
       },
     });
-    control.setAttribute('aria-expanded', 'true');
+    if (!o.contextual) control.setAttribute('aria-expanded', 'true');
     list.scrollTop = 0;
     if (pendingEdge) land(pendingEdge);
     pendingEdge = null;
@@ -530,6 +537,8 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     const node = el('div', 'bl-menu-list bl-menu-level');
     const back = el('div', 'bl-menu-item bl-menu-back') as Row;
     back.setAttribute('role', 'menuitem');
+    // A submenu is opened after the trigger's environment has gone out of scope.
+    back.toggleAttribute('data-adaptive-controls', from.hasAttribute('data-adaptive-controls'));
     back.tabIndex = -1;
     back.appendChild(Icon(GlyphMetaChevronleftpano));
     const text = el('span', 'bl-menu-text');
@@ -568,7 +577,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     tintObserver = undefined;
     const closing = floating;
     floating = null;
-    o.control().setAttribute('aria-expanded', 'false');
+    if (!o.contextual) o.control().setAttribute('aria-expanded', 'false');
     const move = pendingMove;
     pendingMove = undefined;
     closing?.close(move);
@@ -584,6 +593,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
       return;
     }
     const section = selectionOf(row);
+    if (!row.$keepOpen) offerMenuOrigin(o.control(), panel);
     choosingMenuItem(
       () => {
         if (section && row.$tag !== undefined) void section.$selection?.[1](row.$tag);
@@ -798,8 +808,10 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
         else if (!control.hasAttribute('aria-label')) control.setAttribute('aria-label', l);
       }),
     testID: (v: Value<string>) => bind(v, (id) => panel.setAttribute('data-testid', id)),
-    // `.menuStyle(.dropdown)`: on the web every menu is Bloom's dropdown.
-    menuStyle: () => {},
+    menuStyle: (v: Value<string>) =>
+      bind(v, (style) => {
+        panel.classList.toggle('bl-menu-prominent', style === 'prominent');
+      }),
     // `.menuWidth(361)`: the panel's own width, in place of its content's.
     menuWidth: (v: Value<number>) =>
       bind(v, (w) => {

@@ -7,10 +7,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   $nodes,
+  $provide,
   $r,
   $signal,
   Action,
   ActionBar,
+  defineEnvironment,
   m$active,
   m$activeIcon,
   m$axis,
@@ -45,6 +47,40 @@ function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void
 const compact = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n));
 
 describe('ActionBar', () => {
+  it('shares the adaptive target with counted buttons and reserves the trailing action', async () => {
+    const mode = defineEnvironment('adaptiveControls', false);
+    const [enabled, change] = $signal(true);
+    const { host, dispose } = mounted(() =>
+      $provide([[mode, enabled]], () =>
+        m$trailing(
+          ActionBar(
+            Action('M0 0', 'Like', 246),
+            Action('M0 0', 'Reply', 28),
+            Action('M0 0', 'Repost', 17),
+            Action('M0 0', 'Share'),
+          ),
+          Action('M0 0', 'Save'),
+        ),
+      ),
+    );
+    try {
+      const bar = host.querySelector('.bl-actionbar');
+      if (!bar) throw new Error('Missing action bar');
+      const buttons = [...bar.querySelectorAll('button.bl-action')];
+      expect(buttons).toHaveLength(5);
+      expect(bar.hasAttribute('data-adaptive-controls')).toBe(true);
+      expect(buttons.every((b) => b.hasAttribute('data-adaptive-controls'))).toBe(true);
+      expect(bar.querySelector('.bl-actionbar-trailing > button')).toBe(buttons[4]);
+      expect(buttons.map((b) => b.textContent)).toEqual(['246', '28', '17', '', '']);
+      change(false);
+      await Promise.resolve();
+      expect(host.querySelector('[data-adaptive-controls]')).toBeNull();
+      expect([...bar.querySelectorAll('button')]).toEqual(buttons);
+    } finally {
+      dispose();
+    }
+  });
+
   it('writes every count through its format (25360 is 25.4K), and a count of 0 only with showZeroCounts', () => {
     const { host, dispose } = mounted(() =>
       m$countFormat(
@@ -323,8 +359,8 @@ describe('Action', () => {
       m$onPress(ActionBar(m$onPress(Action('M0 0', 'Like'), like), Action('M0 0', 'Share')), row),
     );
     const actions = host.querySelectorAll<HTMLElement>('.bl-action');
-    actions[0].click();
-    actions[1].click();
+    expect(actions).toHaveLength(2);
+    actions.forEach((action) => action.click());
     await Promise.resolve();
     expect(like).toHaveBeenCalledTimes(1);
     expect(row).not.toHaveBeenCalled();

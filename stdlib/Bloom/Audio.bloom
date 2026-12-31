@@ -55,6 +55,11 @@ public struct RecordedAudio: Equatable {
   public let mimeType: String
   /// How long it lasts, in milliseconds.
   public let durationMs: Int
+
+  /// Release the local recording after the last draft or player using it is gone.
+  public func release() {
+    PickedDocument(url: url, name: name, size: size, mimeType: mimeType).release()
+  }
 }
 
 /// The microphone: `start` it, `stop` it for the clip.
@@ -64,6 +69,7 @@ public final class AudioRecorder {
   /// The runtime's recorder.
   public let session: RecorderSession
   private let onLevel: (Double) -> Void
+  private var generation = 0
 
   /// `onLevel` hears the voice's level while it records; `maxDuration` (seconds) ends a recording by itself.
   public init(onLevel: (Double) -> Void, maxDuration: Int = 300) {
@@ -73,11 +79,15 @@ public final class AudioRecorder {
 
   /// Asks for the permission when it can be asked, then starts recording.
   public func start() async -> RecorderStart {
+    generation += 1
+    let active = generation
     let answer = await Permissions.request(.microphone)
+    if active != generation { return .unavailable }
     if answer == .blocked { return .blocked }
     if answer != .granted { return .denied }
     do {
       try await recorderStart(self.session, self.onLevel)
+      if active != generation { return .unavailable }
       self.isRecording = true
       return .started
     } catch {
@@ -99,6 +109,7 @@ public final class AudioRecorder {
 
   /// Ends the recording and throws the clip away.
   public func cancel() {
+    generation += 1
     self.isRecording = false
     recorderCancel(self.session)
   }

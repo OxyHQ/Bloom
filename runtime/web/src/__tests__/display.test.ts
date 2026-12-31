@@ -235,6 +235,42 @@ describe('Avatar', () => {
     }
   });
 
+  it('loads bundled names under the app base and keeps unresolved file IDs local', () => {
+    const runtime = globalThis as { __bloomApp?: unknown };
+    const previous = runtime.__bloomApp;
+    try {
+      runtime.__bloomApp = { base: '/chat', resources: { speaker: 'resources/alba.webp' } };
+      expect(drawn(() => Avatar('speaker', { name: 'Alba' }))).toContain(
+        'src="/chat/resources/alba.webp"',
+      );
+      for (const id of ['opaque-file-id', 'constructor']) {
+        const html = drawn(() => Avatar(id, { name: 'Alba' }));
+        expect(html).toContain('>A<');
+        expect(html).not.toContain('<img');
+      }
+    } finally {
+      if (previous === undefined) delete runtime.__bloomApp;
+      else runtime.__bloomApp = previous;
+    }
+  });
+
+  it('keeps the decoded image across relabelling, sizing and tint changes', async () => {
+    const [name, rename] = $signal('Alba');
+    const face = Avatar(
+      '/alba.jpg',
+      $r(() => ({ name: name() })),
+    );
+    const image = face.querySelector('img');
+    expect(image).toBeTruthy();
+    rename('Alba Ríos');
+    await Promise.resolve();
+    expect(face.getAttribute('aria-label')).toBe('Alba Ríos');
+    expect(face.querySelector('img')).toBe(image);
+    m$size(face, 32);
+    m$tint(face, 'accent');
+    expect(face.querySelector('img')).toBe(image);
+  });
+
   it('draws the person glyph again once a picture goes, and the picture once it comes', async () => {
     const [src, setSrc] = $signal<string>('https://example.com/a.png');
     const host = document.createElement('div');

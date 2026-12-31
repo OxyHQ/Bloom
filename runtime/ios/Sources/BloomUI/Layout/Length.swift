@@ -37,6 +37,11 @@ extension Tokens {
       self.measure = measure
     }
 
+    /// A named size in an app scale can store points or a percentage.
+    /// A conditional with a built-in token needs one length on both sides.
+    public init(resolving points: Double) { self.init(points: points) }
+    public init(resolving length: Self) { self = length }
+
     /// Points.
     public init(points: Double) {
       self.init(token: points.rounded() == points && abs(points) < 1e15 ? String(Int(points)) : String(points), measure: .points(points))

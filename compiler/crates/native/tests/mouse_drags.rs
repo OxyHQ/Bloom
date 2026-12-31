@@ -52,3 +52,24 @@ fn the_runtimes_drag_leaves_a_mouses_press_when_told() {
     .expect("LayerGestures.kt");
     assert!(kt.contains("if (!mouse && down.type == PointerType.Mouse) return@awaitEachGesture"), "{kt}");
 }
+
+#[test]
+fn the_parent_owns_range_selection_while_rows_only_label_their_keys() {
+    let text = emit(
+        "selection",
+        r#"VStack { Text("First").selectionItem("first") }.onSelectionDrag { id, phase in if id == "first" && phase == "began" { travel = 1.0 } }"#,
+    );
+    assert_eq!(text.matches(".bloomOnSelectionDrag(").count(), 1, "{text}");
+    assert!(text.contains(".bloomSelectionItem(\"first\")"), "{text}");
+    assert!(text.contains("id, phase ->"), "{text}");
+}
+
+#[test]
+fn the_same_drawer_can_hand_the_drag_to_its_scroll_view() {
+    let text = emit(
+        "scroll-top",
+        "Text(\"photos\").dragFromScrollTop(travel > 0.0).drag(.vertical) { d in travel = d.y }",
+    );
+    assert!(text.contains(".bloomDrag(axis = \"vertical\", fromScrollTop = "), "{text}");
+    assert!(text.contains("travel > 0.0"), "{text}");
+}

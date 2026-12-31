@@ -1,0 +1,66 @@
+/// An ordered selection independent of the current filter, album and presentation.
+public func togglingPhoto(_ key: String, in selection: [String], limit: Int) -> [String] {
+  if selection.contains(key) { return selection.filter { art in art != key } }
+  if selection.count >= limit { return selection }
+  return selection + [key]
+}
+
+/// A square picker with three columns by default. The caller supplies asset names or local URIs
+/// and the accessible name for each action. A filtered row keeps its ordinal.
+public struct PhotoGrid: View {
+  public let images: [String]
+  public var columns: Int = 3
+  public let selection: [String]
+  public let limit: Int
+  public let label: (String) -> String
+  public let onChange: ([String]) -> Void
+  /// A non-interactive mark opposite the ordinal, such as a favourite or media type.
+  /// Include its meaning in the tile's label.
+  public var decoration: ((String) -> View)? = none
+
+  public var body: some View {
+    Grid {
+      for key in images {
+        let number = (selection.firstIndex(where: { art in art == key }) ?? -1) + 1
+        MediaCard(
+          label: label(key),
+          onPress: { onChange(togglingPhoto(key, in: selection, limit: limit)) },
+          corner: .none,
+        ) {
+          Image(key)
+          .contentFit(.cover)
+          .frame(width: .full)
+          .aspectRatio(1.0)
+          .clipped()
+          .overlay(
+            Group { if let decoration { decoration(key).accessibilityHidden(true) } },
+            .bottomLeading,
+          )
+          .overlay(
+            Group {
+              if number > 0 {
+                HStack(alignment: .center, spacing: .none) {
+                  Text(String(number)).weight(.bold).font(.sm).foreground(.onPrimary)
+                }
+                .justify(.center)
+                .frame(width: .xxl, height: .xxl)
+                .background(.primary)
+                .corner(.full)
+                .padding(.xxs)
+                .background(.surface)
+                .corner(.full)
+                .padding(.sm)
+              }
+            },
+            .bottomTrailing,
+          )
+        }
+        .disabled(number == 0 && selection.count >= limit)
+        .id(key)
+      }
+    }
+    .fixedColumns(max(1, columns))
+    .spacing(.xxs)
+    .frame(width: .full)
+  }
+}

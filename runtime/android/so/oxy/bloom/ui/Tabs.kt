@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -315,6 +316,7 @@ fun TabItem(
     modifier
       .then(TabValue(value))
       .clickable(interactionSource = null, indication = null) { select() }
+      .then(if (adaptiveTouch) Modifier.sizeIn(minWidth = ChromeMetrics.touchTarget, minHeight = ChromeMetrics.touchTarget) else Modifier)
       // The trigger's own padding (Tabs.tsx's `GEOMETRY`), inside its press.
       .padding(horizontal = geometry.paddingX, vertical = geometry.paddingY),
     contentAlignment = Alignment.Center,

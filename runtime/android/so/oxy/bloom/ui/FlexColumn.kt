@@ -92,8 +92,13 @@ fun FlexColumn(
         accY += gapU
         continue
       }
+      // A fixed .shrink(.never) frame may extend beyond a clipped column. Give just
+      // that frame its own height. Flexible and scrolling children still need a bound.
+      val item = items[i]
+      val fixed = if (item?.shrink == 0f) item.grid.outerFrame?.height else null
       val room = if (boundedH) (maxH - used).coerceAtLeast(0) else Constraints.Infinity
-      measure(i, cross.copy(maxHeight = room))
+      val limit = if (fixed != null && fixed.value.isFinite()) maxOf(room, kotlin.math.ceil(fixed.toPx()).toInt()) else room
+      measure(i, cross.copy(maxHeight = limit))
       used += placeables[i]!!.height
       accY += unroundedH[i] + gapU
     }

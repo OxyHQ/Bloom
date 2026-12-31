@@ -39,6 +39,35 @@ describe('.cutout', () => {
     dispose();
   });
 
+  it('keeps the hole of a story ring centred inside the offset cutout for its badge', () => {
+    const { host, dispose } = mounted(() =>
+      m$cutout(VStack(m$cutout(VStack(Text('ring')), { diameter: 64 })), {
+        diameter: 20,
+        x: 56,
+        y: 56,
+        over: { lowerBound: 0, upperBound: 100 },
+        scale: 0.8,
+        dx: 8,
+        dy: 4,
+      }),
+    );
+    const [badge, ring] = host.querySelectorAll<HTMLElement>('.bl-cutout');
+    const defaults = rule().match(/\.bl-cutout\s*\{([^}]*)\}/)?.[1];
+    for (const [name, value] of Object.entries({
+      x: '50%',
+      y: '50%',
+      'to-s': '1',
+      'to-dx': '0px',
+      'to-dy': '0px',
+    })) {
+      const key = `--bl-cut-${name}`;
+      expect(badge!.style.getPropertyValue(key)).not.toBe('');
+      expect(ring!.style.getPropertyValue(key)).toBe('');
+      expect(defaults).toContain(`${key}: ${value};`);
+    }
+    dispose();
+  });
+
   it('places the circle and links it to the scroll as a .scrollLinked view moves', () => {
     const { host, dispose } = mounted(() =>
       m$cutout(VStack(Text('band')), {

@@ -11,6 +11,17 @@
 // Each backend plays it as it plays a timed motion: the web as the browser's transition over `cubic-bezier(x1, y1, x2, y2)`
 // for `duration` milliseconds after `wait`, Compose as a `tween` over `CubicBezierEasing`, SwiftUI as `timingCurve`.
 
+extern module "./runtime" {
+  private func displayFrameMs() async throws -> Double
+}
+
+/// Waits for the next display frame. The monotonic timestamp is in milliseconds.
+/// Use differences between these timestamps to settle an interactive gesture,
+/// including when the display changes its refresh rate or misses a frame.
+public func nextDisplayFrame() async throws -> Double {
+  try await displayFrameMs()
+}
+
 /// A timing: `duration` milliseconds over the cubic-bezier `curve` (`[x1, y1, x2, y2]`, CSS's and SwiftUI's control
 /// points), starting `wait` milliseconds after the change it plays.
 public struct Animation: Equatable {

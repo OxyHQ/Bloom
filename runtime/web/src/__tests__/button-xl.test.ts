@@ -10,6 +10,7 @@ import {
   m$frame,
   m$label,
   m$iconOnly,
+  m$iconSize,
   HStack,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
@@ -86,4 +87,16 @@ test('`.iconOnly()` marks a button whose glyph is drawn by something other than 
   expect(m$iconOnly(wrapped(), false).classList.contains('bl-button-icon-only')).toBe(false);
   // The rule that sets the glyph of the rung names the marked button's icons, at any depth.
   expect(STYLESHEET).toMatch(/\.bl-button-xl\.bl-button-icon-only \.bl-icon\{--bl-icon: ?24px/);
+});
+
+test('an explicit button glyph size follows its token independently of the hit target', () => {
+  const button = m$iconSize(circle('xl'), '2xl');
+  expect(button.classList.contains('bl-button-xl')).toBe(true);
+  expect(button.style.getPropertyValue('--bl-button-glyph')).toBe('32px');
+  expect(button.hasAttribute('data-icon-size')).toBe(true);
+  m$iconSize(button, 22);
+  expect(button.style.getPropertyValue('--bl-button-glyph')).toBe('22px');
+  m$iconSize(button, Number.NaN);
+  expect(button.hasAttribute('data-icon-size')).toBe(false);
+  expect(button.style.getPropertyValue('--bl-button-glyph')).toBe('');
 });

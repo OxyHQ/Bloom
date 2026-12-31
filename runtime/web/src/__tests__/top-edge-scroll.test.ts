@@ -146,7 +146,7 @@ describe.each([
     const frames = sheet.keyframes.get('bl-edge-in');
     expect([...frames!.keys()]).toEqual(['from', 'to']);
     expect(frames!.get('from')!.get('--bl-edge-progress')).toBe('0');
-    expect(frames!.get('to')!.get('--bl-edge-progress')).toBe('1');
+    expect(frames!.get('to')!.get('--bl-edge-progress')).toBe('0.65');
     const { screen, dispose } = around('deck', profile());
     const bar = toolbarOf(screen);
     expect(resolve(sheet, bar, 'animation')).toBe('bl-edge-in linear both');
@@ -182,9 +182,9 @@ it('tracks the nearest pane without a CSS timeline, including reversal and clean
   await settled();
   expect(read()).toBe('0');
   move(36);
-  expect(read()).toBe('0.5');
+  expect(read()).toBe('0.325');
   move(100);
-  expect(read()).toBe('1');
+  expect(read()).toBe('0.65');
   move(-2);
   expect(read()).toBe('0');
   dispose();
@@ -202,7 +202,7 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       expect(resolve(sheet, toolbarOf(screen), '--bl-edge-length')).toBeUndefined();
       for (const offset of [0, 1, 10, 20, 23, 36, 54, 71, 72, 470, 48, 12, 0]) {
         expect(radius(sheet, screen, { scroller: offset, page: offset })).toBeCloseTo(
-          Math.min(1, offset / 72),
+          0.65 * Math.min(1, offset / 72),
           5,
         );
       }
@@ -231,12 +231,12 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       const { screen, dispose } = around(host, profile());
       expect(matching(sheet, toolbarOf(screen)).length).toBeGreaterThan(0);
       expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBe(0);
-      expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBe(0.5);
-      expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBe(1);
-      expect(radius(sheet, screen, { scroller: 400, page: 400 })).toBe(1);
+      expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBe(0.325);
+      expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBe(0.65);
+      expect(radius(sheet, screen, { scroller: 400, page: 400 })).toBe(0.65);
       // the host says whose scroll it is: the page's where the document scrolls, the screen's scroller everywhere else (a Deck panel and the compact pane)
-      expect(radius(sheet, screen, { scroller: 72, page: 0 })).toBe(host === 'document' ? 0 : 1);
-      expect(radius(sheet, screen, { scroller: 0, page: 72 })).toBe(host === 'document' ? 1 : 0);
+      expect(radius(sheet, screen, { scroller: 72, page: 0 })).toBe(host === 'document' ? 0 : 0.65);
+      expect(radius(sheet, screen, { scroller: 0, page: 72 })).toBe(host === 'document' ? 0.65 : 0);
       dispose();
     });
 
@@ -313,11 +313,13 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
   const sheet = sheetFor(STYLESHEET);
 
   it.each(['always', 'none', 'soft', 'softToolbar'])(
-    '`%s` has no animation and keeps its whole edge',
+    '`%s` has no animation and uses its stationary edge',
     (edge) => {
       const { screen, dispose } = around('deck', profile(edge));
       expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
-      expect(resolve(sheet, toolbarOf(screen), '--bl-edge-fade-alpha')).toBeUndefined();
+      expect(resolve(sheet, toolbarOf(screen), '--bl-edge-fade-alpha')).toBe(
+        edge === 'always' ? '0.65' : undefined,
+      );
       dispose();
     },
   );
@@ -337,8 +339,8 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
     expect(resolve(sheet, toolbarOf(screen), 'background-color')).toBeUndefined();
     expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBeCloseTo(0.65);
-    expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBeCloseTo(0.825);
-    expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBe(1);
+    expect(radius(sheet, screen, { scroller: 36, page: 36 })).toBeCloseTo(0.65);
+    expect(radius(sheet, screen, { scroller: 72, page: 72 })).toBeCloseTo(0.65);
     dispose();
   });
 });

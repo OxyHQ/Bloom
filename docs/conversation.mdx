@@ -1,33 +1,49 @@
 ---
 title: Conversation
-description: BloomUI's one conversation screen — the thread's bubbles, its day labels, the list that opens at the newest line, the long-press menu, the messaging bar and the toolbar — that Gemies' AI chats and Allo's encrypted chats both draw.
+description: Build a chat from a shared list, reader, toolbar, messages and editor. Keep account data, routes and delivery in the host app.
 order: 99
 ---
 
 # Conversation
 
-`Conversation` is BloomUI's conversation as one module (`ui/Sources/Conversation`, `import Conversation`): what a person reads and
-writes in, whoever is on the other side. Gemies' chats (a gemie, a group, Alia) and Allo's chats (a person, end to end encrypted;
-Mention's `/chat` shows them too) draw it, so the two look and behave the same. The Gemies chat is the reference: its thread was
-measured against the original app, and this module is that thread, moved here unchanged.
+Import `Conversation` from BloomUI to build a chat. The Studio sample and AlloSDK
+use the same Bloom sources for direct messages and groups. Gemies also uses
+the virtual list, transcript and reply components for streaming conversations.
 
-## Why
+## Connecting a reader
 
-Allo's migration plan (Allo `docs/bloom-migration.md`, "One implementation per concept") said the generic chat pieces would be
-extracted from `GemiesSDK` into Bloom, never copied. AlloSDK's conversation was built before that extraction, on Bloom's built-in
-`MessageBubble` and `Composer` nodes, so it drew a different bubble (shape, colours, runs), no day labels, no long-press menu, a
-different toolbar and an attach button that the `chat` layout never drew. Two implementations of one concept drift; this module is
-the one.
+1. Give `ThreadPanels` the list, detail and their toolbars. Use `threadSplit()`
+   to decide when to show both panes. Compact navigation uses Back. A wide reader
+   can hide and reveal the list without leaving the conversation.
+2. Give `ConversationScreen` a stable room identifier, unique line IDs and a row
+   builder. Use `conversationPageToolbar` for the title and the actions that the
+   host implements. Changing the selection keeps the same list.
+3. Map messages to `ConversationMessage`. Pass a `portrait` for a group,
+   `inlineContent` for a voice note or `media` for a photo. Pass `entering` only
+   for an arrival. Loading history should never replay a send animation.
+4. Put `ConversationInput` in one panel toolbar. If the host already owns the
+   pane and the reader switches between search, selection and composition,
+   `PanelTabs(content: reader, actions: controls)` provides the dock. The reader
+   needs no placeholder tab bar or extra bottom padding.
+
+The host supplies the draft binding, localized labels, attachment state and send
+callback. `ConversationInputMedia` connects capture and preview to the host.
+Changing `conversationId` discards a recording in progress. After handoff the
+host owns the clip or captured image. Keep fixtures outside the SDK and app.
 
 ## What it holds
 
 | Piece | What it draws |
 | --- | --- |
+| `ConversationFavorites`, `ConversationFavoritePortrait` | A pinned grid sized by the list column. The host supplies the room IDs, portraits, unread state and selection action. |
+| `ConversationScreen`, `conversationPageToolbar` | A reading pane with one top toolbar, virtualized history, selection and optional search result. |
+| `ConversationMessage`, `MessageBalloon`, `ConversationPhoto` | One direct or group turn, including its run, quote, optional media, delivery footer, entrance and context menu. |
+| `ConversationInput`, `ConversationInputLabels`, `ConversationInputMedia` | A draft, reply, attachments and optional camera and voice controls in a single panel toolbar. |
 | `ConversationLines` | The thread's list: a `VirtualList` in the reading column (`CONVERSATION_LINE_WIDTH`, 664), opened at the newest line and following it as it grows, the earlier pages' line at the top (`ConversationHistory`), a tail slot after the last line (a reply arriving, typing, a failure); the theme's background behind, or the animated colour field where the app opts in (`ambient: true`, Gemies). |
 | `ConversationReveal` | A line `ConversationLines(reveal:)` brings into view and marks (find in the thread, a search result, the source a reply quotes): scrolled to the list's top and ringed in the accent (2, 4 out, a 16 corner: an outline, which moves nothing); `held: true` keeps the mark while the reveal is the list's (find's current match), else it fades after `CONVERSATION_REVEAL_MARK_MS` (1600); a new `token` reveals the same line again. One `.bloom` source: the web, Android and iOS. |
 | `ThreadBubble` | One message: the person's bubble at the end (the theme's primary), the other side's at the start (the popover surface), 4/5 of the column at most, its place in a run (`continues`), the quote it replies to, the reactions under it, the hover actions, the selection mark. The words are the caller's (`content`); given the message's `words`, one to three emoji alone are drawn large with no bubble (`JumboEmoji`). Only `mine`, `continues` and `content` are required: a quote, reactions, actions, selection and the presses are drawn only when given (`ThreadBubble(mine: true, continues: false, content: { … })`). |
 | `ThreadReplyIdentity`, `ThreadWorking`, `ThreadDots`, `ThreadSkeleton`, `ConversationSkeleton`, `TurnStatusLine` | A name over a run, "is typing" with its dots, the thread while it loads (never a spinner). |
-| `ChatTranscript`, `visitDateBreaks`, `threadDayLabel`, `continuesAuthor` | The day label on its glass capsule, where a day (or an hour of silence) starts, its words, and when a message continues its author's run. |
+| `ChatTranscript`, `visitDateBreaks`, `threadDayLabel`, `continuesAuthor` | A centered date on its own row or above a message. The helpers determine the date text and author runs. |
 | `ConversationTurnMenu` | The long press of a message: the quick reactions, Reply, Copy, the app's own rows, Select. Each is offered only when the caller handles it. |
 | `ReplyActions`, `ReplyActionWords`, `replyActionKinds` | The row under a reply: copy, read aloud, the two votes (the cast one pressed), regenerate, share, and the app's own rows behind "more", in that order. Each is the one Button, round and plain, named for assistive technology; one the caller leaves out is not drawn. |
 | `ConversationBar`, `ConversationReplyBar` | The messaging bar, the screen's bottom toolbar: a notice line (with an action), the quote being replied to, and the app's `Composer` in the reading column. |
@@ -43,11 +59,16 @@ the one.
 
 ## Runs and spacing
 
-As iMessage and WhatsApp draw a thread: a sender's messages a few minutes apart at most (`CONVERSATION_RUN_WINDOW`, 3 minutes) are one
-run, and one rule, `conversationGap`, gives every line the space above it from the spacing scale: `2xs` inside a run, `sm` on a change of
-sender, `lg` above a separator (a day's label, the start of another conversation of the thread) and under it. A bubble's corners are
-round outside and tight (`xsPlus`) where it meets its run's neighbours, on its sender's side (`conversationRunSide`), drawn with
-`.corner` by side: `.corner(.xl).corner(.xsPlus, .trailing)`, a later side over an earlier one on the web, Android and iOS.
+The host groups consecutive messages from a sender. `CONVERSATION_RUN_WINDOW`
+is three minutes. `ConversationMessage` reserves the portrait column while the
+run continues. It draws the portrait and a balloon tail at the end of a run.
+Use `ChatTranscript(label: day, style: .plain)` for a separately keyed date or
+pass `date:` to the message that opens that day, once per break.
+
+`ThreadBubble` is the grouped-corner variant used by broadcast posts and
+streamed replies. `conversationGap` supplies `2xs` within a run, `sm` on a speaker
+change and `lg` around a separator. `conversationRunSide` tightens the corners
+on the sender's side.
 
 ## Rules
 
@@ -78,3 +99,109 @@ arrive: its arrow alone, its words the button's label, and "new messages" with i
 that scroll. On the web it is CSS (`scroll-initial-target`, `overflow-anchor` while the end is in view) and, for a screen drawn after the page
 loaded, the scroll restoration that places every screen; Android lays the list out reversed; iOS takes SwiftUI's `defaultScrollAnchor`. A
 thread is its screen's root (Allo's device notices are its `header`), so it is the screen's scroll.
+
+## Floating over a conversation
+
+The composer fills the available conversation column up to `CONVERSATION_COLUMN`.
+Keep the draft, its file drop target and any `Composer` suggestions inside that
+column so that the width is independent of the placeholder or suggestion text.
+
+Give `ShellPanel` a full-height conversation and its `bottomToolbar`. On Android and the web the panel
+measures the visible toolbar, including the reply, attachment and editor. Messages can pass
+behind it. The last line has room to clear it. A reader at the end follows the end while a
+reader further up keeps their place.
+
+```swift
+import AppShell
+import ChatComposer
+import Conversation
+
+ShellPanel(bottomToolbar: {
+  ConversationBar(
+    reply: reply,
+    cancelReplyLabel: cancelLabel,
+    onCancelReply: clearReply,
+    composer: {
+      IslandRow {
+        Button(Icon(.add)).shape(.circle).label(addLabel).onPress { attach() }
+        ChatComposer($draft, { placeholder: hint, layout: "pill", onSend: send })
+      }
+    },
+  )
+}) {
+  thread().frame(width: .full, height: .full)
+}
+```
+
+Inside the panel toolbar, `ConversationBar` puts a notice or reply on glass. An optional
+`attachment` shares the reply row with its own dismiss action. In a short web panel Bloom
+places a stacked portrait beside the title and caps the editor at one or two visible lines.
+The field scrolls to reach longer drafts. Existing callers providing an overlay of their own
+can keep using `ConversationBar(floating: true)`.
+
+## Selecting a message
+
+`MessageBalloon` uses `.primary` with `.onPrimary` for outgoing messages and
+`.mutedFill` with `.foreground` for incoming ones. Leave `fill` and `ink` unset to
+follow the panel's palette. The tail and the lifted preview use the same colours.
+A `MessageReaction` also follows the panel's primary colour by default.
+
+Use [`MessageContextMenu`](bloom-language-nodes.mdx#messagecontextmenu) on the bubble or
+photo. Give each message a stable identity and its own presentation binding. The renderer
+lifts a non-interactive preview to a modal layer while keeping the message in the list.
+The preview keeps its width when it fits. In a short landscape viewport the actions can
+move beside it. A standalone image scales to fit above the actions. A long text preview
+or an image with a caption keeps its own scroll region. The picker shares the glass and
+focus group of the quick reactions, moving into the row when the message needs its width.
+
+```swift
+let actions = [
+  MessageMenuAction(label: replyLabel, icon: .replyLine, onPress: reply),
+  MessageMenuAction(label: copyLabel, icon: .fileCopy, startsGroup: true, onPress: copy),
+]
+MessageLine(mine: mine, group: isGroup, endsRun: last, portrait: portrait) {
+  MessageContextMenu(
+    MessageBalloon(mine: mine, tail: last) { Text(text) },
+    actions,
+    {
+      label: menuLabel,
+      reactionLabel: reactLabel,
+      reactions: ["❤️", "👍", "👎", "😂", "‼️", "❓", "😍"],
+      selected: reaction,
+      mine: mine,
+      onReact: react,
+    },
+  )
+  .label(text)
+  .presented($choosing)
+}
+```
+
+- A group uses the same outside column for every incoming line. Set `endsRun` and
+  `tail` on its last message. The portrait travels with the selected line.
+- On Android and the web, hold a message to open the menu. Drag to a reaction and
+  release to choose it. A tap can open a photo via `onOpen`.
+- On the web, secondary click or Shift+F10 also opens the menu. The arrow keys
+  move between choices. Escape returns focus to the message.
+- The application stores the chosen emoji. Use a `MessageReaction` in the outside
+  corner of the bubble to open the same menu again with `choosing = true`. Leave
+  it out while choosing. To offer more emoji, give `picker` a `MessageReactionPicker`
+  with a label and a content builder. Build an `EmojiPanel` there and set `choosing`
+  to false when the reader picks an emoji. Its optional `labels` map localizes the categories.
+  The grid fits up to eight columns in its own space. Use the left and right arrow keys on a
+  category to change it, then Tab to enter the grid.
+- For multiple selection, pass `selecting` and a decorative `selectionControl` to
+  `MessageLine`. The mark occupies the portrait column in a group. A direct
+  incoming message moves the inset from its trailing edge to its leading edge.
+  Text keeps its measure in both cases, so a range stays under the pointer.
+- Give the menu `selection: selecting ? marked : none` and let `onOpen` toggle
+  the mark before considering the normal action (opening a photo, for example).
+  The same focus target reports its pressed state. The row's `.onTap` can
+  handle the space around it without introducing another keyboard stop.
+  Give a visible `MessageReaction` the same `selecting` value to remove its
+  separate focus stop and let its press toggle the mark while selecting.
+- A [range selection host](app-shell-panels.mdx#selecting-rows-by-touch) owns a
+  primary hold. The menu remains available on a regular tap, secondary click,
+  Shift+F10 or a toolbar action for the single selected message. Keep the draft
+  in the thread model when switching the toolbar to the selection actions.
+- `ConversationTurnMenu` remains available for chats using an ordinary context menu.

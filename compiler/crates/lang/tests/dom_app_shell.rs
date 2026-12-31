@@ -64,10 +64,11 @@ fn the_app_shell_draws_on_the_dom() {
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column beside framed
-    // panels, with its protected zone, and beside flat ones) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not
-    // hidden by a variant: below `lg` it is never made.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 6, "{}", out.code);
+    // Only the bounded context column hides below lg. The bounded sidebar can
+    // present a rail and must keep focus while its width changes. The sticky
+    // column, both framed cards and both document columns still use lg.
+    assert!(out.code.contains("contextColumn && (!viewport$observed().wide)"), "{}", out.code);
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
     assert!(out.code.contains("\"app-shell-context-frame\""), "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.

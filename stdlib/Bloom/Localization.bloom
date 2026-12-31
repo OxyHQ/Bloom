@@ -158,6 +158,8 @@ public enum CommonString {
   case nameMenu
   case closeMenu
   case closeMediaViewer
+  case previousItem
+  case nextItem
   case live
 }
 
@@ -215,6 +217,8 @@ extension String {
     case .nameMenu: return localize("bloom.nameMenu", args, none, none, "{name} menu")
     case .closeMenu: return localize("bloom.closeMenu", args, none, none, "Close menu")
     case .closeMediaViewer: return localize("bloom.closeMediaViewer", args, none, none, "Close media viewer")
+    case .previousItem: return localize("bloom.previousItem", args, none, none, "Previous item")
+    case .nextItem: return localize("bloom.nextItem", args, none, none, "Next item")
     case .live: return localize("bloom.live", args, none, none, "LIVE")
     }
   }

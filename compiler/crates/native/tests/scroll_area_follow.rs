@@ -14,7 +14,7 @@ fn package(platform: &str) -> std::path::PathBuf {
     .expect("manifest");
     std::fs::write(
         module.join("Out.bloom"),
-        "let OUTPUT_HEIGHT = 240.0\n\npublic struct Out: View {\n  let text: String\n  @State var away = false\n  @State var jump = false\n  var body: some View {\n    VStack {\n      ScrollArea { Text(text) }\n        .frame(maxHeight: OUTPUT_HEIGHT)\n        .defaultScrollAnchor(.bottom)\n        .onAwayFromBottom { now in away = now }\n        .scrollToEnd($jump)\n      if away { Button(\"Jump to latest\").onPress { jump = true } }\n    }\n  }\n}\n",
+        "let OUTPUT_HEIGHT = 240.0\n\npublic struct Out: View {\n  let text: String\n  @State var away = false\n  @State var jump = false\n  var body: some View {\n    VStack {\n      ScrollArea { Text(text) }.axis(.horizontal).scrollButtons()\n      ScrollArea { Text(text) }\n        .frame(maxHeight: OUTPUT_HEIGHT)\n        .defaultScrollAnchor(.bottom)\n        .onAwayFromBottom { now in away = now }\n        .scrollToEnd($jump)\n      if away { Button(\"Jump to latest\").onPress { jump = true } }\n    }\n  }\n}\n",
     )
     .expect("source");
     root
@@ -28,6 +28,7 @@ fn kotlin_follows_the_end_with_the_runtimes_scroll_area() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(!text.contains("scrollButtons"), "{text}");
     assert!(text.contains("defaultScrollAnchor = ScrollAnchor.bottom"), "{text}");
     assert!(text.contains("onAwayFromBottom = "), "{text}");
     assert!(text.contains("scrollToEnd = "), "{text}");
@@ -41,6 +42,7 @@ fn swift_follows_the_end_with_the_runtimes_scroll_area() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{problems:?}");
     let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(!text.contains("scrollButtons"), "{text}");
     assert!(text.contains(".defaultScrollAnchor(.bottom)"), "{text}");
     assert!(text.contains(".onAwayFromBottom"), "{text}");
     assert!(text.contains(".scrollToEnd($jump)"), "{text}");

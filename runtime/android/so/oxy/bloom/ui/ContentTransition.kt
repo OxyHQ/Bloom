@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 
 /** How a text's change rolls in: the whole text (`roll`), or each character that changed (`numeric`). */
 enum class ContentTransition { roll, numeric }
@@ -61,9 +63,18 @@ internal fun RollingText(
     state.text = text
     state.value = value
   }
-  val glyphs: List<String> =
+  val glyphs = remember(text, mode) {
     if (mode == ContentTransition.numeric) text.codePoints().toArray().map { String(Character.toChars(it)) } else listOf(text)
-  Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
+  }
+  // A numeric transition splits one aligned line into glyphs. Align the line as a whole.
+  val alignment = when (style.textAlign) {
+    TextAlign.Center -> Arrangement.Center
+    TextAlign.End -> Arrangement.End
+    TextAlign.Left -> Arrangement.Absolute.Left
+    TextAlign.Right -> Arrangement.Absolute.Right
+    else -> Arrangement.Start
+  }
+  Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }, horizontalArrangement = alignment) {
     var inPrefix = mode == ContentTransition.numeric
     glyphs.forEachIndexed { i, glyph ->
       // Negative keys reserve the leading slots for the prefix so a new place can't take its currency symbol.

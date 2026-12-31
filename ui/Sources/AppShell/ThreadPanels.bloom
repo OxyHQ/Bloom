@@ -1,0 +1,189 @@
+import Sidebar
+import SwipeActions
+
+private let noReaderTray: TrayState? = none
+/// A host can lend the detail its accessory across split and compact navigation.
+public let readerAccessory = EnvironmentKey("readerAccessory", default: noReaderTray)
+
+/// An optional companion to a conversation or message. The reader stays
+/// mounted across width changes. The same content fills a compact window.
+public struct ThreadInspector {
+  public let title: String
+  public let closeLabel: String
+  public let isPresented: Bool
+  public let onClose: () -> Void
+  public let content: () -> View
+}
+
+private let inspectorWidth = 336.0
+/// Without navigation, allow the list, 408 points for the reader, and three
+/// gutters. A labelled rail owns the leading gutter and leaves 344 for the reader.
+/// Use this same decision for the list controls and the selected reader.
+/// A short landscape phone still reads one full-width pane. Wide windows
+/// can retain their columns even when the user reduces their height.
+public func threadSplit() -> Bool {
+  Viewport.shared.fits(threadColumnWidth() + 408.0 + 24.0) &&
+    (Viewport.shared.wide || Viewport.shared.fitsHeight(480.0))
+}
+
+/// A four-column layout keeps at least 380 points for the reader. The
+/// navigation column already includes the space leading into the list.
+public func threadListFitsWithInspector(navigation: Bool = false) -> Bool {
+  let reader = navigation ? 380.0 + SIDEBAR_LABELED_RAIL_WIDTH : 396.0
+  let insets = navigation ? 24.0 : 32.0
+  return Viewport.shared.fits(threadColumnWidth() + reader + inspectorWidth + insets)
+}
+
+/// An inspector needs its own room before the sidebar can expand again.
+/// The automatic fold never modifies the person's collapse preference.
+public func panelExpansionWidth(inspecting: Bool = false) -> Double {
+  let all = sidebarWidth(.md, collapsed: false) + broadListWidth + 396.0 + inspectorWidth + 24.0
+  return inspecting ? all : broadWorkspaceWidth
+}
+
+/// The same bounded list and reading pane for messages and mail. Navigation
+/// state lives outside the panes, including when a narrower window hides one.
+public struct ThreadPanels: View {
+  @State private var swipes = SwipeRows()
+  @State private var room = 0.0
+  /// A divider in a two-column workspace. A compact reader or an inspector
+  /// keeps its own layout without writing back to the user's preference.
+  public var resize: PanelResize? = none
+  public let split: Bool
+  public let reading: Bool
+  /// Clear the selection after a compact reader has completed Back.
+  public var onClose: (() -> Void)? = none
+  /// A host which automatically selects a conversation on wide screens
+  /// remembers the visible reader if the window folds down to a single pane.
+  public var onShowReader: (() -> Void)? = none
+  public var docked: Bool = false
+  public var hideList: Bool = false
+  public var navigation: PanelNavigation? = none
+  public let list: () -> View
+  public let detail: () -> View
+  public var inspector: ThreadInspector? = none
+  /// Each toolbar follows its pane. A compact window shows only the visible pane's controls.
+  public var listBottomToolbar: (() -> View)? = none
+  /// The detail's accessory follows it from the split into native history.
+  @Environment(\.readerAccessory) private var readerTray: TrayState?
+  public var bottomToolbar: (() -> View)? = none
+
+  public var body: some View {
+    let inspecting = inspector?.isPresented == true
+    let beside = split && inspecting
+    let stacked = usesReaderHistory && !split && onClose != none
+    let compact = !split && inspecting
+    let showingList = !split && !reading
+    let hasToolbar = showingList ? listBottomToolbar != none : bottomToolbar != none
+    let withNavigation = split && navigation != none
+    let divider = split && !hideList && !inspecting ? resize : none
+    PanelRow(
+      docked: docked,
+      onSplitWidth: divider == none ? none : { width in if room != width { room = width } },
+      edgeToEdge: !split,
+      navigation: navigation,
+      expandFrom: panelExpansionWidth(inspecting: beside && !hideList),
+    ) {
+      if split &&
+        !hideList &&
+        (!beside || threadListFitsWithInspector(navigation: withNavigation)) {
+        ShellPanel(bottomToolbar: listBottomToolbar) { list() }
+        .frame(width: divider?.current(room) ?? threadColumnWidth(), height: .full)
+        .shrink(.never)
+        if let divider {
+          PanelGrip(resize: divider, room: room)
+          .alignSelf(.stretch)
+          .id("app-shell-resize")
+        }
+      }
+      if stacked, let close = onClose {
+        CompactReader(
+          reading: reading,
+          onClose: close,
+          list: { ShellPanel(bottomToolbar: listBottomToolbar) { list() } },
+          detail: { ShellPanel(bottomToolbar: bottomToolbar, accessory: readerTray) { detail() } },
+          inspector: inspector,
+        )
+        .frame(width: .full, height: .full)
+      } else {
+        ShellPanel(
+          content: Group { if showingList { list() } else { detail() } },
+          bottomToolbar: hasToolbar ? {
+            Group {
+              if showingList {
+                if let listBottomToolbar { listBottomToolbar() }
+              } else if let bottomToolbar {
+                bottomToolbar()
+              }
+            }
+          } : none,
+          // The compact panel keeps its bounds when list switches to detail.
+          // Keep measuring the same tray even before the first conversation.
+          accessory: readerTray,
+        )
+        .frame(height: .full)
+        .grow()
+        .basis(.none)
+        .shrink(.normal)
+        .hidden(compact)
+      }
+      if inspecting && !stacked, let inspector {
+        if beside {
+          ThreadInformation(info: inspector, companion: true)
+          .frame(width: inspectorWidth, height: .full)
+          .shrink(.never)
+        } else {
+          ThreadInformation(info: inspector).frame(width: .full, height: .full)
+        }
+      }
+    }
+    .environment(revealedRow, swipes)
+    .onChange(of: split) { _, wide in
+      swipes.close()
+      if wide && !reading, let onShowReader { onShowReader() }
+    }
+    .onChange(of: reading) { _, _ in swipes.close() }
+    .onAppear { if split && !reading, let onShowReader { onShowReader() } }
+  }
+}
+
+/// This is one destination at all sizes. The companion can close in place.
+/// Its compact presentation uses the same toolbar and a leading back action.
+struct ThreadInformation: View {
+  let info: ThreadInspector
+  var companion: Bool = false
+
+  var body: some View {
+    ShellPanel {
+      ScrollView { info.content() }
+      .role(.region)
+      .label(info.title)
+      .topToolbar(
+        TopToolbar(info.title)
+          .titleAlign(.center)
+          .titleReveal(.always)
+          .presentation(.floating)
+          .navigationBarBackButtonHidden()
+          .toolbarLeading {
+            if !companion {
+              Button(icon: .arrowLeftS, label: info.closeLabel)
+              .style(.glass)
+              .shape(.circle)
+              .iconOnly()
+              .onPress { info.onClose() }
+              .keyboardShortcut("Escape")
+            }
+          }
+          .toolbar {
+            if companion {
+              Button(icon: .close, label: info.closeLabel)
+              .onPress { info.onClose() }
+              .keyboardShortcut("Escape")
+            }
+          }
+          .inPage(),
+      )
+      .frame(width: .full, height: .full)
+    }
+  }
+}

@@ -15,4 +15,6 @@ class GlassMenuLook(
   val separatorBlock: Float = 21f,
   /** A section's heading row, in dp. */
   val headingHeight: Float = 30f,
+  /** The diameter of a prominent row's tinted icon background. Zero leaves the glyph unframed. */
+  val iconWell: Float = 0f,
 )

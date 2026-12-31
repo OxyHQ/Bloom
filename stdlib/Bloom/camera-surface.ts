@@ -10,6 +10,7 @@ import { $effect } from '@oxy.so/bloom-language/dom';
 interface Session {
   video?: HTMLVideoElement;
   stream?: MediaStream;
+  detachTrack?: () => void;
   facing?: string;
   /** The recording running, its chunks and when it began. */
   recorder?: MediaRecorder;
@@ -22,6 +23,8 @@ export function cameraSession(): Session {
 }
 
 const stop = (session: Session) => {
+  session.detachTrack?.();
+  session.detachTrack = undefined;
   for (const track of session.stream?.getTracks() ?? []) track.stop();
   session.stream = undefined;
 };
@@ -38,9 +41,8 @@ export function cameraSurface(
   const devices = (globalThis as { navigator?: Navigator }).navigator?.mediaDevices;
   const box = doc?.createElement('div');
   // The state is told after the view is built, never while it is: a program that reads what it was told would draw the view again.
-  const tell = (state: string) => queueMicrotask(() => onState(state));
   if (!doc || !box) {
-    tell('unavailable');
+    queueMicrotask(() => onState('unavailable'));
     return doc?.createTextNode('') ?? ({} as Node);
   }
   box.className = 'bl-camera';
@@ -51,38 +53,56 @@ export function cameraSurface(
   video.setAttribute('playsinline', '');
   video.className = facing === 'front' ? 'bl-camera-video bl-camera-mirrored' : 'bl-camera-video';
   box.appendChild(video);
+  // A replaced surface may finish requesting permission or dispose after
+  // its successor has mounted. Only the current video can update this session.
+  stop(session);
   session.video = video;
   session.facing = facing;
-  if (!devices) {
-    tell('unavailable');
-    return box;
-  }
-  let gone = false;
+  const current = () => session.video === video;
   // The view going away (a sheet closing, a screen leaving, the arguments changing) stops the stream.
   $effect(
     () => () => {
-      gone = true;
-      stop(session);
-      video.srcObject = null;
-      if (session.video === video) session.video = undefined;
+      if (current()) cameraRelease(session);
+      else video.srcObject = null;
     },
     () => [],
   );
-  stop(session);
+  if (!devices?.getUserMedia) {
+    queueMicrotask(() => {
+      if (current()) onState('unavailable');
+    });
+    return box;
+  }
+  queueMicrotask(() => {
+    if (current()) onState('starting');
+  });
   devices
     .getUserMedia({
       video: { facingMode: facing === 'front' ? 'user' : 'environment' },
       audio: false,
     })
     .then(async (stream) => {
-      if (gone) {
+      if (!current()) {
         for (const track of stream.getTracks()) track.stop();
         return;
       }
       session.stream = stream;
-      video.srcObject = stream;
       const track = stream.getVideoTracks()[0];
-      const capabilities = (track?.getCapabilities?.() ?? {}) as {
+      // Unplugging the lens or revoking access ends a track even if the
+      // sheet stays up. Invalidate pending play() before it can say ready.
+      const ended = () => {
+        if (!current()) return;
+        cameraRelease(session);
+        onState('unavailable');
+      };
+      if (!track || track.readyState === 'ended') {
+        ended();
+        return;
+      }
+      track.addEventListener('ended', ended);
+      session.detachTrack = () => track.removeEventListener('ended', ended);
+      video.srcObject = stream;
+      const capabilities = (track.getCapabilities?.() ?? {}) as {
         torch?: boolean;
         zoom?: { min: number; max: number };
       };
@@ -94,11 +114,17 @@ export function cameraSurface(
         });
       }
       if (advanced.length > 0)
-        await track?.applyConstraints({ advanced } as MediaTrackConstraints).catch(() => {});
-      await video.play().catch(() => {});
+        await track.applyConstraints({ advanced } as MediaTrackConstraints).catch(() => {});
+      if (!current()) return;
+      await video.play();
+      if (!current()) return;
+      video.setAttribute('data-playing', '');
       onState('ready');
     })
     .catch((error: { name?: string }) => {
+      if (!current()) return;
+      stop(session);
+      video.srcObject = null;
       onState(
         error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
           ? 'needsPermission'
@@ -189,6 +215,11 @@ export async function cameraStopRecording(session: Session): Promise<string[]> {
 }
 
 export function cameraRelease(session: Session): void {
+  if (session.video) {
+    session.video.srcObject = null;
+    session.video.removeAttribute('data-playing');
+    session.video = undefined;
+  }
   if (session.recorder && session.recorder.state !== 'inactive') session.recorder.stop();
   session.recorder = undefined;
   stop(session);

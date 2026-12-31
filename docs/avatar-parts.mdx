@@ -11,6 +11,21 @@ order: 99
 - **`BadgedAvatar(source:name:badge:badgeName:size:)`**: a picture with a second, smaller one at its bottom trailing corner (a person in a group, at an event). The badge is two fifths of the picture across, never under 16 (`avatarBadgeSize`), and the page's background rings it (`avatarBadgeRing`, a twentieth of the picture, 2 to 4) through its own padding, so it never touches the picture. It is an overlay at the corner: no offset, margin or absolute box. Assistive technology reads "name, badge name".
 - **`AvatarHandoff(from:to:)`**: two pictures with a chevron between them, 8 apart, the first handing over to the second (an owner leaving a group to the next one). The chevron is decoration: the dialog's words say what passes.
 
+## A group of people
+
+`AvatarRow` centres a horizontal stack of circular portraits. Its `portrait` builder
+receives each visible index and the diameter to draw. The default diameter is 64
+and the default limit is five. Zero people occupy no space. A single portrait
+keeps its full diameter. Every additional visible portrait adds 69% of that diameter
+to the stack's width. The ring uses the current background colour.
+
+```bloom
+AvatarRow(count: people.count, size: 60.0, limit: 5) {
+  index, diameter in
+  Image(people[index].photo).contentFit(.cover).frame(width: diameter, height: diameter)
+}
+```
+
 ## In a dialog
 
 A `Dialog`'s `.illustration(view)` draws its art above the title, centred, 16 above it; `.buttons` stand under the content, the neutral `secondary` one on the toolbar's glass beside the cancel and destructive ones:

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use bloom_lang::package::{Platform, TargetKind};
-use bloom_native::{Problem, Target};
+use bloom_native::{BuildConditions, Problem, Target};
 
 use crate::platform::{Mode, application_id, device, run_in, shown_rel};
 use crate::project::Package;
@@ -31,7 +31,7 @@ pub(crate) fn native_sources(
     package: &Package,
     platform: &str,
     only: Option<&[String]>,
-    tv: bool,
+    build: BuildConditions,
 ) -> Result<(bloom_native::Program, Target, u32, Vec<bloom_native::Emitted>), Vec<String>> {
     let (target, minimum) = package
         .manifest
@@ -46,14 +46,14 @@ pub(crate) fn native_sources(
     // The Compose runtime bridges JSONValue, URL and Duration through the
     // compiled standard library. SwiftUI supplies these in its Swift package.
     let std_modules: &[&str] = if target == Target::KotlinCompose { &["JSON"] } else { &[] };
-    let mut program =
-        bloom_native::load_program(&package.root, std_modules, only, target, tv).map_err(diagnostics)?;
+    let mut program = bloom_native::load_program_for_build(&package.root, std_modules, only, target, build)
+        .map_err(diagnostics)?;
     program.islands.clear();
     let files = bloom_native::emit(&program, target).map_err(diagnostics)?;
     Ok((program, target, minimum, files))
 }
 
-fn emit(package: &Package, platform: &str, output: &Path, dev: bool, tv: bool) -> Result<(), String> {
+fn emit(package: &Package, platform: &str, output: &Path, mode: &Mode) -> Result<(), String> {
     let apps = app_targets(package);
     if apps.len() != 1 {
         return Err(format!(
@@ -62,8 +62,11 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool, tv: bool) -
         ));
     }
     crate::platform::entry(package)?;
+    // `dev` adds the route recorder. Ordinary debug builds need the same
+    // conditional imports and BuildConfig even when there is no recorder.
+    let build = BuildConditions { tv: mode.tv, debug: !(mode.release || mode.store) };
     let (program, target, minimum, files) =
-        native_sources(package, platform, Some(&apps), tv).map_err(|problems| problems.join("\n"))?;
+        native_sources(package, platform, Some(&apps), build).map_err(|problems| problems.join("\n"))?;
     let id = application_id(package);
     match target {
         Target::SwiftUI => {
@@ -76,7 +79,7 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool, tv: bool) -
             for file in files {
                 crate::project::write(&source.join(file.path), &file.text)?;
             }
-            if dev {
+            if mode.dev {
                 for (path, text) in dev_files(&id) {
                     crate::project::write(&output.join(path), &text)?;
                 }
@@ -513,7 +516,7 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(io)?;
     }
-    emit(package, platform, &staging, mode.dev, mode.tv)?;
+    emit(package, platform, &staging, mode)?;
     let dir = native.join(folder);
     sync_generated(&staging, &dir, false)?;
     fs::remove_dir_all(&staging).map_err(io)?;

@@ -34,6 +34,20 @@ fn the_top_toolbars_title_is_headline_medium_in_the_display_face() {
 }
 
 #[test]
+fn adaptive_titles_make_room_for_the_portrait_and_use_the_sans_face() {
+    let text = chrome();
+    let identity = function(&text, "fun ToolbarIdentity(");
+    for part in [
+        "!adaptiveTouch -> Font.headlineMedium",
+        "capsule || twoLines || visual != null",
+        "Font.headlineSemibold.copy(color = Colors.foreground, fontSize = 17.sp, fontFamily = BloomFonts.sans())",
+        "else -> Font.title2Semibold.copy(color = Colors.foreground, fontFamily = BloomFonts.sans())",
+    ] {
+        assert!(identity.contains(part), "missing title typography: {part}");
+    }
+}
+
+#[test]
 fn every_chrome_label_is_in_the_apps_face() {
     let text = chrome();
     // Each label's style (the call's next lines) names one of Bloom's faces.

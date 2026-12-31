@@ -8,6 +8,7 @@ import {
   Button,
   ButtonGroup,
   Chip,
+  m$font,
   m$size,
   m$style,
   m$tint,
@@ -86,8 +87,18 @@ test('an outline Chip is the outline Button on the glass base; the small chip is
   expect(medium!.classList.contains('bl-chip-sm')).toBe(false);
   expect(button(medium!).classList.contains('bl-button-compact')).toBe(true);
   expect(STYLESHEET).toMatch(
-    /\.bl-button-xs\{--bl-btn-height:24px;height:24px;[^}]*font-size:12px;line-height:16px;/,
+    /\.bl-button-xs\{--bl-btn-height:var\(--bl-control-xs\);height:var\(--bl-control-xs\);[^}]*font-size:12px;line-height:16px;/,
   );
   expect(STYLESHEET).toContain('.bl-chip-sm>.bl-button{font-weight:500}');
   dispose();
+});
+
+test("only a plain label inherits the button's type size", () => {
+  const plain = Button(Text('Done'));
+  const number = Button(m$font(Text('8'), 'title-2'));
+  const selector = '.bl-button-label > .bl-text:where(:not([data-bl-font]))';
+  expect(plain.querySelector(selector)).not.toBeNull();
+  expect(number.querySelector(selector)).toBeNull();
+  expect(number.querySelector('[data-bl-font="title-2"]')).not.toBeNull();
+  expect(STYLESHEET).toContain(selector.replaceAll(' ', '') + '{font:inherit;');
 });

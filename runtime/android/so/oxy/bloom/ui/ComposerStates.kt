@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,18 +100,23 @@ fun ComposerSuggestionRows(
   modifier: Modifier = Modifier,
 ) {
   if (suggestions.isEmpty()) return
-  Column(modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+  val adaptive = adaptiveTouch
+  val panel = if (adaptive) Modifier.bloomGlass(corner = 22.dp).clip(RoundedCornerShape(22.dp)) else Modifier
+  Column(modifier.fillMaxWidth().padding(bottom = 10.dp).then(panel)) {
     for (item in suggestions) {
       Row(
-        Modifier.fillMaxWidth().height(50.dp).clickable(enabled = !item.disabled && onSelect != null, role = Role.Button) { onSelect?.invoke(item.id) }
-          .padding(start = 27.dp, end = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (adaptive) 48.dp else 50.dp)
+          .clickable(enabled = !item.disabled && onSelect != null, role = Role.Button) { onSelect?.invoke(item.id) }
+          .padding(start = if (adaptive) 18.dp else 27.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-          Text(item.emoji ?: "", font = Font.title3)
+          if (adaptive && item.emoji.isNullOrEmpty()) Icon(Icons.arrowRightUp, IconSize.sm, Colors.muted)
+          else Text(item.emoji ?: "", font = Font.title3)
         }
-        Text(item.label, font = Font.body, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
+        Text(item.label, font = Font.body, foreground = if (adaptive) Colors.foreground else Colors.muted,
+          lines = if (adaptive) 2 else 1, modifier = Modifier.weight(1f))
       }
     }
   }

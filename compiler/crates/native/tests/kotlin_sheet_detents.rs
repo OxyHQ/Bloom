@@ -90,7 +90,7 @@ fn beside_preserves_the_single_opener_compact_sheet_and_close_handler() {
     let files = bloom_native::swift::emit(&program("beside-swift", source)).expect("Swift sheet");
     let swift = files.iter().map(|file| file.text.as_str()).collect::<String>();
     assert_eq!(swift.matches(".bloomDetachedSheet(").count(), 1, "{swift}");
-    assert!(swift.contains("detents: [.medium], beside: true"), "{swift}");
+    assert!(swift.contains("detents: [.medium], scrollable: false, beside: true"), "{swift}");
     assert!(swift.contains("open = false"), "{swift}");
 }
 
@@ -116,6 +116,6 @@ fn related_uses_one_presenter_with_the_compact_detent_and_dismissal_on_both_back
     let files = bloom_native::swift::emit(&program("related-swift", source)).expect("Swift sheet");
     let swift = files.iter().map(|file| file.text.as_str()).collect::<String>();
     assert_eq!(swift.matches(".bloomDetachedSheet(").count(), 1, "{swift}");
-    assert!(swift.contains("detents: [.fraction(0.7)], related: true"), "{swift}");
+    assert!(swift.contains("detents: [.fraction(0.7)], scrollable: false, related: true"), "{swift}");
     assert!(swift.contains("open = false"), "{swift}");
 }

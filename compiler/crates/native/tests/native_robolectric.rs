@@ -14,11 +14,14 @@ const ROBOLECTRIC_RESOURCES: &[(&str, &[u8])] = &[
 const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
     ("AvatarLiveTest.kt", include_str!("android/AvatarLiveTest.kt")),
     ("BottomToolbarModesTest.kt", include_str!("android/BottomToolbarModesTest.kt")),
+    ("CallNotificationTest.kt", include_str!("android/CallNotificationTest.kt")),
     ("ChromeGlassLayeringTest.kt", include_str!("android/ChromeGlassLayeringTest.kt")),
     ("ChromeStackTest.kt", include_str!("android/ChromeStackTest.kt")),
+    ("GalleryCoverTest.kt", include_str!("android/GalleryCoverTest.kt")),
     ("HandlerTaskTest.kt", include_str!("android/HandlerTaskTest.kt")),
     ("LayoutBoundsTest.kt", include_str!("android/LayoutBoundsTest.kt")),
     ("NestedPressTest.kt", include_str!("android/NestedPressTest.kt")),
+    ("PinchGestureTest.kt", include_str!("android/PinchGestureTest.kt")),
     ("RelatedPanelTest.kt", include_str!("android/RelatedPanelTest.kt")),
     ("ScrollToRowTest.kt", include_str!("android/ScrollToRowTest.kt")),
 ];
@@ -59,14 +62,14 @@ fn the_runtime_compose_tests_pass_on_robolectric() {
     fs::write(
         source.join("Sources/Robolectric/App.bloom"),
         // A character built from parts: the app packs the avatar catalogue `AvatarLiveTest` draws from.
-        "public struct App: View {\n  var body: some View {\n    VStack {\n      Text(\"Robolectric\")\n      AgentAvatar({ shape: \"circle\", eyes: \"oval\", eyewear: \"none\", accessory: \"none\" }).portrait()\n    }\n  }\n}\n",
+        "public struct App: View {\n  var body: some View {\n    VStack {\n      Text(\"Robolectric\")\n      AgentAvatar({ shape: \"circle\", eyes: \"oval\", eyewear: \"none\", accessory: \"none\" }).portrait()\n    }\n    .screenScroll(mode)\n  }\n  let mode: ScreenScroll = .auto\n}\n",
     )
     .unwrap();
     let project = root.join("generated");
     let generate = Command::new(env!("CARGO_BIN_EXE_bloom-native"))
         .args(["emit", "--target", "kotlin-compose"])
         .arg(&source)
-        .args(["--std", "JSON,Core", "--android-project"])
+        .args(["--std", "JSON,Core,CallNotification,Gallery", "--android-project"])
         .arg(&project)
         .args(["--app-id", "org.oxy.robolectric"])
         .status()

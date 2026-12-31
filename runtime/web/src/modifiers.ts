@@ -5,6 +5,8 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
+import { selectionStarts } from './selection-drag';
+export { m$selectionItem, m$onSelectionDrag } from './selection-drag';
 import { glass } from './glass';
 import {
   declareToolbarMode,
@@ -36,7 +38,7 @@ import { imageSeed, knownImageSeed } from './image-seed';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
-import { $r, $v, context, effect, isGetter, onCleanup, type Value } from './reactive';
+import { $derive, $r, $v, context, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import {
   claimColour,
@@ -59,6 +61,7 @@ import {
 } from './document-head';
 import { keyboardShortcut } from './shortcuts';
 import { focusedBinding, type FocusBinding } from './focus';
+import { keepNavigationFocus } from './focus-target';
 import { drawConcentric, recordCornerRadii, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
 import { panelRow, requestPanel } from './panel-layout';
@@ -187,7 +190,18 @@ function edged(
     bindStyle(e, value, (v) => {
       const len = space(v as string | number);
       // The room a padding leaves is part of the shape a concentric view inside takes its corners from (`concentric.ts`).
-      if (property === 'padding') recordEdges(e, 'pad', sides, len);
+      if (property === 'padding') {
+        recordEdges(e, 'pad', sides, len);
+        const safe = safePaddings.get(e);
+        if (safe) {
+          for (const side of sides) {
+            safe.base.delete(side);
+            if (len !== undefined) safe.base.set(side, len);
+          }
+          applySafePadding(e, safe);
+          return {};
+        }
+      }
       return Object.fromEntries(sides.map((s) => [`${property}-${s}`, len]));
     });
   };
@@ -327,6 +341,7 @@ export function m$frame(
   };
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
+      e.classList.remove('bl-capped-w');
       e.classList.toggle('bl-fill-w', sized(f));
       const height = b === undefined ? undefined : $v(b);
       e.classList.toggle('bl-fill-h', tall(height));
@@ -353,6 +368,12 @@ export function m$frame(
       f.maxWidth !== undefined && f.width === undefined && !fractional,
     );
     e.classList.toggle('bl-max-frac', fractional && f.width === undefined);
+    // A full width with a ceiling still widens the parent. Once the ceiling is
+    // reached it is the parent's alignment that positions the narrower frame.
+    e.classList.toggle(
+      'bl-capped-w',
+      f.width === 'full' && f.maxWidth != null && f.maxWidth !== 'full',
+    );
     // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
     e.classList.toggle(
       'bl-fill-w',
@@ -477,7 +498,7 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
     if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
       const screen = e.parentElement.parentElement;
       if (screen && !screen.style.backgroundColor) setToolbarCanvas(screen, e);
-    } else if (e.classList.contains('bl-top-toolbar-screen')) {
+    } else if (e.matches('.bl-top-toolbar-screen, .bl-bottom-toolbar-screen')) {
       setToolbarCanvas(e, e);
     }
     styleChanged(e);
@@ -543,6 +564,12 @@ const CORNER_PROPERTY: Record<
 const CORNER_LAYERS = new WeakMap<HTMLElement, { side: string; radius: number }[]>();
 
 /** The box's four corners from its `.corner` calls, written as the four longhands (never the shorthand, which would reset a later side's). */
+// A scroll already clips to its padding box. A rounded corner must not
+// turn off scrolling by replacing overflow-y: auto with overflow: hidden.
+function selfClipping(e: HTMLElement): boolean {
+  return e.classList.contains('bl-scroll') || e.classList.contains('bl-vlist');
+}
+
 function drawCornerLayers(e: HTMLElement): void {
   const layers = CORNER_LAYERS.get(e) ?? [];
   const radii = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
@@ -561,7 +588,7 @@ function drawCornerLayers(e: HTMLElement): void {
   const names = CORNER_PROPERTY[physical ? 'physical' : 'logical']!;
   for (const corner of ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const)
     e.style.setProperty(names[corner], px(radii[corner]));
-  e.style.overflow = 'hidden';
+  if (!selfClipping(e)) e.style.overflow = 'hidden';
   recordCornerRadii(e, radii);
   styleChanged(e);
 }
@@ -576,6 +603,7 @@ export function m$corner(
   side?: Value<string>,
 ): BloomElement {
   const e = element(node);
+  const clip = selfClipping(e) ? {} : { overflow: 'hidden' };
   if (side === undefined && !CORNER_LAYERS.has(e)) {
     bindStyle(e, v, (r) => {
       // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
@@ -584,16 +612,16 @@ export function m$corner(
       if (r === 'concentric') {
         recordCorners(e, 'concentric');
         drawConcentric(e);
-        return { overflow: 'hidden' };
+        return clip;
       }
       // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
       if (r === 'infinite') {
         recordCorners(e, 9999);
-        return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
+        return { 'border-radius': 'calc(infinity * 1px)', ...clip };
       }
       const t = cornerValue(r);
       recordCorners(e, typeof t === 'number' ? t : undefined);
-      return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+      return { 'border-radius': t === undefined ? String(r) : px(t), ...clip };
     });
     // The first `.corner` keeps its own (a token, `.concentric`, `.infinite`) until a later one names a side: then every corner is drawn corner by corner.
     CORNER_LAYERS.set(e, []);
@@ -1641,8 +1669,9 @@ export function m$documentStructuredData(
  * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
  * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
  * an address with a scheme (`https:`) on another origin opens in a tab of its own, and an address of the app (a path, or this
- * origin's URL) a plain click follows through the app's router, with no load of the page (`navigator.ts`). The anchor takes no room (`display: contents`): the view is
- * laid out as it was, and the link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
+ * origin's URL) a plain click follows through the app's router, with no load of the page (`navigator.ts`). A full-width row in a column lends
+ * the anchor its box for keyboard focus. Other views keep their layout through `display: contents`.
+ * The link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
  * ink, underlined, which its `.foreground()` replaces). With the view's own `.onPress { … }` a plain click runs that in
  * place of the opening (an app's own route) and the browser keeps the other clicks; `none` is no link. The compiler applies
  * it after the rest of the chain, so every other modifier reaches the view, not the anchor.
@@ -1762,10 +1791,33 @@ export function m$onHover(
   return e;
 }
 
-/** `.allowsHitTesting(false)`: the pointer passes through the view (its children too), to what is under it. */
+// An offstage group can still contain a toolbar with pointer-events: auto
+// and native buttons in the tab order. Exclude the whole subtree only when
+// both modifiers agree. A pointer-only change must preserve keyboard use.
+const passingHits = new WeakSet<HTMLElement>();
+const heldByModifiers = new WeakSet<HTMLElement>();
+
+function syncHiddenControls(e: HTMLElement): void {
+  if (passingHits.has(e) && e.getAttribute('aria-hidden') === 'true') {
+    if (!e.hasAttribute('inert')) {
+      heldByModifiers.add(e);
+      e.setAttribute('inert', '');
+    }
+  } else if (heldByModifiers.delete(e)) {
+    // Leave inertness owned by an enclosing modal or the host alone.
+    e.removeAttribute('inert');
+  }
+}
+
+/** `.allowsHitTesting(false)` lets the pointer through the view. */
 export function m$allowsHitTesting(node: Node, value: Value<boolean> = true): BloomElement {
   const e = element(node);
-  bindStyle(e, value, (on) => ({ 'pointer-events': on ? undefined : 'none' }));
+  bind(value, (on) => {
+    if (on === false) passingHits.add(e);
+    else passingHits.delete(e);
+    e.style.pointerEvents = on === false ? 'none' : '';
+    syncHiddenControls(e);
+  });
   return e;
 }
 
@@ -1784,6 +1836,7 @@ export function m$onLongPress(
     stop?.();
     held = false;
     if (
+      selectionStarts.has(start) ||
       ownedHoldStarts.has(start) ||
       !$v(action) ||
       !start.isPrimary ||
@@ -1883,7 +1936,10 @@ const ROLES: Record<string, string> = {
 
 export function m$role(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bind(v, (r) => e.setAttribute('role', ROLES[r] ?? r));
+  bind(v, (r) => {
+    e.setAttribute('role', ROLES[r] ?? r);
+    if (r === 'navigation') onCleanup(() => keepNavigationFocus(e));
+  });
   return e;
 }
 
@@ -1919,6 +1975,7 @@ export function m$hitSlop(node: Node, a: Value<string>, b?: Value<string | numbe
 const ARIA_STATES: Record<string, string> = {
   checked: 'aria-checked',
   selected: 'aria-selected',
+  current: 'aria-current',
   expanded: 'aria-expanded',
   busy: 'aria-busy',
   disabled: 'aria-disabled',
@@ -1933,30 +1990,29 @@ export function m$accessibilityState(
   state: Value<Record<string, Value<boolean | string | null | undefined>>>,
 ): BloomElement {
   const e = element(node);
-  // A state the view computes whole (`percent == none ? { busy: true } : { busy: false }`, a live view function's data): every
-  // ARIA state read again from it each time it changes, one it no longer names taken off.
+  const link = e instanceof HTMLAnchorElement;
+  const apply = (key: string, on: boolean | string | null | undefined) => {
+    const attribute = ARIA_STATES[key];
+    if (!attribute) return;
+    if (on == null || (key === 'current' && !on)) e.removeAttribute(attribute);
+    else e.setAttribute(attribute, key === 'current' ? 'page' : String(on));
+  };
+  // A selected link already means the current page. Explicit `current` wins,
+  // with a single binding per attribute even when both fields are present.
   if (isGetter(state)) {
     bind(state, (all) => {
       for (const key of Object.keys(ARIA_STATES)) {
-        const on = $v(all?.[key]);
-        const current = key === 'selected' && e instanceof HTMLAnchorElement;
-        const attribute = current ? 'aria-current' : (ARIA_STATES[key] as string);
-        if (on == null || (current && !on)) e.removeAttribute(attribute);
-        else e.setAttribute(attribute, current ? 'page' : String(on));
+        if (link && key === 'selected') continue;
+        const field = link && key === 'current' && all && !('current' in all) ? 'selected' : key;
+        apply(key, $v(all?.[field]));
       }
     });
-    return e;
-  }
-  for (const [key, value] of Object.entries(state)) {
-    // A selected link is the page the person is on (`aria-selected` is not a link's state).
-    const current = key === 'selected' && e instanceof HTMLAnchorElement;
-    const attribute = current ? 'aria-current' : ARIA_STATES[key];
-    if (!attribute) continue;
-    bind(value, (on) =>
-      on == null || (current && !on)
-        ? e.removeAttribute(attribute)
-        : e.setAttribute(attribute, current ? 'page' : String(on)),
-    );
+  } else {
+    for (const [key, value] of Object.entries(state)) {
+      const implicit = link && key === 'selected';
+      if (implicit && 'current' in state) continue;
+      bind(value, (on) => apply(implicit ? 'current' : key, on));
+    }
   }
   return e;
 }
@@ -2017,6 +2073,7 @@ export function m$accessibilityHidden(node: Node, value: Value<boolean> = true):
   bind(value, (hidden) => {
     if (hidden) e.setAttribute('aria-hidden', 'true');
     else e.removeAttribute('aria-hidden');
+    syncHiddenControls(e);
   });
   return e;
 }
@@ -2034,7 +2091,10 @@ export function m$testID(node: Node, v: Value<string>): BloomElement {
  */
 export function m$id<N extends Node>(node: N, key: unknown): N {
   if (node instanceof HTMLElement && key != null) {
-    const id = isGetter(key as Value<unknown>) ? $v(key as Value<unknown>) : key;
+    // A model can notify on every keystroke. The surrounding view slot
+    // depends on the identity alone: rebuilding it on every notification
+    // removes a focused editor (also losing its IME and scroll position).
+    const id = isGetter(key as Value<unknown>) ? $derive(() => $v(key as Value<unknown>))() : key;
     if (id != null) node.dataset.blId = String(id);
     // The shell's bounded host: its pane scrolls the screens, not the window (`marks.ts`, `nodes.css`'s hosts).
     if (id === 'app-shell-bounded') boundedHost();
@@ -2135,6 +2195,34 @@ export function m$showCount(node: Node, on: Value<boolean> = true): BloomElement
   return outer;
 }
 
+// The device reports physical insets. Bloom's horizontal padding is logical
+// and may change independently. Keep the declared lengths on inset views
+// only, so a reactive padding or a second modifier never adds an inset twice.
+interface SafePadding {
+  base: Map<string, string>;
+  insets: Map<string, string>;
+}
+const safePaddings = new WeakMap<HTMLElement, SafePadding>();
+
+function applySafePadding(e: HTMLElement, { base, insets }: SafePadding): void {
+  const logical = base.has('inline-start') || base.has('inline-end');
+  e.classList.toggle('bl-safe-inline', logical);
+  for (const side of ['left', 'right']) {
+    e.style.setProperty(`--bl-safe-${side}`, logical ? (insets.get(side) ?? '0px') : '');
+  }
+  // Set missing physical edges first. Replay explicit declarations in order
+  // so that a leading inset still overrides the correct side after changing direction.
+  for (const side of [...ALL, 'inline-start', 'inline-end'])
+    e.style.removeProperty(`padding-${side}`);
+  for (const [side, inset] of insets) {
+    if (!base.has(side)) e.style.setProperty(`padding-${side}`, `calc(0px + ${inset})`);
+  }
+  for (const [side, length] of base) {
+    const extra = side.startsWith('inline-') ? `var(--bl-safe-${side})` : insets.get(side);
+    e.style.setProperty(`padding-${side}`, extra ? `calc(${length} + ${extra})` : length);
+  }
+}
+
 /**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none. `.safeAreaPadding(.bottom, .content)`, the content's safe area: at
@@ -2147,26 +2235,29 @@ export function m$safeAreaPadding<N extends Node>(
   source?: Value<string>,
 ): BloomElement {
   const e = element(node);
+  let safe = safePaddings.get(e);
+  if (!safe) {
+    const base = new Map<string, string>();
+    for (let i = 0; i < e.style.length; i++) {
+      const key = e.style.item(i);
+      if (key.startsWith('padding-')) base.set(key.slice(8), e.style.getPropertyValue(key));
+    }
+    safe = { base, insets: new Map() };
+    safePaddings.set(e, safe);
+  }
   const content = $v(source) === 'content';
+  let previous: readonly string[] = [];
   bind(edge, (side) => {
-    const sides =
-      side === 'horizontal'
-        ? ['left', 'right']
-        : side === 'vertical'
-          ? ['top', 'bottom']
-          : side === 'all'
-            ? ['top', 'right', 'bottom', 'left']
-            : [side];
-    for (const s of sides) {
+    for (const s of previous) safe.insets.delete(s);
+    previous = side === 'horizontal' ? ['left', 'right'] : (EDGES[side] ?? ALL);
+    for (const s of previous) {
       const inset =
         content && s === 'bottom'
           ? 'var(--bl-content-foot, env(safe-area-inset-bottom, 0px))'
           : `env(safe-area-inset-${s}, 0px)`;
-      e.style.setProperty(
-        `padding-${s}`,
-        `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
-      );
+      safe.insets.set(s, inset);
     }
+    applySafePadding(e, safe);
   });
   return e;
 }
@@ -2521,6 +2612,7 @@ export const m$tint = /* @__PURE__ */ ownModifier('tint');
 export const m$pressed = /* @__PURE__ */ ownModifier('pressed');
 export const m$colors = /* @__PURE__ */ ownModifier('colors');
 export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
+export const m$backdrop = /* @__PURE__ */ ownModifier('backdrop');
 export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
 export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
 /** `.segments(values, tints)`: a `Meter`'s fill drawn as several shares of its total, each in its tint (`display.ts`). */
@@ -2605,15 +2697,25 @@ function dialogToolbar(value: unknown): BloomElement {
   ownCall(bar, 'titleDisplay', [$r(() => ($v(config.largeTitle) === false ? 'inline' : 'large'))]);
   return bar;
 }
-export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
+function screenOption(
+  node: Node,
+  name: 'topToolbarPlacement' | 'screenScroll',
+  value: Value<string>,
+): BloomElement {
   const e = element(node);
   bind(value, (placement) => {
-    e.dataset.topToolbarPlacement = placement;
+    e.dataset[name] = placement;
     if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
-      e.parentElement.parentElement!.dataset.topToolbarPlacement = placement;
+      e.parentElement.parentElement!.dataset[name] = placement;
     }
   });
   return e;
+}
+export function m$screenScroll(node: Node, value: Value<string>): BloomElement {
+  return screenOption(node, 'screenScroll', value);
+}
+export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
+  return screenOption(node, 'topToolbarPlacement', value);
 }
 function topToolbarModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
@@ -2673,6 +2775,7 @@ export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsConten
 export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
 export const m$screen = /* @__PURE__ */ ownModifier('screen');
 export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export { m$scrollButtons } from './scroll-buttons';
 export const m$scrollTargetBehavior = /* @__PURE__ */ ownModifier('scrollTargetBehavior');
 export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDismissesKeyboard');
 export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
@@ -2931,7 +3034,7 @@ export function m$dialog(
   const binding = Array.isArray(presented)
     ? (presented as readonly [Value<boolean>, (open: boolean) => unknown])
     : ([presented as Value<boolean>, () => undefined] as const);
-  if (node instanceof HTMLElement) (dialog as DialogAnchor).$source = node;
+  (dialog as DialogAnchor).$source = node instanceof HTMLElement ? node : undefined;
   ownCall(dialog as BloomElement, 'presented', [binding]);
   return node;
 }

@@ -10,6 +10,7 @@ import SwiftUI
 /// The rows' numbers at `md` on touch.
 public enum BloomMenuMetrics {
   public static let rowHeight = 44.0
+  static let prominentRadius = 34.0
   public static let paddingInline = 8.0
   public static let paddingBlock = 4.0
   public static let radius = 10.0
@@ -26,6 +27,40 @@ public enum BloomMenuMetrics {
   public static let swatchDotPressed = 32.0
   /// A sub-menu's rows indent.
   public static let subIndent = 16.0
+}
+
+/// Align the nearest corner with the trigger. Measure the real localized
+/// content once, using the same height limit for the scrolling fallback.
+struct SheetMenuLayout: Layout {
+  let trigger: CGRect
+  let width: CGFloat
+  let insets: EdgeInsets
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    proposal.replacingUnspecifiedDimensions()
+  }
+
+  func available(in viewport: CGSize) -> CGRect {
+    let margin = CGFloat(BloomMenuMetrics.paddingInline)
+    return CGRect(x: insets.leading + margin, y: insets.top + margin,
+      width: max(0, viewport.width - insets.leading - insets.trailing - 2 * margin),
+      height: max(0, viewport.height - insets.top - insets.bottom - 2 * margin))
+  }
+
+  func origin(size: CGSize, within area: CGRect) -> CGPoint {
+    let x = trigger.midX < area.midX ? trigger.minX : trigger.maxX - size.width
+    let y = trigger.midY < area.midY ? trigger.minY : trigger.maxY - size.height
+    return CGPoint(x: max(area.minX, min(x, area.maxX - size.width)),
+      y: max(area.minY, min(y, area.maxY - size.height)))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let menu = subviews.first else { return }
+    let area = available(in: bounds.size)
+    let limit = ProposedViewSize(width: min(width, area.width), height: area.height)
+    let offset = origin(size: menu.sizeThatFits(limit), within: area)
+    menu.place(at: CGPoint(x: bounds.minX + offset.x, y: bounds.minY + offset.y), anchor: .topLeading, proposal: limit)
+  }
 }
 
 /// A row's mark in the gutter.
@@ -59,19 +94,38 @@ public struct BloomMenuRow: View {
     self.action = action
   }
 
+  private var leading: AnyView?
+  private var subtitle: String?
+
+  func content(leading: AnyView?, subtitle: String?) -> Self {
+    var row = self; row.leading = leading; row.subtitle = subtitle; return row
+  }
+
   typealias M = BloomMenuMetrics
+  @Environment(\.bloomProminentMenu) private var prominent
 
   public var body: some View {
     let ink = disabled ? "textGraphical" : destructive ? "errorSubtleForeground" : "text"
     let shape = RoundedRectangle(cornerRadius: CGFloat(M.radius), style: .continuous)
-    SwiftUI.HStack(spacing: CGFloat(M.gap)) {
-      if let glyph {
+    SwiftUI.HStack(spacing: prominent ? 12 : CGFloat(M.gap)) {
+      if let leading {
+        leading.frame(width: CGFloat(M.iconSlot), height: CGFloat(M.iconSlot))
+      } else if let glyph {
         Icon(glyph).frame(width: CGFloat(M.iconSlot), height: CGFloat(M.iconSlot))
+          .frame(width: prominent ? 46 : nil, height: prominent ? 46 : nil)
+          .background(palette.color(ink).opacity(prominent ? 0.08 : 0), in: Circle())
       }
-      SwiftUI.Text(verbatim: title)
-        .font(BloomTextStyle.step(.body).font)
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      SwiftUI.VStack(alignment: .leading, spacing: 2) {
+        SwiftUI.Text(verbatim: title)
+          .font(prominent ? BloomTextStyle.step(.headline).font : BloomTextStyle.step(.body).font)
+          .lineLimit(prominent ? 2 : 1)
+        if let subtitle {
+          SwiftUI.Text(verbatim: subtitle)
+            .font(BloomTextStyle.step(.caption1).font)
+            .foregroundStyle(palette.color("textSecondary"))
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       if let shortcut {
         SwiftUI.Text(verbatim: shortcut)
           .font(BloomTextStyle.step(.caption1, weight: 500).font)
@@ -82,7 +136,7 @@ public struct BloomMenuRow: View {
     .padding(.leading, CGFloat(mark == nil ? M.paddingInline : M.gutter))
     .padding(.trailing, CGFloat(M.paddingInline))
     .padding(.vertical, CGFloat(M.paddingBlock))
-    .frame(minHeight: CGFloat(M.rowHeight))
+    .frame(minHeight: prominent ? 62 : CGFloat(M.rowHeight))
     .overlay(alignment: .leading) { markView.padding(.leading, CGFloat(M.paddingInline)) }
     .bloomPress(.flat, in: shape, pressedFill: "backgroundSecondary", action: action)
     .disabled(disabled)

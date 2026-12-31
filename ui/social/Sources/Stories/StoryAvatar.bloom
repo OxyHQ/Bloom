@@ -1,6 +1,5 @@
-// A person's avatar inside their story ring: the warm gradient while something is unseen, the green one for close friends, a
-// thin grey ring once all is seen, the avatar alone with no stories. "LIVE" sits on the ring's foot while they are live, and the
-// reader's own avatar carries the blue "+" that adds a story.
+// A person's avatar inside their story ring. The active theme supplies the unread and close friends colours.
+// A thin border marks a seen story. With no story, only the picture and any add button remain.
 //
 // The ring is two layers of one square stack, in flow: the gradient filling the square with its middle cut out (`.cutout`), and
 // the picture centred in it. The gaps are real: the one between the stroke and the picture, and the ones round the "+" badge
@@ -36,7 +35,7 @@ public struct StoryRingColors: Equatable {
   public let d: Color
 }
 
-/// The ring of something unseen: yellow, orange, magenta, violet.
+/// An optional warm palette for apps that specify their own colours.
 public let STORY_RING_WARM = StoryRingColors(
   a: Color(hex: "#feda75"),
   b: Color(hex: "#fa7e1e"),
@@ -44,7 +43,7 @@ public let STORY_RING_WARM = StoryRingColors(
   d: Color(hex: "#962fbf"),
 )
 
-/// The ring of something unseen shared with close friends: greens.
+/// An optional fixed green palette for close friends.
 public let STORY_RING_CLOSE_FRIENDS = StoryRingColors(
   a: Color(hex: "#9be15d"),
   b: Color(hex: "#3cc063"),
@@ -77,16 +76,16 @@ public struct StoryAvatar: View {
   public var ring: StoryRing = .bare
   /// "LIVE" on the ring's foot.
   public var live: Bool = false
-  /// The blue "+" at the bottom-trailing corner (the reader's own, which adds a story).
+  /// The "+" at the bottom-trailing corner (the reader's own, which adds a story).
   public var adds: Bool = false
   /// A press of the "+" itself adds a story even when the reader has one (Instagram's); none: the "+" only marks the tile.
   public var onAdd: (() -> Void)? = none
   /// The picture's diameter; the ring adds its gap and stroke round it.
   public var size: Double = STORY_AVATAR
-  /// The gradient of something unseen.
-  public var colors: StoryRingColors = STORY_RING_WARM
-  /// The gradient of something unseen shared with close friends.
-  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  /// Override the theme gradient for unread stories.
+  public var colors: StoryRingColors? = none
+  /// Override the theme success colours for close friends.
+  public var closeFriendsColors: StoryRingColors? = none
   /// Room round the ring, inside the avatar's box and drawn in nothing: a profile's avatar keeps the box and the gap its plain
   /// avatar has (the banner's cutout makes the gap), so the ring sits inside it and nothing moves when stories come and go.
   public var outerGap: Double = 0.0
@@ -109,9 +108,12 @@ public struct StoryAvatar: View {
   /// The "+": a 16 disc in its 20 box (the room round the disc is the gap cut out of the ring).
   func badge() -> View {
     ZStack {
-      ZStack { Icon(.add).size("14").foregroundStyle(.white) }
-      .frame(width: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0, height: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0)
-      .background(.info)
+      ZStack { Icon(.add).size("14").foregroundStyle(.onPrimary) }
+      .frame(
+        width: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0,
+        height: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0,
+      )
+      .background(.primary)
       .corner(.full)
     }
     .frame(width: STORY_ADD_BADGE, height: STORY_ADD_BADGE)
@@ -122,7 +124,8 @@ public struct StoryAvatar: View {
     ZStack {
       if live {
         // The pill and its gap cut out of the ring and the picture, on the box's foot where the pill sits.
-        ringed().cutout(
+        ringed()
+        .cutout(
           width: STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0,
           height: STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0,
           corner: STORY_LIVE_CORNER + STORY_LIVE_GAP,
@@ -130,7 +133,12 @@ public struct StoryAvatar: View {
         )
       } else if adds {
         // The "+" badge and its gap cut out of the ring and the picture, at the box's bottom-trailing corner where it sits.
-        ringed().cutout(diameter: STORY_ADD_BADGE, x: box - STORY_ADD_BADGE / 2.0, y: box - STORY_ADD_BADGE / 2.0)
+        ringed()
+        .cutout(
+          diameter: STORY_ADD_BADGE,
+          x: box - STORY_ADD_BADGE / 2.0,
+          y: box - STORY_ADD_BADGE / 2.0,
+        )
       } else {
         ringed()
       }
@@ -151,7 +159,10 @@ public struct StoryAvatar: View {
           .corner(.xs)
         }
         .alignment(.center)
-        .frame(width: STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0, height: STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0)
+        .frame(
+          width: STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0,
+          height: STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0,
+        )
       }
       if adds && !live {
         // The badge's box at the bottom-trailing corner, the disc centred in it: the room round the disc is the gap cut above.
@@ -179,31 +190,26 @@ struct StoryRingFace: View {
   let image: String?
   let ring: StoryRing
   let size: Double
-  let colors: StoryRingColors
-  let closeFriendsColors: StoryRingColors
+  let colors: StoryRingColors?
+  let closeFriendsColors: StoryRingColors?
 
   var body: some View {
     let box = storyRingBox(size)
     // The picture and the gap round it, cut out of the gradient: the stroke is what is left.
     let hole = size + STORY_RING_GAP * 2.0
     ZStack {
-      if ring == .unseen {
+      if ring == .unseen || ring == .closeFriends {
+        let friends = ring == .closeFriends
+        // Resolve roles inside the active theme, including a profile's local override.
+        let palette = (friends ? closeFriendsColors : colors) ??
+          (friends ? StoryRingColors(
+            a: .successText,
+            b: .success,
+            c: .success,
+            d: .successText,
+          ) : StoryRingColors(a: .tertiaryText, b: .primary, c: .primary, d: .primaryText))
         LinearGradient(
-          colors: [colors.a, colors.b, colors.c, colors.d],
-          startPoint: .bottomLeading,
-          endPoint: .topTrailing,
-        )
-        .frame(width: box, height: box)
-        .corner(.full)
-        .cutout(diameter: hole)
-      } else if ring == .closeFriends {
-        LinearGradient(
-          colors: [
-            closeFriendsColors.a,
-            closeFriendsColors.b,
-            closeFriendsColors.c,
-            closeFriendsColors.d,
-          ],
+          colors: [palette.a, palette.b, palette.c, palette.d],
           startPoint: .bottomLeading,
           endPoint: .topTrailing,
         )

@@ -287,13 +287,15 @@ describe("a post row's actions", () => {
     expect(row).not.toHaveBeenCalled();
   });
 
-  it("a like redraws its heart under the press: the glyph the click landed on is gone once the press's flush runs", async () => {
-    const { glyph, liked } = postRow(jest.fn());
+  it('a like updates the heart in place without activating the surrounding post', async () => {
+    const row = jest.fn();
+    const { glyph, liked } = postRow(row);
     const heart = glyph('Like');
     mouse(heart);
     await Promise.resolve();
     expect(liked()).toBe(true);
-    expect(heart.isConnected).toBe(false);
+    expect(glyph('Like')).toBe(heart);
+    expect(row).not.toHaveBeenCalled();
   });
 
   it('the optimistic like never opens the post when its heart is redrawn before the row hears the click', () => {
@@ -358,7 +360,7 @@ function personRow(row: () => void, known = true) {
                 setFollowing(on);
               },
             ],
-            () => ({ label: 'Follow', followingLabel: 'Following', disabled: busy() }),
+            { label: 'Follow', followingLabel: 'Following', disabled: busy },
           ),
           busy,
         ),

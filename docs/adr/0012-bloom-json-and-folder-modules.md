@@ -116,6 +116,12 @@ build) were literals in its code, and a debug build reached production. `bloom.j
   types, a name that is no constant or a library's `config` is B0818. A library is compiled into an app's build: the
   app reads its `BuildConfig` and hands the library what it needs (a host's parameter), so there is one `BuildConfig`
   per build.
+- **Choose the build when generating the sources.** On Android and iOS, `bloom build`, `bloom run` and
+  `bloom build … --generate` take the debug values by default, as does `bloom build android --check-only`.
+  `--release` and `--store` select release values. The development route recorder is independent of this choice.
+  Regenerate for the intended mode before invoking Gradle or Xcode by hand. Changing only their build
+  configuration cannot change a constant already compiled from Bloom. A local HTTP server can be declared in
+  `app.debugCleartextHosts` so the release omits its exception.
 - **Variants slot in here.** A variant below is one more name beside `debug` and `release` in a value's object
   (`"api": { "debug": …, "release": …, "store": … }`), written into the same file as one more `#if STORE` branch.
   `config` is the one mechanism for per-build values; variants add names, not a second mechanism.

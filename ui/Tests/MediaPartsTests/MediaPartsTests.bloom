@@ -161,3 +161,22 @@ test("contained items in a strip keep the full frame at both normal and taller r
   #expect(mediaStripWidth(0.0, fit: .contain) == MEDIA_STRIP_HEIGHT)
   #expect(mediaStripWidth(2.5, fit: .cover) == 320.0)
 }
+
+test("a measured caption clears the toolbar, even when a title wraps on a narrow phone") {
+  let caption = PhotoCaption(toolbarHeight: 64.0)
+  caption.measure(108.0)
+  #expect(caption.coverHeight(150.0) == 184.0)
+  #expect(caption.threshold(150.0) == 172.0 / 184.0)
+  #expect(caption.coverHeight(244.0) == 244.0)
+  #expect(caption.threshold(244.0) == 172.0 / 244.0)
+}
+
+test("a detached caption keeps its measurement until it wraps again") {
+  let caption = PhotoCaption(toolbarHeight: 64.0)
+  caption.measure(108.0)
+  caption.measure(0.0)
+  #expect(caption.coverHeight(150.0) == 184.0)
+  caption.measure(70.0)
+  #expect(caption.coverHeight(150.0) == 150.0)
+  #expect(caption.threshold(150.0) == 134.0 / 150.0)
+}

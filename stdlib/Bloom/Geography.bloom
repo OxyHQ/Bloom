@@ -1,0 +1,57 @@
+// Geometry shared by a tiled map and an offline image. Importing the value types
+// or projecting a coordinate never needs a rendering engine or device location.
+/// A point on the Earth, in WGS 84 degrees.
+public struct GeoCoordinate: Equatable {
+  public let latitude: Double
+  public let longitude: Double
+}
+
+/// A box on the Earth, in WGS 84 degrees: its west and east longitudes and its south and north latitudes.
+public struct GeoBounds: Equatable {
+  public let west: Double
+  public let south: Double
+  public let east: Double
+  public let north: Double
+
+  /// The box around `coordinates`; none when there are none.
+  public static func around(_ coordinates: [GeoCoordinate]) -> GeoBounds? {
+    guard let first = coordinates.first else { return none }
+    var west = first.longitude
+    var east = first.longitude
+    var south = first.latitude
+    var north = first.latitude
+    for c in coordinates {
+      west = min(west, c.longitude)
+      east = max(east, c.longitude)
+      south = min(south, c.latitude)
+      north = max(north, c.latitude)
+    }
+    return GeoBounds(west: west, south: south, east: east, north: north)
+  }
+}
+
+/// A point drawn on a map as a marker.
+public struct MapMarker: Equatable, Identifiable {
+  public let id: String
+  public let coordinate: GeoCoordinate
+  /// A short text in the marker: a price, a name. None: a compact marker.
+  public var label: String? = none
+}
+
+/// Web Mercator in the unit square. North is at the top, west on the left.
+public struct MercatorPoint: Equatable {
+  public let x: Double
+  public let y: Double
+
+  public static func project(_ coordinate: GeoCoordinate) -> MercatorPoint {
+    let lat = max(-85.0511287798066, min(85.0511287798066, coordinate.latitude)) * Double.pi / 180
+    let x = (coordinate.longitude + 180) / 360
+    let y = (1 - log(tan(lat) + 1 / cos(lat)) / Double.pi) / 2
+    return MercatorPoint(x: x, y: max(0, min(1, y)))
+  }
+
+  public var coordinate: GeoCoordinate {
+    let lat = atan(sinh(Double.pi * (1 - 2 * max(0, min(1, y))))) * 180 / Double.pi
+    return GeoCoordinate(latitude: lat, longitude: x * 360 - 180)
+  }
+}

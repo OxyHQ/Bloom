@@ -1,9 +1,6 @@
 package so.oxy.bloom.ui
 
 import android.view.Window
-import androidx.activity.ComponentDialog
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,7 +11,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Velocity
-import kotlinx.coroutines.CancellationException
 
 /** A sheet takes downward distance its scrollable child did not consume. An upward drag first
  * returns a displaced sheet to rest; the child owns scrolling through the rest of its content. */
@@ -69,28 +65,28 @@ internal fun Modifier.sheetDragging(
   }
 }
 
-/** The dispatcher's window is the dialog itself. The system keyboard and any child dialog
- * retain their normal priority; the underlying screen never receives this sheet's gesture. */
+/** A modal belongs to its own window, not the activity below it. On API 34+
+ * collect the gesture from that window directly. The default priority leaves
+ * IME dismissal to Android. Older dialogs already handle a committed Back. */
 @Composable @androidx.compose.ui.UiComposable
-internal fun SheetPredictiveBack(
+internal fun PresentationBack(
   window: Window?, enabled: Boolean,
-  begin: () -> Unit, progress: (Float) -> Unit, cancel: () -> Unit, commit: () -> Unit,
+  begin: () -> Unit = {}, progress: (Float) -> Unit, cancel: () -> Unit, commit: () -> Unit,
 ) {
-  val owner = window?.callback as? ComponentDialog ?: return
+  if (android.os.Build.VERSION.SDK_INT < 34 || window == null || !enabled) return
   val onBegin by rememberUpdatedState(begin)
   val onProgress by rememberUpdatedState(progress)
   val onCancel by rememberUpdatedState(cancel)
   val onCommit by rememberUpdatedState(commit)
-  CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) {
-    PredictiveBackHandler(enabled) { events ->
-      onBegin()
-      try {
-        events.collect { onProgress(it.progress.coerceIn(0f, 1f)) }
-        onCommit()
-      } catch (e: CancellationException) {
-        onCancel()
-        throw e
-      }
+  DisposableEffect(window) {
+    val dispatcher = window.onBackInvokedDispatcher
+    val callback = object : android.window.OnBackAnimationCallback {
+      override fun onBackStarted(event: android.window.BackEvent) = onBegin()
+      override fun onBackProgressed(event: android.window.BackEvent) = onProgress(event.progress.coerceIn(0f, 1f))
+      override fun onBackCancelled() = onCancel()
+      override fun onBackInvoked() = onCommit()
     }
+    dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+    onDispose { dispatcher.unregisterOnBackInvokedCallback(callback) }
   }
 }

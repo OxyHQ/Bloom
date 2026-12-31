@@ -105,6 +105,7 @@ internal fun pluralCategoryOf(n: Double, locale: String): String = pluralRules(l
  */
 object BloomWords {
   val close: String get() = word("bloom.close", "Close")
+  val cancel: String get() = word("bloom.cancel", "Cancel")
   val expand: String get() = word("bloom.expand", "Expand")
   val search: String get() = word("bloom.search", "Search")
   val send: String get() = word("bloom.send", "Send")
@@ -134,6 +135,8 @@ object BloomWords {
   val back: String get() = word("bloom.back", "Back")
   val share: String get() = word("bloom.share", "Share")
   val closeMediaViewer: String get() = word("bloom.closeMediaViewer", "Close media viewer")
+  val previousItem: String get() = word("bloom.previousItem", "Previous item")
+  val nextItem: String get() = word("bloom.nextItem", "Next item")
   val live: String get() = word("bloom.live", "LIVE")
 
   /** [key]'s string in the reader's language, its English where no catalog has it. */

@@ -72,6 +72,7 @@ public struct MediaCard: View {
     }
       .style(.plain)
       .corner(corner)
+      .role(.button)
       .label(label)
       .onPress { onPress() }
       // A TV's Centre held is a press too; a phone's hold is left to what is around the card.

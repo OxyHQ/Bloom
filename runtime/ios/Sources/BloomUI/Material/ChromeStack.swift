@@ -18,6 +18,8 @@ import SwiftUI
 let bloomStackRamp = 12.0
 /// How much the page scrolls before a lone toolbar's edge is whole, points (the web's and Kotlin's `STACK_EDGE_SCROLL`).
 let bloomStackEdgeScroll = 72.0
+/// The gradient's maximum coverage. The docked row supplies the separate solid fill.
+let bloomToolbarEdgeAlpha = 0.65
 
 /// The toolbar's presentation as the stack reads it: `floating` (transparent over the content), `bar` (opaque: `bar`, `navigation`),
 /// `content` (the app's own view), `none`.
@@ -94,14 +96,12 @@ func bloomChromeStackState(_ input: BloomStackInput) -> BloomStackState {
   let stuck = member == nil ? 0 : clamp01(under / bloomStackRamp)
   let offset = max(0, input.offset)
   let covered: Double = switch input.edge {
-  case .always: 1
-  case .auto: clamp01(offset / bloomStackEdgeScroll)
-  case .inset: 0.65 + 0.35 * clamp01(offset / bloomStackEdgeScroll)
+  case .inset, .always: bloomToolbarEdgeAlpha
+  case .auto: bloomToolbarEdgeAlpha * clamp01(offset / bloomStackEdgeScroll)
   case .soft, .none: 0
   }
-  let grouped = input.edge == .inset && member != nil ? 0.65 + 0.35 * stuck : stuck
   let draws = (input.toolbar == .floating || input.toolbar == .bar) && input.edge != .none
-  let fill = draws ? grouped : 0
+  let fill = draws ? stuck : 0
   // Only the fill fades in. Fading out the gradient underneath it would reveal the page halfway through docking.
   let edge = draws && stuck < 1 ? covered : 0
   let hairline = input.toolbar == .bar ? 1 - stuck : 0
@@ -120,7 +120,7 @@ func bloomChromeStackState(_ input: BloomStackInput) -> BloomStackState {
     stuck: round3(stuck),
     fill: round3(fill),
     edge: round3(edge),
-    memberFill: round3(member == nil ? 0 : grouped),
+    memberFill: round3(stuck),
     hairline: round3(hairline),
     height: round3(height),
     line: round3(line)

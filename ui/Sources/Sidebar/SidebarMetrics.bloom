@@ -117,13 +117,19 @@ public func sidebarGeometry(
 
 /// The width the shell gives the sidebar's column (`--bloom-nav-width`): the size's own expanded width, or what the collapsed panel needs.
 /// `hasAction` is whether the shell's sidebar declares a primary action (the shell reads `sidebar.primaryAction` for the lane, as `shell-layout-css.ts` does).
-public func sidebarWidth(_ size: SidebarSize, collapsed: Bool, hasAction: Bool = true) -> Double {
+public func sidebarWidth(
+  _ size: SidebarSize, collapsed: Bool, hasAction: Bool = true, railLabels: SidebarRailLabels = .hidden,
+) -> Double {
+  if collapsed && railLabels == .visible { return SIDEBAR_LABELED_RAIL_WIDTH }
   let metrics = sidebarMetrics(size)
   return collapsed ? sidebarGeometry(metrics, hasAction: hasAction).collapsedWidth : metrics.expanded
 }
 
 /// The collapse control's side (`width: 20, height: 20`, the glyph's box) and its radius.
 public let SIDEBAR_CONTROL: Double = 20.0
+
+/// Two four-point insets around a 64-point target.
+public let SIDEBAR_LABELED_RAIL_WIDTH: Double = 72.0
 
 /// The fixed strings the sidebar draws or announces (`SIDEBAR_MESSAGES`; a caller's own labels win over each). They are Bloom's own
 /// words (`runtime/assets/strings.json`), said in the reader's language ("Barra lateral", "Contraer barra lateral"…) and in English where

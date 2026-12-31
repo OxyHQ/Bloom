@@ -7,6 +7,7 @@ import {
   m$drag,
   m$mouseDrags,
   m$onDragEnded,
+  m$onPinchBegan,
   m$onPinchEnded,
   m$onShake,
   m$pinch,
@@ -206,6 +207,98 @@ describe('drag', () => {
 });
 
 describe('pinch', () => {
+  it('reports the current local midpoint once before scaling and resets after cancellation', () => {
+    const events: (readonly [string, ...number[]])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchBegan(
+        m$onPinchEnded(
+          m$pinch(VStack(Text('map')), (p) => events.push(['change', ...p])),
+          (p) => events.push(['end', ...p]),
+        ),
+        (p) => events.push(['start', ...p]),
+      ),
+    );
+    const bounds = jest.fn(() => ({ left: 10.5, top: 100 }) as DOMRect);
+    view.getBoundingClientRect = bounds;
+    pointer(view, 'pointerdown', 20, 110);
+    pointer(document, 'pointermove', 40, 130);
+    expect(events).toEqual([]);
+    pointer(view, 'pointerdown', 100, 150, { pointerId: 2 });
+    expect(events).toEqual([['start', 59.5, 40]]);
+    pointer(document, 'pointermove', 160, 170, { pointerId: 2 });
+    pointer(document, 'pointermove', 220, 190, { pointerId: 2 });
+    pointer(document, 'pointercancel', 220, 190, { pointerId: 2 });
+    expect(events).toEqual([
+      ['start', 59.5, 40],
+      ['change', 2, expect.any(Number), 0],
+      ['change', 3, expect.any(Number), 0],
+      ['end', 3, expect.any(Number), 0],
+    ]);
+    expect(bounds).toHaveBeenCalledTimes(1);
+    pointer(view, 'pointerdown', 120, 170, { pointerId: 3 });
+    expect(events[events.length - 1]).toEqual(['start', 69.5, 50]);
+    dispose();
+  });
+
+  it('uses the first Ctrl-wheel point until rest, independently of scale updates', () => {
+    const events: (string | readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$pinch(
+        m$onPinchBegan(VStack(Text('map')), (p) => events.push(p)),
+        () => events.push('pinch'),
+      ),
+    );
+    view.getBoundingClientRect = () => ({ left: 25, top: 75 }) as DOMRect;
+    const wheel = (clientX: number) =>
+      view.dispatchEvent(
+        new WheelEvent('wheel', { ctrlKey: true, clientX, clientY: 90, deltaY: -1 }),
+      );
+    wheel(65);
+    jest.advanceTimersByTime(100);
+    wheel(80);
+    expect(events).toEqual([[40, 15], 'pinch', 'pinch']);
+    jest.advanceTimersByTime(151);
+    wheel(120);
+    expect(events.slice(-2)).toEqual([[95, 15], 'pinch']);
+    dispose();
+  });
+
+  it('can observe only the start and ignores disabled views and ordinary scrolling', () => {
+    const origins: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchBegan(VStack(Text('map')), (point) => origins.push(point)),
+    );
+    expect(view.style.touchAction).toBe('pan-x pan-y');
+    const wheel = () => new WheelEvent('wheel', { ctrlKey: true, clientX: 7, clientY: 8 });
+    view.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+    view.setAttribute('aria-disabled', 'true');
+    view.dispatchEvent(wheel());
+    expect(origins).toEqual([]);
+    view.removeAttribute('aria-disabled');
+    view.dispatchEvent(wheel());
+    expect(origins).toEqual([[7, 8]]);
+    dispose();
+  });
+
+  it('ends pending wheel input before touch takes over, without ending the touch on timeout', () => {
+    const events: string[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchEnded(
+        m$onPinchBegan(VStack(Text('map')), () => events.push('start')),
+        () => events.push('end'),
+      ),
+    );
+    view.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -4 }));
+    pointer(view, 'pointerdown', 50, 20);
+    pointer(view, 'pointerdown', 120, 40, { pointerId: 2 });
+    expect(events).toEqual(['start', 'end', 'start']);
+    jest.advanceTimersByTime(151);
+    expect(events).toHaveLength(3);
+    pointer(document, 'pointerup', 160, 40, { pointerId: 2 });
+    expect(events).toEqual(['start', 'end', 'start', 'end']);
+    dispose();
+  });
+
   it('tells the fingers’ spread as a factor of where it began, and ends when one lets go', () => {
     const scales: (readonly number[])[] = [];
     const ends: (readonly number[])[] = [];

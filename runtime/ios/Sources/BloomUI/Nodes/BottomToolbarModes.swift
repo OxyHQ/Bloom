@@ -119,9 +119,16 @@ extension View {
 // ---- what the toolbar gives back -----------------------------------------------------------------
 
 private struct BottomToolbarInsetKey: EnvironmentKey { static let defaultValue = 0.0 }
+private struct BloomSearchReplacesTabs: EnvironmentKey { static let defaultValue = false }
 private struct BottomToolbarHoldsFootKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+  /// The navigator renders the search field in place of a local tab rail.
+  var bloomSearchReplacesTabs: Bool {
+    get { self[BloomSearchReplacesTabs.self] }
+    set { self[BloomSearchReplacesTabs.self] = newValue }
+  }
+
   /// The app's bottom toolbar's room over the page's foot, as drawn (folding, morphing and the keyboard included): its island and its
   /// gap above the page's safe foot; 0 while it is hidden. Under `.docked` it never folds, so a reel's page above it never changes size.
   public var bloomBottomToolbarInset: Double {
@@ -671,7 +678,9 @@ struct BottomToolbarHost<Pages: View>: View {
     // The probe's numbers once it has read the window; before (the first frame) the keyboard is down and the safe foot is the home
     // indicator's.
     scene.homeIndicator = keyboard.read ? keyboard.homeIndicator : safeBottom
-    scene.keyboard = keyboard.read ? keyboard.top : 0
+    // The safe area can already include the software keyboard when UIKit still reports
+    // an empty layout guide. Use the occupied height once, regardless of which updates first.
+    scene.keyboard = max(keyboard.read ? keyboard.top : 0, safeBottom)
     scene.focused = focused
     scene.hasWords = BottomToolbarReplyState.hasWords(request.mode?.text ?? "")
     scene.tabCount = items.count
@@ -692,6 +701,7 @@ struct BottomToolbarHost<Pages: View>: View {
       let scene = scene(width: Double(proxy.size.width), safeBottom: Double(proxy.safeAreaInsets.bottom))
       let layout = BottomToolbarGeometry.layout(scene)
       pages
+        .environment(\.bloomSearchReplacesTabs, kind == .search)
         .safeAreaPadding(.bottom, CGFloat(layout.pageInset))
         .environment(\.bloomBottomToolbarInset, layout.inset)
         .environment(\.bloomBottomToolbarHoldsFoot, layout.pageInset > 0)

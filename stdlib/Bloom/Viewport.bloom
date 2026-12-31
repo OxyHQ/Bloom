@@ -7,7 +7,8 @@
 // it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
 // anything else (a phone, a touch screen) is compact. `fits(width)` is a window at least `width` points wide, for a layout whose threshold is its own sum of widths (AppShell's
 // sidebar folds to its rail where the expanded panel and the columns beside it no longer fit). Each is observed: a view that reads it is drawn again when the window crosses.
-// Android reads the width when the app starts; the web follows the window (a media query for each threshold, nothing measured). `tv` is
+// `fitsHeight(height)` applies the same test to the window's height. Both axes follow the window through rotation and
+// resizing. The web shares one media query per axis and threshold. `tv` is
 // a TV, driven by a D-pad from across the room (docs/tv.mdx): a shared view may choose a TV structure by it.
 
 extern module "./runtime" {
@@ -15,6 +16,7 @@ extern module "./runtime" {
   private func viewportWide() -> Bool
   private func observeViewport(_ onChange: () -> Void)
   private func viewportFits(_ width: Double) -> Bool
+  private func viewportFitsHeight(_ height: Double) -> Bool
   private func viewportTv() -> Bool
 }
 
@@ -41,6 +43,12 @@ public final class Viewport {
   public func fits(_ width: Double) -> Bool {
     let _ = crossings
     return viewportFits(width)
+  }
+
+  /// A window at least `height` points tall. Observed like `fits`.
+  public func fitsHeight(_ height: Double) -> Bool {
+    let _ = crossings
+    return viewportFitsHeight(height)
   }
 
   func update() {

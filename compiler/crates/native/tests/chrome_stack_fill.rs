@@ -38,7 +38,7 @@ fn the_ramps_are_the_ones_the_web_uses() {
     )
     .expect("the web's derivation");
     let kotlin = runtime("ChromeStack.kt");
-    for name in ["STACK_RAMP", "STACK_EDGE_SCROLL"] {
+    for name in ["STACK_RAMP", "STACK_EDGE_SCROLL", "TOOLBAR_EDGE_ALPHA"] {
         assert_eq!(
             number(&web, &format!("export const {name} = ")),
             number(&kotlin, &format!("internal const val {name} = ")),
@@ -93,7 +93,10 @@ fn a_pinned_row_joins_the_stack_where_it_is_in_the_flow() {
 fn the_toolbar_reads_its_fill_edge_and_dock_from_the_stack_where_it_draws() {
     let chrome = runtime("Chrome.kt");
     assert!(chrome.contains("val stack = LocalChromeStack.current"));
-    assert!(chrome.contains("val fill = Colors.surfaceFill"));
+    // An overlay follows the actual panel behind the edge. Inset chrome
+    // and an overlay with no known backing still use the surface fill.
+    assert!(chrome.contains("val fill = if (overlay) LocalScreenBackdrop.current?.background"));
+    assert!(chrome.contains("?: LocalBacking.current ?: Colors.surfaceFill else Colors.surfaceFill"));
     let band = between(&chrome, "val edgeBox = status", "FloatingRegion {");
     // The stack keeps the gradient behind the fill until the latter covers it. Both read in a draw layer.
     assert!(band.contains(".graphicsLayer { alpha = scroll.state(this).edge }"), "{band}");

@@ -4,7 +4,7 @@
 // window reaches it, while a row or two (a chat's new message) draws before the frame. A pinned row and one holding the focus keep theirs. The browser's
 // observer is played by the test, as the Pixel's Chrome would report.
 
-import { $signal, $state, mount, Text, VirtualList } from '../index';
+import { $signal, $state, m$itemKey, mount, Text, VirtualList } from '../index';
 import { $derive, onCleanup } from '../reactive';
 
 type Report = { target: Element; isIntersecting: boolean; boundingClientRect: { height: number } };
@@ -187,6 +187,43 @@ describe("a VirtualList's window", () => {
     await settle();
     frame();
     expect(rows()[1]!.textContent).toBe('b closed second');
+  });
+
+  it('keeps keyed state across live edits and defers offscreen content until it returns', async () => {
+    const [items, setItems] = $signal([{ id: 'a', title: 'Initial' }]);
+    const host = document.getElementById('root')!;
+    const released = jest.fn();
+    mount(
+      (() =>
+        m$itemKey(
+          VirtualList(items, ({ item }) => {
+            const [open, setOpen] = $state('open:boolean', false);
+            const label = Text($derive(() => `${item.title} ${open() ? 'open' : 'closed'}`));
+            (label as HTMLElement).onclick = () => setOpen(true);
+            onCleanup(released);
+            return label;
+          }),
+          (item: { id: string }) => item.id,
+        )) as never,
+      host,
+    );
+    await settle();
+    const row = host.querySelector<HTMLElement>('.bl-vlist-row')!;
+    (row.firstElementChild as HTMLElement).click();
+    await settle();
+    setItems([{ id: 'a', title: 'Updated' }]);
+    await settle();
+    expect(row.textContent).toBe('Updated open');
+    expect(released).toHaveBeenCalledTimes(1);
+    report([row], false);
+    setItems([{ id: 'a', title: 'Latest' }]);
+    await settle();
+    expect(row.textContent).toBe('');
+    expect(released).toHaveBeenCalledTimes(2);
+    report([row], true);
+    frame();
+    await settle();
+    expect(row.textContent).toBe('Latest open');
   });
 
   it('keeps the content of a row holding the focus', async () => {

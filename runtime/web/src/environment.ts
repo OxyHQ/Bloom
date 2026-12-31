@@ -249,6 +249,28 @@ export function ownCall(e: BloomElement, name: string, args: unknown[]): boolean
   return true;
 }
 
+// Keep geometry computed before layout on the same breakpoint as nodes.css.
+export const adaptiveControlQuery = '(pointer: coarse), (max-width: 767px)';
+
+/** Navigation's adaptiveControls is a scoped EnvironmentKey. Bind at the owning node so
+ * a menu, sheet or dynamic branch keeps the setting where it was built, including a local opt-out. */
+export function applyAdaptiveControls(e: HTMLElement): void {
+  const mode = context()?.env?.get('adaptiveControls') as Value<boolean> | undefined;
+  if (mode !== undefined)
+    bind(mode, (enabled) => e.toggleAttribute('data-adaptive-controls', !!enabled));
+}
+
+const adaptiveKinds = new Set([
+  'checkbox',
+  'textEditor',
+  'button',
+  'buttonGroup',
+  'textField',
+  'search',
+  'picker',
+  'settingsSelect',
+]);
+
 /**
  * A node of `kind` takes the built-in values set above it (`disabled`, `controlSize` as its
  * `size`, `buttonStyle` as its `style`: the spec's `environment.values`, `takers`) as if its chain
@@ -258,6 +280,7 @@ export function taker(e: BloomElement, kind: string): BloomElement {
   e.$kind = kind;
   const env = context()?.env;
   if (env === undefined) return e;
+  if (adaptiveKinds.has(kind)) applyAdaptiveControls(e);
   for (const [name, { own, kinds }] of Object.entries(takers)) {
     if (!kinds.includes(kind) || !env.has(name)) continue;
     const value = env.get(name);

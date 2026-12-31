@@ -60,3 +60,22 @@ FormattingToolbar(label: "Formatting", actions: [
 ## Tests
 
 `bloom test` in `ui` runs `Tests/RichTextEditorTests` (the fold: unmeasured, fitting, More's room, pinned actions, no room).
+
+## Inline document text
+
+`InlineTextBlock` in `DocumentText` edits plain text in place. Import this module independently for titles and paragraphs on iOS, Android and the web. It has no dependency on the HTML engine or the formatting toolbar. A page title, heading or paragraph keeps one editor mounted while focus moves, preserving the text ramp, wrapping and the user's insertion point. A `TextEditor` with its own background uses the requested `.font` for the text and the line box that measures it. Place the block in a column whose width constrains wrapping.
+
+```swift
+import DocumentText
+
+@State private var name = ""
+@State private var editing = false
+
+InlineTextBlock(
+  text: $name, focused: $editing, label: "Title", placeholder: "Untitled",
+  role: .title, font: .display3, onSubmit: { editing = false },
+  onCancel: { editing = false },
+)
+```
+
+`DocumentTextRole` sets the weight and the keyboard shortcut. `.title`, `.heading` and `.listItem` submit on Return. The default `.paragraph` inserts a line break on Return and submits on Command/Ctrl+Return. Escape calls `onCancel`. The host owns the binding, including draft, commit and undo policy, and may focus the next block on submission. The default `font` is `.headline` and `rows` is the minimum number of lines (one by default). The editor grows up to 128 lines, then scrolls internally.

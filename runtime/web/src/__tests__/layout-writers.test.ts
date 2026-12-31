@@ -9,7 +9,7 @@ import path from 'node:path';
 const SRC = path.resolve(__dirname, '..');
 const ALLOWED = new Set(['core.ts', 'modifiers.ts', 'marks.ts']);
 const LAYOUT =
-  /^bl-(wide|tall|w|own-h|fill-w|fill-h|spaced|holds-[a-z-]+|z-through|z-screens|z-scroller|root-fill|root-chat|bounded)$/;
+  /^bl-(wide|tall|w|own-h|fill-w|fill-h|capped-w|spaced|holds-[a-z-]+|z-through|z-screens|z-scroller|root-fill|root-chat|bounded)$/;
 // A class list changed with a layout class written out (`classList.add('bl-wide')`, `.toggle("bl-fill-w", …)`), or a class name assigned whole.
 const WRITE = /classList\.(add|toggle|remove|replace)\(([^)]*)\)|\.className\s*\+?=\s*([^;]*)/g;
 

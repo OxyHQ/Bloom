@@ -1,0 +1,22 @@
+let usesReaderHistory = false
+
+/// A narrow reader shows one page at a time. Its parent owns the selection.
+public struct CompactReader: View {
+  /// Unique history owner when multiple readers share an app window.
+  public var panelID: String = "reader"
+  public let reading: Bool
+  public let onClose: () -> Void
+  public let list: () -> View
+  public let detail: () -> View
+  public var inspector: ThreadInspector? = none
+
+  public var body: some View {
+    if inspector?.isPresented == true, let inspector {
+      ThreadInformation(info: inspector)
+    } else if reading {
+      detail()
+    } else {
+      list()
+    }
+  }
+}

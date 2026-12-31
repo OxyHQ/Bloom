@@ -219,6 +219,36 @@ test('reduced motion cancels an ongoing resize and accepts the natural height im
   d.close();
 });
 
+test('changing an amount under a stable toolbar does not scroll a keypad out of reach', async () => {
+  const panel = document.createElement('div');
+  const scroller = document.createElement('div');
+  const content = document.createElement('div');
+  const amount = document.createElement('h1');
+  const title = document.createElement('span');
+  title.className = 'bl-top-toolbar-title-name';
+  title.textContent = 'Send';
+  amount.textContent = '0';
+  content.append(amount, title);
+  scroller.append(content);
+  panel.append(scroller);
+  document.body.append(panel);
+  const stop = observeDialogSize(panel, content);
+  try {
+    scroller.scrollTop = 170;
+    for (const value of ['6', '60', '602']) {
+      amount.textContent = value;
+      await Promise.resolve();
+      expect(scroller.scrollTop).toBe(170);
+    }
+    title.textContent = 'Review';
+    await Promise.resolve();
+    expect(scroller.scrollTop).toBe(0);
+  } finally {
+    stop();
+    panel.remove();
+  }
+});
+
 test('a stepped dialog holds its first frame and measures the natural page and controls independently', async () => {
   const panel = document.createElement('div');
   const content = document.createElement('div');

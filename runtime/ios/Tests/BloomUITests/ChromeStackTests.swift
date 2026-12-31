@@ -8,6 +8,16 @@ import XCTest
 
 @MainActor
 final class ChromeStackTests: XCTestCase {
+  func testVisibilityClipsToFloatingPanelBeforeComparingArea() {
+    let window = CGRect(x: 0, y: 0, width: 390, height: 844)
+    let viewport = CGRect(x: 8, y: 420, width: 374, height: 396)
+    let cover = CGRect(x: 8, y: 270, width: 374, height: 200)
+    XCTAssertTrue(bloomIsVisible(cover, in: window, viewport: nil, threshold: 1))
+    XCTAssertTrue(bloomIsVisible(cover, in: window, viewport: viewport, threshold: 0.25))
+    XCTAssertFalse(bloomIsVisible(cover, in: window, viewport: viewport, threshold: 0.26))
+    XCTAssertFalse(bloomIsVisible(cover.offsetBy(dx: 0, dy: -50), in: window, viewport: viewport, threshold: 0))
+  }
+
   private struct Case {
     let name: String
     let input: BloomStackInput
@@ -175,9 +185,9 @@ final class ChromeStackTests: XCTestCase {
     let front = BloomChromeScroll()
     stack.addScroll(front)
     front.scrolled(to: 36, pulls: false)
-    XCTAssertEqual(stack.state.edge, 0.5)
+    XCTAssertEqual(stack.state.edge, 0.325)
     front.scrolled(to: 400, pulls: false)
-    XCTAssertEqual(stack.state.edge, 1)
+    XCTAssertEqual(stack.state.edge, 0.65)
     stack.remove(front)
     XCTAssertEqual(stack.state.edge, 0)
   }
@@ -192,7 +202,7 @@ final class ChromeStackTests: XCTestCase {
       let stops = BloomTopToolbarScrim.toolbarStops(height: 60, edge: stack.state.edge, fill: stack.state.fill)
       XCTAssertEqual(stops[1].location, 12 / 60, accuracy: 0.0001)
       XCTAssertEqual(stops[7].location, 0.5, accuracy: 0.0001)
-      XCTAssertEqual(stops[7].opacity, 0.992 * progress, accuracy: 0.001)
+      XCTAssertEqual(stops[7].opacity, 0.992 * 0.65 * progress, accuracy: 0.001)
       XCTAssertEqual(stops.last?.opacity, 0)
     }
     scroll.scrolled(to: 100, pulls: false)
@@ -201,9 +211,9 @@ final class ChromeStackTests: XCTestCase {
       member.followed(at: 80 + 38 - Double(under))
       let state = stack.state
       let stops = BloomTopToolbarScrim.toolbarStops(height: 60, edge: state.edge, fill: state.fill)
-      XCTAssertEqual(stops.first?.opacity, 1)
+      XCTAssertEqual(stops[0].opacity, 0.65 + 0.35 * state.fill, accuracy: 0.001)
       XCTAssertEqual(stops.last?.opacity, state.fill)
-      XCTAssertGreaterThan(stops[7].opacity, 0.99)
+      XCTAssertEqual(stops[7].opacity, state.fill + (1 - state.fill) * 0.65 * 0.992, accuracy: 0.001)
     }
     XCTAssertEqual(BloomTopToolbarScrim.stops(hold: 0)[8].opacity, 0.5)
   }

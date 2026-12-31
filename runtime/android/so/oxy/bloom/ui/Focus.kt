@@ -248,11 +248,16 @@ internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState, key
   state.inFront = inFront
   val requester = remember { FocusRequester() }
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
   val was = remember { booleanArrayOf(inFront) }
   // [key]: the screen it holds (a stack's base, which a TV's rail replaces in place); another is a screen just brought in front.
   LaunchedEffect(inFront, keys, key) {
     val back = inFront && !was[0]
     was[0] = inFront
+    // A covered screen remains composed for predictive Back. Its text field
+    // must stop editing when a touch opens a different layer, but a cancelled
+    // gesture must not disturb focus or the D-pad's restoration history.
+    if (!inFront && !keys && state.holds) focusManager.clearFocus()
     if (!inFront || !keys) return@LaunchedEffect
     // A frame later the screen is placed again (a covered layer is not), so its views can take the focus.
     withFrameNanos {}

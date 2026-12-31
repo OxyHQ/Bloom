@@ -1,0 +1,61 @@
+/// A tool that edits a draft can take the keyboard's place or open over the
+/// whole workspace. A narrow reader in a split still has the whole window.
+public enum PanelAccessoryPlacement {
+  case inline
+  case dialog
+
+  /// The host supplies its window class, including the web's pointer class.
+  /// A short landscape phone stays compact even if it is wide enough for two panes.
+  public static func resolve(regular: Bool, split: Bool, tall: Bool) -> PanelAccessoryPlacement {
+    if split || (regular && tall) { return .dialog }
+    return .inline
+  }
+}
+
+public func panelAccessoryPlacement() -> PanelAccessoryPlacement {
+  let viewport = Viewport.shared
+  return PanelAccessoryPlacement.resolve(
+    regular: viewport.regular,
+    split: threadSplit(),
+    tall: viewport.fitsHeight(480.0),
+  )
+}
+
+/// A single bounded presentation for tools opened from a panel. The caller
+/// owns the draft and the choice of when to commit it. Keep the anchor alive
+/// for focus restoration but release the content after the exit animation.
+public struct PanelAccessoryDialog: View {
+  public let presented: Bool
+  public let label: String
+  public let maxWidth: Double
+  public let onDismiss: () -> Void
+  public var scrollable: Bool = true
+  public let content: () -> View
+
+  @State private var retained = false
+
+  public var body: some View {
+    Dialog(
+      Group {
+        if presented || retained { AccessoryBody(content: content, mounted: { retained = true }) }
+      },
+    )
+    .label(label)
+    .presentAt(.center)
+    .frame(maxWidth: maxWidth)
+    .maxHeightRatio(0.9)
+    .padding(.none)
+    .scrollable(scrollable)
+    .onDismissed { if !presented { retained = false } }
+    .presented(Binding(get: presented, set: { open in if !open && presented { onDismiss() } }))
+  }
+}
+
+private struct AccessoryBody: View {
+  let content: () -> View
+  let mounted: () -> Void
+
+  var body: some View {
+    VStack(spacing: .none) { content() }.frame(width: .full).onAppear { mounted() }
+  }
+}

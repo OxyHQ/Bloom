@@ -18,6 +18,6 @@ fun PhotoThumb(thumb: String, full: String, modifier: Modifier = Modifier) {
       open = true
   }, stateShape = cornerShape(Corner._15)).bloomCorner(Corner._15))
   }
-  GalleryCover(open = Binding({ open }, { open = it }), items = listOf(GalleryMedia(uri = full, previewUri = thumb, aspectRatio = 1.5)), corner = "15", sources = bloomGallery349)
+  GalleryCover(open = Binding({ open }, { open = it }), items = { listOf(GalleryMedia(uri = full, previewUri = thumb, aspectRatio = 1.5)) }, corner = "15", sources = bloomGallery349)
 }
 

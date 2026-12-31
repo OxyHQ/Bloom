@@ -10,15 +10,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isRoot
@@ -27,6 +35,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.junit.AfterClass
@@ -46,19 +55,28 @@ import org.robolectric.annotation.Implements
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
 import so.oxy.bloom.glassmenu.render.GlassRenderer
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
+import so.oxy.bloom.glassmenu.render.SharedStills
 import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.ui.Align
+import so.oxy.bloom.ui.BloomOverlay
 import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.ButtonStyle
 import so.oxy.bloom.ui.ChromePlacement
 import so.oxy.bloom.ui.ChromeStack
 import so.oxy.bloom.ui.Colors
+import so.oxy.bloom.ui.GlassMenu
 import so.oxy.bloom.ui.Icons
+import so.oxy.bloom.ui.LocalBloomButtonStyle
 import so.oxy.bloom.ui.LocalChromeStack
 import so.oxy.bloom.ui.ScreenChrome
+import so.oxy.bloom.ui.ScrollArea
+import so.oxy.bloom.ui.ScrollEdge
 import so.oxy.bloom.ui.TopToolbar
 import so.oxy.bloom.ui.TopToolbarIconButton
 import so.oxy.bloom.ui.TopToolbarPresentation
 import so.oxy.bloom.ui.TopToolbarTone
 import so.oxy.bloom.ui.VirtualList
+import so.oxy.bloom.ui.bloomGlass
 
 /**
  * The screen's chrome and its glass, drawn (Robolectric's hardware renderer: the glass's lens runs as on a phone, Android 13+).
@@ -80,7 +98,7 @@ import so.oxy.bloom.ui.VirtualList
 @Config(
   sdk = [34],
   qualifiers = "w412dp-h915dp",
-  shadows = [ClearGlass::class],
+  shadows = [ClearGlass::class, UncachedGlass::class],
   instrumentedPackages = ["so.oxy.bloom.glassmenu.render"],
 )
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -136,6 +154,25 @@ class ChromeGlassLayeringTest {
   }
 
   /** Without a pinned member, glass samples the same reading gradient as its surroundings. */
+  @Test fun aFloatingToolbarSuppliesTheMaterialAcrossContainersAndKeepsItLocal() {
+    var leading: ButtonStyle? = null
+    var trailing: ButtonStyle? = null
+    var body: ButtonStyle? = null
+    show {
+      ScreenChrome(topToolbar = {
+        TopToolbar(
+          title = "Inbox",
+          leading = { leading = LocalBloomButtonStyle.current },
+          toolbar = { Box { trailing = LocalBloomButtonStyle.current } },
+        )
+      }) {
+        body = LocalBloomButtonStyle.current
+      }
+    }
+    assertTrue("leading and nested actions share glass", leading == ButtonStyle.glass && trailing == leading)
+    assertTrue("the screen keeps its normal action", body == ButtonStyle.solid)
+  }
+
   @Test fun aBarsGlassButtonsSitOnItsGradient() {
     show {
       ScreenChrome(
@@ -156,10 +193,164 @@ class ChromeGlassLayeringTest {
     assertTrue("the glass samples that gradient: ${describe(button)} vs ${describe(beside)}", near(button, beside, 10))
   }
 
+  /** The panel footer and a glass button directly above it must see the same fade. */
+  @Test fun bottomGlassFollowsTheSoftEdge() = bottomEdge(ScrollEdge.soft)
+  @Test fun bottomGlassFollowsTheToolbarFade() = bottomEdge(ScrollEdge.softToolbar)
+  @Test fun bottomGlassUsesTheReadingEdgeByDefault() = bottomEdge(ScrollEdge.auto)
+  @Test fun aPersistentEdgeAlsoKeepsContentVisible() = bottomEdge(ScrollEdge.always)
+  @Test fun bottomGlassKeepsTheContentWithoutAnEdge() = bottomEdge(ScrollEdge.none)
+
+  private fun bottomEdge(edge: ScrollEdge) {
+    show {
+      ScreenChrome(
+        topToolbar = null, background = GREEN,
+        bottomToolbarPlacement = ChromePlacement.overlay, bottomToolbarScrollEdge = edge,
+        bottomToolbar = {
+          Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(96.dp, 52.dp).testTag("lens").bloomGlass())
+          }
+        },
+      ) { Box(Modifier.fillMaxSize().background(MAGENTA)) }
+    }
+    val image = capture()
+    val lens = tagged("lens")
+    val x = lens.center.x.toInt()
+    val beside = (lens.left - lens.width / 4).toInt()
+    for (step in 1..9) {
+      val y = (lens.top + step * lens.height / 10).toInt()
+      val glass = image.getPixel(x, y)
+      val page = image.getPixel(beside, y)
+      assertTrue("$edge at $y: ${describe(glass)} over ${describe(page)}", near(glass, page, 6))
+      if (step == 1 && edge in listOf(ScrollEdge.auto, ScrollEdge.always, ScrollEdge.soft)) {
+        assertTrue("the page is still visible under the controls", magenta(page) > 160)
+      }
+      if (step == 9) {
+        when (edge) {
+          ScrollEdge.none -> assertTrue(near(page, MAGENTA.toArgb(), 4))
+          else -> assertTrue("expected a fade at $y", magenta(page) < 120)
+        }
+      }
+    }
+  }
+
+  /** The menu puts its trigger in another ComposeView, still in the toolbar's window. */
+  @Test fun aMenuTriggerReadsItsOwnWindowBeforeItHasOpened() {
+    show {
+      ScreenChrome(
+        topToolbar = null, background = GREEN,
+        bottomToolbarPlacement = ChromePlacement.overlay, bottomToolbarScrollEdge = ScrollEdge.none,
+        bottomToolbar = {
+          Box(Modifier.fillMaxWidth().height(62.dp), contentAlignment = Alignment.Center) {
+            GlassMenu(
+              trigger = { Box(Modifier.size(52.dp).bloomGlass()) },
+              presented = null, label = "Menu", modifier = Modifier.size(52.dp).testTag("trigger"),
+            ) {}
+          }
+        },
+      ) { Box(Modifier.fillMaxSize().background(MAGENTA)) }
+    }
+    val pixel = glassPixel(capture(), tagged("trigger"))
+    assertTrue("menu glass must follow the page under it, got ${describe(pixel)}", near(pixel, MAGENTA.toArgb(), 6))
+  }
+
+  /** A tray's gradient covers the first part of the scroll, below the controls. Replacing the scroll must keep that order. */
+  @Test fun anOverlaySeesTheIntermediateGradientAndTheCurrentScroll() {
+    val covered = mutableStateOf(false)
+    val page = mutableStateOf(0)
+    show {
+      ScreenChrome(
+        topToolbar = null, background = GREEN,
+        bottomToolbarPlacement = ChromePlacement.overlay, bottomToolbarScrollEdge = ScrollEdge.soft,
+        bottomToolbar = {
+          BloomOverlay(alignment = Align.top, overlay = {
+            Box(Modifier.size(110.dp, 56.dp).testTag("lens").bloomGlass())
+          }) {
+            BloomOverlay(alignment = Align.top, overlay = {
+              if (covered.value) Box(Modifier.fillMaxWidth().height(90.dp).background(Color.Blue.copy(alpha = 0.70f)))
+            }) {
+              key(page.value) {
+                ScrollArea(modifier = Modifier.fillMaxWidth().height(180.dp).testTag("scroll")) {
+                  repeat(24) { i ->
+                    val color = if ((i + page.value) % 2 == 0) Color.Yellow else Color.Cyan
+                    Box(Modifier.fillMaxWidth().height(24.dp).background(color))
+                  }
+                }
+              }
+            }
+          }
+        },
+      ) { Box(Modifier.fillMaxSize().background(MAGENTA)) }
+    }
+    for (step in 0..4) {
+      covered.value = step in 1..3
+      if (step == 2) page.value++
+      if (step == 3) compose.onNodeWithTag("scroll").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 23f) }
+      compose.waitForIdle()
+      val image = capture()
+      val lens = tagged("lens")
+      for (row in 1..7) {
+        val y = (lens.top + row * lens.height / 8).toInt()
+        val glass = image.getPixel(lens.center.x.toInt(), y)
+        val beside = image.getPixel((lens.left - lens.width / 4).toInt(), y)
+        assertTrue("step $step at $y: ${describe(glass)} over ${describe(beside)}", near(glass, beside, 6))
+      }
+    }
+  }
+
+  /** After an animated layer returns to identity the previous inverse must not stick to its glass. */
+  @Test fun aTrayControlReturnsToItsOriginalSampleAfterMotion() {
+    val distance = mutableFloatStateOf(0f)
+    val zoom = mutableFloatStateOf(0f)
+    var sceneDraws = 0
+    show {
+      ScreenChrome(
+        topToolbar = null, background = GREEN,
+        bottomToolbarPlacement = ChromePlacement.overlay, bottomToolbarScrollEdge = ScrollEdge.soft,
+        bottomToolbar = {
+          BloomOverlay(alignment = Align.top, overlay = {
+            Box(Modifier.graphicsLayer {
+              translationY = distance.floatValue
+              scaleX = 1f + 0.2f * zoom.floatValue
+              scaleY = scaleX
+            }) {
+              Box(Modifier.graphicsLayer { rotationZ = 20f * zoom.floatValue }) {
+                Box(Modifier.size(110.dp, 56.dp).testTag("lens").bloomGlass())
+              }
+            }
+          }) {
+            ScrollArea(modifier = Modifier.fillMaxWidth().height(180.dp)) {
+              repeat(12) { i ->
+                Box(Modifier.fillMaxWidth().height(24.dp).background(if (i % 2 == 0) MAGENTA else GREEN))
+              }
+            }
+          }
+        },
+      ) {
+        Box(Modifier.fillMaxSize().drawWithContent { sceneDraws++; drawContent() }.background(Color.Blue))
+      }
+    }
+    capture()
+    val initial = sceneDraws
+    for ((dy, scale) in listOf(0f to 0f, 20f to 0f, 0f to 0f, 0f to 1f, 0f to -1f, 0f to 0f)) {
+      distance.floatValue = dy
+      zoom.floatValue = scale
+      compose.waitForIdle()
+      val image = capture()
+      val lens = tagged("lens")
+      val y = lens.center.y.toInt()
+      val beside = image.getPixel(image.width / 8, y)
+      for (dx in listOf(-24, 0, 24)) {
+        val glass = image.getPixel(lens.center.x.toInt() + dx, y)
+        assertTrue("translation $dy, zoom $scale, x $dx: ${describe(glass)} over ${describe(beside)}", near(glass, beside, 6))
+      }
+    }
+    assertTrue("moving the control drew the entire screen again", sceneDraws == initial)
+  }
+
   @Test fun aLightPanelKeepsItsBodyUnderTheToolbarAndStrip() = panelChrome(false)
   @Test fun aDarkPanelKeepsItsBodyUnderTheToolbarAndStrip() = panelChrome(true)
 
-  @Test fun overlayKeepsTheHeroVisibleAtRestAndCoversHeadingsWhileScrolling() {
+  @Test fun aCoverReachesTheSameReadingGradientAndClearsAgain() {
     lateinit var stack: ChromeStack
     show(dark = true) {
       ScreenChrome(
@@ -180,11 +371,11 @@ class ChromeGlassLayeringTest {
       // The title sits 30dp above the edge, where the fixed 48dp ramp covers about 99% at full opacity.
       val center = image.getPixel(image.width / 5, markers.center.y.toInt())
       val progress = minOf(1f, row / 4f)
-      val expected = fill.copy(alpha = 0.992f * progress).compositeOver(MAGENTA).toArgb()
+      val expected = fill.copy(alpha = 0.992f * 0.65f * progress).compositeOver(MAGENTA).toArgb()
       assertTrue("row $row: ${describe(center)} vs ${describe(expected)}", near(center, expected, 12))
       if (row >= 4) {
         val lower = image.getPixel(image.width / 5, (markers.bottom - 2f).toInt())
-        assertTrue("the gradient still fades through the lower edge: ${describe(lower)}", magenta(lower) in 82..200)
+        assertTrue("the gradient still fades through the lower edge: ${describe(lower)}", magenta(lower) in (magenta(center) + 32)..232)
       }
       if (row == 8) {
         // Only actual video coverage takes precedence over the scroll edge of an onImage toolbar.
@@ -306,4 +497,11 @@ class ClearGlass {
   }
 
   @Implementation fun release() {}
+}
+
+/** The bitmap cache uses HardwareBufferRenderer, unavailable under Robolectric.
+ * Keep the real live fallback so a missing backdrop fails its colour assertion. */
+@Implements(SharedStills::class)
+class UncachedGlass {
+  @Implementation fun acquire(look: Any, width: Int, height: Int, record: (android.graphics.RecordingCanvas) -> Unit) {}
 }

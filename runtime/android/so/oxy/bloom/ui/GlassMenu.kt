@@ -193,7 +193,7 @@ internal val LocalMenuPass = androidx.compose.runtime.compositionLocalOf { 0 }
  * does does not reach the view: its click, its own long press). Watched before the view's own handlers see it and consuming
  * nothing until it is held, so a view that is pressed too keeps its tap.
  */
-internal fun Modifier.onHeld(action: () -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.onHeld(action: (Offset) -> Unit): Modifier = pointerInput(Unit) {
   awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -206,7 +206,7 @@ internal fun Modifier.onHeld(action: () -> Unit): Modifier = pointerInput(Unit) 
       }
     }
     if (ended == null) {
-      action()
+      action(down.position)
       var anyDown = true
       while (anyDown) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -217,8 +217,16 @@ internal fun Modifier.onHeld(action: () -> Unit): Modifier = pointerInput(Unit) 
   }
 }
 
-/** The measures of Bloom's web menu (`DropdownMenu`): titles 16, rows 46, a 24 corner, a thin separator and a 24 heading. */
-private val WebMenuLook = GlassMenuLook(titleSize = 16f, rowHeight = 46f, panelRadius = 24f, separatorBlock = 8f, headingHeight = 24f)
+/** The glass engine measures and draws its own rows. Match the same touch
+ * target as Compose menu items while keeping both appearances shared. */
+private fun menuLook(height: Float) =
+  GlassMenuLook(titleSize = 16f, rowHeight = height, panelRadius = 24f, separatorBlock = 8f, headingHeight = 24f)
+
+internal val ProminentMenuLook = GlassMenuLook(
+  titleSize = 17f, rowHeight = 64f, panelRadius = 34f, separatorBlock = 8f, headingHeight = 24f, iconWell = 46f,
+)
+private val WebMenuLook = menuLook(46f)
+private val TouchMenuLook = menuLook(ChromeMetrics.touchTarget.value)
 
 /** The font family name the glass menu is told to draw in: Inter at 600, which [installMenuFonts] answers for. */
 private const val WebMenuFont = "bloom:600"
@@ -303,9 +311,15 @@ internal fun GlassMenu(
   // A context menu: held down, not tapped, and it grows out of the press, in the place the view is (not at the start of a stack).
   longPress: Boolean = false,
   menuWidth: Float? = null,
+  prominent: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val surface = LocalMenuSurface.current
+  val dimensions = when {
+    prominent -> ProminentMenuLook
+    adaptiveTouch -> TouchMenuLook
+    else -> WebMenuLook
+  }
   val collector = remember { MenuCollector() }
   val passes = remember { intArrayOf(0) }
   var items by remember { mutableStateOf<List<GlassMenuItem>>(emptyList()) }
@@ -348,7 +362,11 @@ internal fun GlassMenu(
   var anchor by remember { mutableStateOf<GlassMenuAnchorFrame?>(null) }
   // The rows' pictures (`Item(…).avatar(…)`), in slot order: each is a view of the anchor's icon host, which the engine draws in its row.
   var faces by remember { mutableStateOf<List<MenuRow>>(emptyList()) }
-  Box(if (longPress) modifier else modifier.bloomAlignSelf(SelfAlign.start)) {
+  // A context menu needs an anchor at the press, not another native viewport
+  // around the content. Keep the row in its list so only the list clips a swipe.
+  val triggerBox = if (longPress) modifier.onHeld { point -> anchor?.core?.openFromPress(point.x, point.y) }
+    else modifier.menuTriggerAlignment()
+  Box(triggerBox) {
     // The rows: the menu's content composed with the collector in scope, drawing nothing (no size, no pixels).
     Box(Modifier.size(0.dp)) {
       CompositionLocalProvider(
@@ -372,23 +390,25 @@ internal fun GlassMenu(
       }
     }
     AndroidView(
+      modifier = if (longPress) Modifier.matchParentSize() else Modifier,
       factory = { context ->
         GlassMenuAnchorFrame(context, events).also { view ->
-          view.addView(
-            ComposeView(context).apply {
-              setParentCompositionContext(parent)
-              setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-              setContent {
-                CompositionLocalProvider(LocalTriggerPress provides { anchor?.core?.open(null, null, null, null) }) {
-                  if (longPress) {
-                    Box(Modifier.onHeld { anchor?.core?.open(null, null, null, null) }) { currentTrigger() }
-                  } else {
+          if (longPress) {
+            view.isClickable = false
+            view.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+          } else {
+            view.addView(
+              ComposeView(context).apply {
+                setParentCompositionContext(parent)
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent {
+                  CompositionLocalProvider(LocalTriggerPress provides { anchor?.core?.open(null, null, null, null) }) {
                     currentTrigger()
                   }
                 }
-              }
-            },
-          )
+              },
+            )
+          }
           view.addView(LensIconHost(context), android.widget.FrameLayout.LayoutParams(0, 0))
           anchor = view
         }
@@ -400,8 +420,7 @@ internal fun GlassMenu(
         view.core.surfaceMorph = true
         view.core.morphSource = surface
         view.core.openOnTap = !longPress
-        // Bloom's web menu: 16 semibold rows of 46 on a 24 corner, in Inter where the app packs it.
-        view.core.look = WebMenuLook
+        view.core.look = dimensions
         view.core.fontFamily = WebMenuFont
         installMenuFonts()
         view.core.menuWidth = menuWidth
@@ -415,6 +434,7 @@ internal fun GlassMenu(
       },
       onRelease = { if (anchor === it) anchor = null },
     )
+    if (longPress) currentTrigger()
   }
   // The app opens it (`presented`).
   LaunchedEffect(presented?.get?.invoke(), anchor, items.size) {

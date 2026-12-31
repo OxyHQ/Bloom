@@ -19,7 +19,7 @@ TopToolbar("").toolbar(
     actions: [
       ToolbarAction(id: "reply", label: "Reply", icon: .reply, group: "reply", priority: 100, onPress: { reply() }),
       ToolbarAction(id: "archive", label: "Archive", icon: .archive, group: "mail", priority: 90, onPress: { archive() }),
-      ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", onPress: { delete() }),
+      ToolbarAction(id: "delete", label: "Delete", icon: .deleteBin, group: "mail", destructive: true, onPress: { delete() }),
       ToolbarAction(id: "star", label: "Star", icon: .star, group: "mail", selected: starred, onPress: { toggleStar() }),
       ToolbarAction(id: "print", label: "Print", icon: .printer, group: "more", overflow: .always, onPress: { print() }),
     ],
@@ -29,7 +29,17 @@ TopToolbar("").toolbar(
 )
 ```
 
+The floating toolbar supplies the material. Give a command its meaning
+and label. A persistent launcher can provide its own icon, animation and
+presentation. A menu trigger inherits the same neutral glass as the
+leading control. Only use a prominent style for the primary action.
+
 ## What folds, and when
+
+The runtime measures the toolbar in its own panel. On the web the measured
+row excludes its padding, even if the commands overflow on the first frame.
+When a pointer or window change resizes the buttons, their measured width
+updates the layout. Keep the same action IDs across these changes.
 
 - The room is the runtime's `.onToolbarRoom`: the most the commands may take before they reach the toolbar's title or its leading
   views. Each command in the row is a glyph button as wide as More's; groups stand together (a `ButtonGroup` each), 8 apart.
@@ -40,6 +50,11 @@ TopToolbar("").toolbar(
   from the room.
 - Until the room is known (the first frame, or a platform that does not tell it yet), every command that may be inline is: the row
   is what a wide window shows.
+
+Use `destructive: true` for a command that removes something. Its visual
+treatment follows the same action from the toolbar into the overflow menu.
+It keeps its identity, selected state and disabled state. The flag affects
+presentation only. The caller still owns any confirmation.
 
 ## A row of its own
 
@@ -55,3 +70,25 @@ A command with `selected` set (even to `false`) is a toggle: its button is annou
 A command without it is a plain command. Every glyph button is as wide as the first one measured.
 
 `toolbarActionLayout(_:room:itemWidth:gap:reserved:)` is the packing on its own (pure, tested in `ToolbarActionsTests`).
+
+## A labelled shortcut beside a button group
+
+`ActionRow` uses `ToolbarAction` and the same priority rules as `ToolbarActions`.
+It fits the width left beside an avatar, an item or a preview. More is always
+available for the menu supplied by the app.
+
+```swift
+ActionRow(
+  shortcut: ToolbarAction(id: "edit", label: "Edit profile", icon: .editBox, onPress: { edit() }),
+  actions: [ToolbarAction(id: "saved", label: "Saved", icon: .bookmark, onPress: { saved() })],
+  overflowLabel: "More options",
+) {
+  Item("Share profile").onPress { share() }
+}
+```
+
+The row measures its own width, the labelled button and the glyph group with
+its separators. The shortcut moves to the first row of More if space runs out.
+Next, lower priority glyphs move into the same menu. Widening the row restores
+each command. Set the shortcut's `overflow` to `.never` to reserve its width
+first, or `.always` to keep it in More. Use unique IDs across the row.

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -453,6 +454,12 @@ fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: Corner
 /** `.background(c)` on a view whose corners are set corner by corner ([CornerRadii]): drawn in its shape. */
 fun Modifier.bloomBackground(color: Color, corner: CornerRadii): Modifier = background(color, corner.shape)
 
+@androidx.compose.runtime.Composable
+fun bloomAnimatedColor(color: Color, enabled: Boolean): Color =
+  if (!enabled) color else androidx.compose.animation.animateColorAsState(
+    color, animationSpec = androidx.compose.animation.core.tween(220), label = "Bloom surface colour",
+  ).value
+
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
 
@@ -694,7 +701,7 @@ fun Modifier.bloomAccessibilityActions(vararg actions: Pair<String?, () -> Unit>
 /** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
 enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
-  progressbar, imagebutton, summary, option, listbox, region,
+  progressbar, imagebutton, summary, option, listbox, region, navigation,
 }
 
 /**
@@ -709,10 +716,12 @@ fun Modifier.bloomAccessibilityState(
   expanded: Boolean? = null,
   busy: Boolean? = null,
   disabled: Boolean? = null,
+  current: Boolean? = null,
 ): Modifier =
-  if (selected == null && checked == null && disabled != true) this
+  if (selected == null && current == null && checked == null && disabled != true) this
   else semantics {
-    if (selected != null) this.selected = selected
+    // Compose uses the selected trait for the current destination as well.
+    if (selected != null || current != null) this.selected = selected == true || current == true
     when (checked) {
       true -> toggleableState = ToggleableState.On
       false -> toggleableState = ToggleableState.Off
@@ -839,6 +848,7 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
     AccessibilityRole.tab -> this.role = androidx.compose.ui.semantics.Role.Tab
     AccessibilityRole.listbox -> this.role = androidx.compose.ui.semantics.Role.DropdownList
     AccessibilityRole.header -> heading()
+    AccessibilityRole.navigation -> isTraversalGroup = true
     else -> {}
   }
 }

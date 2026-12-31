@@ -23,13 +23,17 @@
 //   wraps inside it; on close, back to what had focus before, once it is no longer inert.
 
 import { browserChromeChanged } from './browser-chrome';
+import { available, replacementFor, tabbable } from './focus-target';
 
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
+const HEADING = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
 
 /** An open modal: its root (above everything) and its panel (what holds focus). */
 export interface Layer {
   readonly root: HTMLElement;
   readonly panel: HTMLElement;
+  /** Focus destination after dismissal, including a change of presenter. */
+  opener?: Element | null;
   /** Child surfaces close before this layer releases focus and input. */
   readonly children: Set<(dismissed: boolean) => void>;
   /** Asks the modal to close (its binding's write): Escape. */
@@ -214,7 +218,7 @@ const ranks = new WeakMap<Layer, number>();
  * after it (a menu a TS component opened) holds the keys while it is open, as Bloom's own
  * surfaces stand aside for the one above them (`isTopmostOverlayLayer`).
  */
-function topLayer(): Layer | undefined {
+export function topLayer(): Layer | undefined {
   const top = stack[stack.length - 1];
   if (!top) return undefined;
   const rank = ranks.get(top);
@@ -226,36 +230,28 @@ function topLayer(): Layer | undefined {
 const hidden = new Map<Element, { inert: boolean; ariaHidden: string | null }>();
 let scrollLock: { root: string; overflow: string; paddingRight: string } | null = null;
 
-function visible(element: HTMLElement): boolean {
-  for (let n: HTMLElement | null = element; n; n = n.parentElement) {
-    const style = getComputedStyle(n);
-    if (style.display === 'none' || style.visibility === 'hidden') return false;
-  }
-  return true;
-}
-
-/** The elements inside `node` Tab can land on, in document order. */
+/** The elements inside the node Tab can land on, in document order. */
 export function tabbablesWithin(node: HTMLElement): HTMLElement[] {
-  return Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) =>
-      element.tabIndex >= 0 &&
-      !element.matches(':disabled, [aria-disabled="true"]') &&
-      !element.closest('[hidden], [aria-hidden="true"], [inert]') &&
-      visible(element),
-  );
+  return Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(tabbable);
 }
 
-/** The first control wholly inside the panel's box (initial focus never scrolls), else the panel. */
-export function initialFocusWithin(panel: HTMLElement): HTMLElement {
+/** Stop at the first candidate wholly inside the panel. Focusing must never scroll the page. */
+function firstInView(
+  panel: HTMLElement,
+  selector: string,
+  accepts: (item: HTMLElement) => boolean,
+) {
   const box = panel.getBoundingClientRect();
-  return (
-    tabbablesWithin(panel).find((element) => {
-      const r = element.getBoundingClientRect();
-      return (
-        r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right
-      );
-    }) ?? panel
-  );
+  for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
+    if (!accepts(element)) continue;
+    const r = element.getBoundingClientRect();
+    if (r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right)
+      return element;
+  }
+}
+
+export function initialFocusWithin(panel: HTMLElement): HTMLElement {
+  return firstInView(panel, FOCUSABLE, tabbable) ?? panel;
 }
 
 // Whether the last input was a key (not a pointer), as the browser's own `:focus-visible` decides: a modal opened from a key shows where focus
@@ -284,9 +280,39 @@ if (typeof document !== 'undefined') {
  * modal opened without a keyboard draws no focus ring (focus-visible semantics, the same for every dialog). Never scrolls.
  */
 export function focusOnOpen(panel: HTMLElement, requested?: HTMLElement | null): void {
-  const target = requested ?? (keyed ? initialFocusWithin(panel) : panel);
+  // A requested action can still be loading or disabled. Leave the next
+  // action for a deliberate Tab instead of silently choosing on its behalf.
+  const target =
+    requested && requested !== panel && !available(requested)
+      ? panel
+      : (requested ?? (keyed ? initialFocusWithin(panel) : panel));
   // `focusVisible` (FocusOptions) tells the browser the same where it knows the option.
   target.focus({ preventScroll: true, focusVisible: keyed } as FocusOptions);
+}
+
+/** Replacing a focused step can leave focus on the page, or in a departing child layer.
+ * Announce the new heading without putting a newly mounted confirmation under Enter. */
+export function focusAfterStep(layer: Layer, departing?: HTMLElement): void {
+  const { panel } = layer;
+  const doc = panel.ownerDocument;
+  if (doc.activeElement !== doc.body && !departing?.contains(doc.activeElement)) return;
+  if (!panel.isConnected || topLayer() !== layer) return;
+  const heading = firstInView(
+    panel,
+    HEADING,
+    (item) => item.tabIndex < 0 && !!item.textContent?.trim() && available(item),
+  );
+  if (heading && !heading.hasAttribute('tabindex')) {
+    heading.tabIndex = -1;
+    heading.addEventListener(
+      'blur',
+      () => {
+        if (heading.tabIndex === -1) heading.removeAttribute('tabindex');
+      },
+      { once: true },
+    );
+  }
+  focusOnOpen(panel, heading ?? panel);
 }
 
 /** Focus is somewhere typing goes: Escape that a field stopped still dismisses. */
@@ -381,28 +407,30 @@ function unlockScroll(): void {
   scrollLock = null;
 }
 
-let pending: KeyboardEvent | null = null;
+let pending: { event: KeyboardEvent; layer: Layer } | null = null;
 
 function onCapture(event: KeyboardEvent): void {
   // `isComposing` (and keyCode 229, which Safari still sends): the key is the IME's.
   if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
   const top = topLayer();
   if (event.defaultPrevented || !top) return;
-  pending = event;
+  pending = { event, layer: top };
   setTimeout(() => {
-    if (pending !== event) return;
+    if (pending?.event !== event) return;
     pending = null;
-    if (!event.defaultPrevented && isTextEntry(event.target) && stack[stack.length - 1] === top)
-      top.dismiss();
+    if (!event.defaultPrevented && isTextEntry(event.target) && topLayer() === top) top.dismiss();
   }, 0);
 }
 
 function onBubble(event: KeyboardEvent): void {
-  if (pending !== event) return;
+  if (pending?.event !== event) return;
+  const { layer } = pending;
   pending = null;
-  if (event.defaultPrevented) return;
+  // A handler inside the child may already have closed it or opened another
+  // surface. The same keystroke must never dismiss that other layer.
+  if (event.defaultPrevented || topLayer() !== layer) return;
   event.preventDefault();
-  stack[stack.length - 1]?.dismiss();
+  layer.dismiss();
 }
 
 function onTab(event: KeyboardEvent): void {
@@ -418,8 +446,12 @@ function onTab(event: KeyboardEvent): void {
   const first = items[0]!;
   const last = items[items.length - 1]!;
   const active = document.activeElement;
-  const outside = active === top.panel || !top.panel.contains(active);
-  if (event.shiftKey ? outside || active === first : outside || active === last) {
+  // A step heading is a reading position, not an extra stop in the Tab sequence.
+  const enter =
+    active === top.panel ||
+    !top.panel.contains(active) ||
+    (active instanceof HTMLElement && active.tabIndex < 0 && active.matches(HEADING));
+  if (enter || (event.shiftKey ? active === first : active === last)) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
   }
@@ -448,6 +480,11 @@ export function closeLayer(layer: Layer, dismissed = true): void {
   if (at === -1) return;
   for (const close of [...layer.children].reverse()) close(dismissed);
   stack.splice(at, 1);
+  // An adaptive replacement can open while its predecessor still owns focus.
+  // Keep the original trigger when that predecessor disappears out of order.
+  for (const next of stack) {
+    if (next.opener && layer.root.contains(next.opener)) next.opener = layer.opener ?? null;
+  }
   const rank = ranks.get(layer);
   if (rank !== undefined) releaseRank(rank);
   ranks.delete(layer);
@@ -479,10 +516,14 @@ export function openLayers(): readonly Layer[] {
   return stack;
 }
 
-/** Focus back to `target` once it is not inert, unless something else took focus meanwhile. */
-export function restoreFocus(target: Element | null, panel: HTMLElement): void {
-  if (!(target instanceof HTMLElement) || !target.isConnected || target.closest('[inert]')) return;
+/** Return focus if it still belongs to the departing surface, including
+ * a sibling dismiss button that received focus on pointer down. */
+export function restoreFocus(target: Element | null, departing: HTMLElement): void {
+  if (!(target instanceof HTMLElement)) return;
   const active = document.activeElement;
-  if (active && active !== document.body && !panel.contains(active)) return;
-  target.focus({ preventScroll: true });
+  if (active && active !== document.body && !departing.contains(active)) return;
+  const opener = target.isConnected ? target : replacementFor(target);
+  if (opener && !opener.closest('[inert]')) opener.focus({ preventScroll: true });
+  const parent = topLayer();
+  if (parent && parent.panel !== departing) focusAfterStep(parent, departing);
 }

@@ -13,8 +13,18 @@ import UIKit
 /// The field shell's numbers (`TextField.swift`, `TEXT_FIELD_GEOMETRY`).
 enum BloomInputMetrics {
   static let paddingX = 12.0
-  static let minHeight = 36.0
   static let radius = 12.0
+
+  @MainActor static func height(_ size: Tokens.ControlSize, adaptive: Bool) -> CGFloat {
+    // A field at the default size uses the md control, while button groups
+    // promote md to the regular touch size.
+    let button = size == .md ? Tokens.ButtonSize.md : BloomButtonGroupMetrics.buttonSize(size)
+    let height = Button<EmptyView>.metrics(for: button).height
+    #if canImport(UIKit)
+    if adaptive { return max(height, Button<EmptyView>.metrics(for: .regular).height) }
+    #endif
+    return height
+  }
 }
 
 /// The shell every text input here sits in: the input fill (the error's subtle fill when invalid), a capsule for `.shape(.pill)`,
@@ -23,12 +33,15 @@ struct BloomFieldShell: ViewModifier {
   let shape: Tokens.FieldShape
   let invalid: Bool
   let disabled: Bool
+  let size: Tokens.ControlSize?
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomControlSize) private var inheritedSize
+  @Environment(\.adaptiveControls) private var adaptive
 
   func body(content: Content) -> some View {
     content
       .padding(.horizontal, CGFloat(BloomInputMetrics.paddingX))
-      .frame(minHeight: CGFloat(BloomInputMetrics.minHeight))
+      .frame(minHeight: BloomInputMetrics.height(size ?? inheritedSize, adaptive: adaptive))
       .background(
         palette.color(BloomColor(invalid ? .errorSubtle : .input)),
         in: shape == .pill ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: CGFloat(BloomInputMetrics.radius), style: .circular))
@@ -85,6 +98,7 @@ public struct SecureField: View {
   let placeholder: String
   private var prompt: String?
   private var fieldShape: Tokens.FieldShape = .rounded
+  private var fieldSize: Tokens.ControlSize?
   private var floating = false
   private var canReveal = false
   private var isDisabled = false
@@ -139,7 +153,7 @@ public struct SecureField: View {
           .bloomOnPress { revealed.toggle() }
       }
     }
-    .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled))
+    .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled, size: fieldSize))
     .onAppear { if focusOnAppear { focused = true } }
   }
 
@@ -160,8 +174,7 @@ public struct SecureField: View {
   public func autoFocus(_ value: Bool = true) -> Self { var f = self; f.focusOnAppear = value; return f }
   public func maxLength(_ value: Int) -> Self { var f = self; f.limit = value; return f }
   public func maxLength(_ value: Double) -> Self { maxLength(Int(value)) }
-  /// `.size(…)`: the shell keeps the field's 36 (as `TextField` does).
-  public func size(_ value: Tokens.ControlSize) -> Self { self }
+  public func size(_ value: Tokens.ControlSize) -> Self { var f = self; f.fieldSize = value; return f }
 }
 
 /// The keyboard's capitalisation, its suggestions and the autofill hint.
@@ -353,6 +366,7 @@ public struct PhoneInput: View {
   private var isInvalid = false
   private var isDisabled = false
   private var trailing: Glyph?
+  private var fieldSize: Tokens.ControlSize?
   private var words = PhoneInputLabels()
   @State private var ownCountry = "US"
   @State private var choosing = false
@@ -401,7 +415,7 @@ public struct PhoneInput: View {
           .modifier(BloomPhoneKeyboard())
         if let trailing { Icon(trailing).size(.md).bloomForeground(BloomColor(.muted)) }
       }
-      .modifier(BloomFieldShell(shape: .rounded, invalid: isInvalid, disabled: isDisabled))
+      .modifier(BloomFieldShell(shape: .rounded, invalid: isInvalid, disabled: isDisabled, size: fieldSize))
       if let detail, !detail.isEmpty {
         Text(detail)
           .bloomFont(.caption1)
@@ -436,7 +450,7 @@ public struct PhoneInput: View {
   public func bloomDisabled(_ value: Bool = true) -> Self { var p = self; p.isDisabled = value; return p }
   public func trailingIcon(_ glyph: Glyph) -> Self { var p = self; p.trailing = glyph; return p }
   public func labels(_ value: PhoneInputLabels) -> Self { var p = self; p.words = value; return p }
-  public func size(_ value: Tokens.ControlSize) -> Self { self }
+  public func size(_ value: Tokens.ControlSize) -> Self { var f = self; f.fieldSize = value; return f }
 }
 
 /// The phone field's pure parts.

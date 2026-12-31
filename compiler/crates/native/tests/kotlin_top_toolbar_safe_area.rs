@@ -1,5 +1,5 @@
 //! A top toolbar that pads by the device's safe area on Kotlin: `TopToolbar(…).safeArea(true)` (a full-screen sheet's, which is under the
-//! status bar) is the screen's `topToolbarSafeArea`, so its chrome draws the bar below the status bar; `.safeArea(false)` says nothing.
+//! status bar) is the screen's `topToolbarSafeArea`, so its chrome draws the bar below the status bar; `.safeArea(false)` opts out for an inset panel.
 
 #[test]
 fn a_top_toolbar_that_pads_by_the_safe_area_draws_below_the_status_bar() {
@@ -16,8 +16,12 @@ fn a_top_toolbar_that_pads_by_the_safe_area_draws_below_the_status_bar() {
         "public struct Gallery: View {\n\
          \x20 var body: some View { ScrollView { Text(\"Photos\") }.topToolbar(TopToolbar(\"Add to story\").safeArea(true)) }\n\
          }\n\
+         public struct Panel: View {\n\
+         \x20 public var inset: Bool = false\n\
+         \x20 var body: some View { ScrollView { Text(\"List\") }.topToolbar(TopToolbar(\"Live\").safeArea(inset)) }\n\
+         }\n\
          public struct InPage: View {\n\
-         \x20 var body: some View { ScrollView { Text(\"Rows\") }.topToolbar(TopToolbar(\"Page\").safeArea(false)) }\n\
+         \x20 var body: some View { ScrollView { Text(\"Rows\") }.screenScroll(.none).topToolbar(TopToolbar(\"Page\").safeArea(false)) }\n\
          }\n",
     )
     .expect("source");
@@ -26,7 +30,10 @@ fn a_top_toolbar_that_pads_by_the_safe_area_draws_below_the_status_bar() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("topToolbarSafeArea = inset"), "{text}");
+    assert_eq!(text.matches("boundedCanvas = true").count(), 1, "{text}");
     assert_eq!(text.matches("topToolbarSafeArea = true").count(), 1, "{text}");
+    assert_eq!(text.matches("topToolbarSafeArea = false").count(), 1, "{text}");
     assert!(
         text.contains("TopToolbar(title = \"Add to story\", backLabel = String__common(CommonString.back))"),
         "{text}"

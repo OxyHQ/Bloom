@@ -47,7 +47,12 @@ public func conversationMarked(_ reveal: ConversationReveal?, inMoment: Bool) ->
 /// What the button over the thread says, or none while it is hidden: the reader away from the end (more than a line from it), "new
 /// messages" (`newMessages`) when lines arrived since they left it, else "scroll to latest" (`latest`, drawn as its arrow alone, its words
 /// the button's label) wherever they are above the end. An empty label is no button for that case.
-public func conversationJumpLabel(away: Bool, arrived: Bool, newMessages: String, latest: String) -> String? {
+public func conversationJumpLabel(
+  away: Bool,
+  arrived: Bool,
+  newMessages: String,
+  latest: String,
+) -> String? {
   if !away { return none }
   if arrived && !newMessages.isEmpty { return newMessages }
   return latest.isEmpty ? none : latest
@@ -87,6 +92,14 @@ public struct ConversationLines: View {
   /// Whether the last reveal is still in its moment (a held one ignores it).
   @State private var inMoment: Bool = false
 
+  // A previously mounted row can still be observed until the next list measurement.
+  // Recheck the id at the point the renderer calls the application, including a
+  // reactive reevaluation after a thread change or a prepend.
+  private func currentLine(_ index: Int, id: String) -> View {
+    if index >= 0 && index < ids.count && ids[index] == id { return line(index) }
+    return EmptyView()
+  }
+
   public var body: some View {
     let top: [String] = history.more ? ["conversation-earlier"] : []
     let lines = top + ids + ["conversation-tail"]
@@ -99,9 +112,12 @@ public struct ConversationLines: View {
         } else if row.item == "conversation-tail" {
           ConversationTail(tail: tail)
         } else {
-          let marked = conversationMarked(reveal, inMoment: inMoment) == ids[row.index - top.count]
-          line(row.index - top.count)
-            .when(marked) { v in v.ring(.primary, .thick, "xs").corner(.lg) }
+          let entry = currentLine(row.index - top.count, id: row.item)
+          entry
+          .when(conversationMarked(reveal, inMoment: inMoment) == row.item) {
+            v in
+            v.ring(.primary, .thick, "xs").corner(.lg)
+          }
         }
       },
     )
@@ -151,9 +167,7 @@ struct ConversationHeader: View {
   let header: (() -> View)?
 
   var body: some View {
-    Group {
-      if let over = header { over() }
-    }
+    Group { if let over = header { over() } }
   }
 }
 
@@ -196,9 +210,7 @@ struct ConversationTail: View {
   let tail: (() -> View)?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      if let follows = tail { follows() }
-    }
+    VStack(alignment: .leading, spacing: .none) { if let follows = tail { follows() } }
     .frame(width: .full)
     .padding(.bottom, .md)
   }
@@ -232,8 +244,6 @@ public struct ConversationBackground: View {
   let ambient: Bool
 
   public var body: some View {
-    Group {
-      if ambient { AmbientField({ intensity: 1.0 }) }
-    }
+    Group { if ambient { AmbientField({ intensity: 1.0 }) } }
   }
 }

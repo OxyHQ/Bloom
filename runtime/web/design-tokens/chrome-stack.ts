@@ -43,8 +43,6 @@ export const PINNED_TOP = 'var(--bl-chrome-top,var(--bl-frame-top,0px))';
 /** The strip and the toolbar are parts of the panel itself. Raised fills belong
  * to the controls on top. Keep a continuous surface through the sticky handoff. */
 const SURFACE = 'var(--bloom-surface,var(--background))';
-const INSET = '.bl-top-toolbar-screen[data-dock]:not([data-top-toolbar-placement="overlay"])';
-
 /** The range: the member's flow place at the toolbar's foot (rest) to `STACK_RAMP` above it. The mark has no height, so its `cover` range ends where it crosses the inset edge. */
 const STACK_RANGE = `cover calc(100% - ${STACK_RAMP}px) cover 100%`;
 const FILL = `.bl-top-toolbar${TOOLBAR}::after`;
@@ -76,13 +74,6 @@ export function chromeStackRules(): string {
     `${FILL}{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:${SURFACE};opacity:0}`,
     // The live member is transparent at rest: it paints the surface as the stack fills.
     `${MEMBER}{background-color:transparent}`,
-    // The visible, inset strip and toolbar share a tint even before scrolling.
-    // The same timeline takes both to the opaque level when the strip pins.
-    `${INSET}>${FILL}{opacity:0.65}`,
-    `${INSET} ${MEMBER}{background-color:color-mix(in srgb,${SURFACE} 65%,transparent)}`,
-    // A list can put content between the toolbar and its first pinned row.
-    // Carry the group through that content while the row is visible.
-    `${INSET} [data-stack-prefix]{background-color:color-mix(in srgb,${SURFACE} 65%,transparent)}`,
     `@supports ${SCROLL_LINKED}{`,
     `${LINKED}{timeline-scope:${STACK_TIMELINE}}`,
     `.bl-dock-mark{view-timeline-inset:max(0px,calc(${PINNED_TOP} - ${STACK_RAMP}px)) 0px}`,

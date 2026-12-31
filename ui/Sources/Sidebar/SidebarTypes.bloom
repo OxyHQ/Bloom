@@ -11,6 +11,9 @@ public struct SidebarNavItem: Identifiable {
   /// Something new there (`TabBadge`: a dot, or a number): the bottom bar's own mark, on the row's glyph's top end in every form of the panel, and
   /// said after the row's name ("Activity, 3 new"). `none` takes it off.
   public var badge: TabBadge? = none
+  /// Mail folders can align positive counts at the end of a full row.
+  /// A dot or a folded row always keeps the badge with its icon.
+  public var trailingCount: Bool = false
   /// What pressing the row does; without one the sidebar's `onNavigate` gets the row's `id` (`sidebarItemAction`).
   public var onPress: (() -> Unit)? = none
   /// The row's address. The web draws the row as a link to it (the address on hover, a new tab on a middle click or a held modifier key, a copy from the menu, crawlable), the
@@ -18,6 +21,15 @@ public struct SidebarNavItem: Identifiable {
   public var href: String? = none
   /// A row of the foot's secondary list (`secondaryItems`) rather than of the destinations.
   public var secondary: Bool = false
+  /// Optional heading before the first destination of a group. A rail keeps the break.
+  public var sectionTitle: String? = none
+  /// A compact caption. The full label and badge remain the accessible name.
+  public var railLabel: String? = none
+  /// A less frequent destination stays in the full menu. If current, it
+  /// also appears on the labelled rail until the person navigates away.
+  public var inRail: Bool = true
+  /// An album, category or other child can select a top-level destination.
+  public var railParent: String? = none
 }
 
 /// One mode of the sidebar's mode switcher (`SidebarMode`): its key, name and glyph.
@@ -78,6 +90,9 @@ public final class SidebarState {
   public var disabled: Bool = false
   /// The narrow window's drawer is open.
   public var open: Bool = false
+  // An explicit fold replaces the view that owns focus. A width change
+  // alone must never move keyboard focus away from the reader.
+  var focusToggle: Bool = false
 
   public init(collapsed: Bool = false) {
     self.collapsed = collapsed

@@ -63,6 +63,7 @@ public struct MediaStrip: View {
     }
     .axis(.horizontal)
     .scrollbar(.never)
+    .scrollButtons()
     .alignSelf(.stretch)
   }
 }

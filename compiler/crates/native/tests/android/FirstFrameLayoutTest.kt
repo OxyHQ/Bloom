@@ -1,6 +1,9 @@
 package org.oxy.firstframe
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,7 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -32,7 +37,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import so.oxy.bloom.std.Animation__easeOut
+import so.oxy.bloom.std.BloomKeyframes
 import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.std.KeyframeTrack__y
+import so.oxy.bloom.std.Keyframe__linear
+import so.oxy.bloom.std.bloomMotion
 import so.oxy.bloom.std.Viewport__shared
 import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.HStack
@@ -50,6 +60,8 @@ import so.oxy.bloom.ui.Text
 import so.oxy.bloom.ui.VStack
 import so.oxy.bloom.ui.VirtualList
 import so.oxy.bloom.ui.ZStack
+import so.oxy.bloom.ui.bloomFrame
+import so.oxy.bloom.ui.flexShrink
 
 /** Every size the view is measured at, in order: the first is the first frame's. */
 private fun Modifier.measured(into: MutableList<IntSize>): Modifier = layout { measurable, constraints ->
@@ -102,6 +114,125 @@ class FirstFrameLayoutTest {
     assertTrue("$what was never measured", sizes.isNotEmpty())
     assertEquals("$what's first width", view.width, sizes.first().width)
     assertTrue("$what changed width after its first frame: $sizes", sizes.all { it.width == view.width })
+  }
+
+  // Read the content's frame inside the motion, where the material and its corners draw.
+  // Measuring only the slot outside it misses a one-frame flash of the final size.
+  @Test fun aTrackActiveAtInsertionStartsAtFromOnTheFirstDraw() {
+    val lift = KeyframeTrack__y(64.0, listOf(Keyframe__linear(0.0, 310.0)))
+    val view = show {
+      Box(Modifier.fillMaxSize()) {
+        Box(Modifier.bloomMotion(keyframes = listOf(BloomKeyframes(lift, true))).size(44.dp).testTag("live"))
+        Box(Modifier.bloomMotion(keyframes = listOf(BloomKeyframes(lift, false))).size(44.dp).testTag("history"))
+      }
+    }
+    fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top / view.resources.displayMetrics.density
+    assertEquals(64f, top("live"), 1f)
+    assertEquals(0f, top("history"), 1f)
+    compose.mainClock.advanceTimeBy(160)
+    assertTrue(top("live") in 1f..63f)
+    compose.mainClock.advanceTimeBy(320)
+    assertEquals(0f, top("live"), 1f)
+  }
+
+  @Test fun switchingTabsStartsFromTheVisiblePageAndEndsOnlyOnTheNewPage() {
+    val selected = mutableStateOf("list")
+    val view = show {
+      TabContent(of = selected.value) { page ->
+        Box(Modifier.fillMaxSize().background(if (page == "list") Color.Black else Color.White))
+      }
+    }
+    fun pixel(): Int {
+      val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+      try {
+        compose.runOnIdle { view.draw(Canvas(image)) }
+        return android.graphics.Color.red(image.getPixel(view.width / 2, view.height / 2))
+      } finally {
+        image.recycle()
+      }
+    }
+    assertEquals(0, pixel())
+    selected.value = "detail"
+    compose.mainClock.advanceTimeByFrame()
+    assertEquals("the first frame keeps the old page", 0, pixel())
+    compose.mainClock.advanceTimeBy(80)
+    assertTrue("the next page is fading in", pixel() in 1..254)
+    compose.mainClock.advanceTimeBy(360)
+    assertEquals(255, pixel())
+    selected.value = "list"
+    compose.mainClock.advanceTimeByFrame()
+    assertEquals(255, pixel())
+    compose.mainClock.advanceTimeBy(360)
+    assertEquals(0, pixel())
+  }
+
+  @Test fun aNonShrinkingPanelKeepsItsFixedHeightWhileItsWindowFolds() {
+    val window = mutableStateOf(320.0)
+    val panel = mutableListOf<IntSize>()
+    val clip = mutableListOf<IntSize>()
+    val ordinary = mutableListOf<IntSize>()
+    val flexible = mutableListOf<IntSize>()
+    val view = show {
+      VStack {
+        VStack(modifier = Modifier.bloomFrame(width = 300.0, height = window.value).measured(clip)) {
+          ZStack(modifier = Modifier.flexShrink(0f).bloomFrame(width = 300.0, height = 320.0).measured(panel)) {
+            Box(Modifier.fillMaxSize())
+          }
+        }
+        VStack(modifier = Modifier.bloomFrame(width = 300.0, height = 88.0)) {
+          Box(Modifier.bloomFrame(height = 320.0).measured(ordinary))
+        }
+        VStack(modifier = Modifier.bloomFrame(width = 300.0, height = 88.0)) {
+          Box(Modifier.flexShrink(0f).measured(flexible).fillMaxSize())
+        }
+      }
+    }
+    val density = view.resources.displayMetrics.density
+    for (extent in listOf(180.0, 56.0, 320.0)) {
+      compose.runOnIdle { window.value = extent }
+      repeat(3) {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+      }
+      assertEquals("window at $extent", extent.toFloat(), clip.last().height / density, 1f)
+      assertEquals("fixed panel at $extent", 320f, panel.last().height / density, 1f)
+      assertEquals("default shrink", 88f, ordinary.last().height / density, 1f)
+      assertEquals("no fixed height stays bounded", 88f, flexible.last().height / density, 1f)
+    }
+  }
+
+  @Test fun fixedFramesResizeFromTheDisplayedSizeEvenOnTheFirstMeasure() {
+    val settled = mutableStateOf(false)
+    val first = mutableListOf<IntSize>()
+    val second = mutableListOf<IntSize>()
+    val inner = mutableListOf<IntSize>()
+    val view = show {
+      HStack {
+        val timing = Animation__easeOut(duration = 160.0)
+        Box(Modifier.bloomMotion(animation = timing, key = settled.value)
+          .bloomFrame(width = if (settled.value) 68.0 else 214.0, height = 72.0).measured(first))
+        VStack(modifier = Modifier.bloomMotion(animation = timing, key = settled.value)
+          .bloomFrame(width = if (settled.value) 68.0 else 24.0, height = 72.0).measured(second)) {
+          Box(Modifier.bloomMotion(animation = timing, key = settled.value)
+            .bloomFrame(width = if (settled.value) 60.0 else 20.0, height = 72.0).measured(inner))
+        }
+      }
+    }
+    settled.value = true
+    repeat(18) {
+      compose.mainClock.advanceTimeByFrame()
+      compose.waitForIdle()
+    }
+    val density = view.resources.displayMetrics.density
+    for (sizes in listOf(first, second)) {
+      assertTrue("the track did not animate: $sizes", sizes.map { it.width }.distinct().size > 2)
+      assertEquals(68f * density, sizes.last().width.toFloat(), 1f)
+      assertTrue("the height changed: $sizes", sizes.all { it.height == sizes.first().height })
+    }
+    assertTrue("the inner frame waited for the outer one: $inner", inner.any { it.width in (30 * density).toInt()..(50 * density).toInt() })
+    assertEquals(60f * density, inner.last().width.toFloat(), 1f)
+    assertTrue("the first slot jumped: $first", first.zipWithNext().all { (a, b) -> a.width >= b.width })
+    assertTrue("the second slot jumped: $second", second.zipWithNext().all { (a, b) -> a.width <= b.width })
   }
 
   @Test fun aListAndItsSkeletonAreTheColumnsWidthFromTheFirstFrame() {
@@ -220,6 +351,29 @@ class FirstFrameLayoutTest {
 
   @Config(qualifiers = "w1280dp-h800dp")
   @Test fun aDesktopWindowIsWideFromTheFirstFrame() = assertViewport(wide = true, regular = true)
+
+  @Config(qualifiers = "w844dp-h390dp")
+  @Test fun heightThresholdsFollowAResizeEvenWhenTheWidthStaysTheSame() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val view = ComposeView(controller.get())
+    controller.get().setContentView(view)
+    view.setContent {
+      BloomThemeProvider {
+        val split = Viewport__shared.fits(756.0) && Viewport__shared.fitsHeight(480.0)
+        Text(if (split) "two panes" else "one pane")
+      }
+    }
+    fun resize(h: Int, label: String) {
+      RuntimeEnvironment.setQualifiers("w844dp-h${h}dp")
+      controller.configurationChange(Configuration(RuntimeEnvironment.getApplication().resources.configuration))
+      compose.waitUntil(5000) {
+        compose.onAllNodes(androidx.compose.ui.test.hasText(label)).fetchSemanticsNodes().isNotEmpty()
+      }
+    }
+    compose.onNodeWithText("one pane").assertExists()
+    resize(480, "two panes")
+    resize(479, "one pane")
+  }
 
   /** The window resized (a rotation, split screen, a freeform window): the app's class follows it. */
   @Test fun aResizedWindowIsFollowed() {

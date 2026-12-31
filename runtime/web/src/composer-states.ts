@@ -3,8 +3,15 @@
 // recording row that takes the field's and the action's place. A `Composer`'s `attachments`, `suggestions` and `recording` options draw them
 // (`PortableComposer`'s `above`, `outside` and `recordingRow` slots).
 
-import { el } from './core';
-import { GlyphArrowUpward, GlyphMetaFbCross, GlyphMetaDocumentpano } from './glyphs';
+import { bind, el } from './core';
+import { $env } from './environment';
+import { glass } from './glass';
+import {
+  GlyphArrowUpward,
+  GlyphMetaFbCross,
+  GlyphMetaDocumentpano,
+  GlyphNorthEast,
+} from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$onPress, m$shape, m$size, m$style } from './modifiers';
 
@@ -78,13 +85,18 @@ export function ComposerSuggestionRows<T extends ComposerSuggestion>(
   onSelect?: ((item: T, index: number) => unknown) | null,
 ): BloomElement {
   const column: BloomElement = el('div', 'bl-composer-suggestions');
+  // One surface for the whole list. Keep the text clear of the host's moving backdrop.
+  bind($env({ name: 'adaptiveControls', defaultValue: false }), (enabled) =>
+    glass(column, enabled),
+  );
   suggestions.forEach((item, index) => {
     const row = el('button', 'bl-composer-suggestion');
     row.type = 'button';
     row.disabled = !!item.disabled || !onSelect;
     const emoji = el('span', 'bl-composer-suggestion-emoji');
     emoji.setAttribute('aria-hidden', 'true');
-    emoji.textContent = item.emoji ?? '';
+    if (item.emoji) emoji.textContent = item.emoji;
+    else emoji.appendChild(m$size(Icon(GlyphNorthEast), 'sm'));
     const label = el('span', 'bl-composer-suggestion-label');
     label.textContent = item.label;
     row.append(emoji, label);

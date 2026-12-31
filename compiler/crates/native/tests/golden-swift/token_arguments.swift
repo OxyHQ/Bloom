@@ -4525,7 +4525,7 @@ public struct Written167: View {
     .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
       open = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, background: .foreground) {
       Text("x")
     }
   }
@@ -4550,7 +4550,7 @@ public struct Passed167: View {
     .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
       open = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, background: v) {
       Text("x")
     }
   }

@@ -1618,6 +1618,12 @@ object Icons {
   val paletteFill = IconData(listOf("M12 22q-2.05 0-3.875-.7875t-3.1875-2.15Q3.575 17.7 2.7875 15.875T2 12q0-2.075.8125-3.9t2.2-3.175Q6.4 3.575 8.25 2.7875T12.2 2q2 0 3.775.6875t3.1125 1.9q1.3375 1.2125 2.125 2.875T22 11.05q0 2.875-1.75 4.4125T16 17h-1.85q-.225 0-.3125.125t-.0875.275q0 .3.375.8625t.375 1.2875q0 1.25-.6875 1.85T12 22ZM6.5 13q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3-4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm5 0q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Zm3 4q.65 0 1.075-.425t.425-1.075q0-.65-.425-1.075t-1.075-.425q-.65 0-1.075.425t-.425 1.075q0 .65.425 1.075t1.075.425Z"), 24f, 24f, null)
   /** `.paletteLine`: GlyphPalette. */
   val paletteLine = palette
+  /** `.panelLeading`: GlyphPanelLeading. */
+  val panelLeading = IconData(listOf("M5.6 3h12.8C21.2 3 22.5 4.3 22.5 7v10c0 2.7-1.3 4-4.1 4H5.6C2.8 21 1.5 19.7 1.5 17V7C1.5 4.3 2.8 3 5.6 3ZM5.7 4.8C3.9 4.8 3.3 5.4 3.3 7.1v9.8c0 1.7.6 2.3 2.4 2.3h3.7V4.8H5.7ZM11.1 4.8v14.4h7.2c1.8 0 2.4-.6 2.4-2.3V7.1c0-1.7-.6-2.3-2.4-2.3h-7.2ZM5.5 7h1.7a.75.75 0 0 1 0 1.5H5.5A.75.75 0 0 1 5.5 7ZM5.5 10.25h1.7a.75.75 0 0 1 0 1.5H5.5a.75.75 0 0 1 0-1.5ZM5.5 13.5h1.7a.75.75 0 0 1 0 1.5H5.5a.75.75 0 0 1 0-1.5Z"), 24f, 24f, null)
+  /** `.panelLeadingFill`: GlyphPanelLeading. */
+  val panelLeadingFill = panelLeading
+  /** `.panelLeadingLine`: GlyphPanelLeading. */
+  val panelLeadingLine = panelLeading
   /** `.password`: GlyphPassword. */
   val password = IconData(listOf("M2 19v-2h20v2H2Zm1.15-6.05l-1.3-.75l.85-1.5H1v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Zm8 0l-1.3-.75l.85-1.5h-1.7v-1.5h1.7l-.85-1.45l1.3-.75l.85 1.45l.85-1.45l1.3.75l-.85 1.45h1.7v1.5h-1.7l.85 1.5l-1.3.75l-.85-1.5l-.85 1.5Z"), 24f, 24f, null)
   /** `.passwordFill`: GlyphPasswordFill. */
@@ -3386,6 +3392,8 @@ object Icons {
     "notionLine" -> notionLine to notionFill
     "palette" -> palette to paletteFill
     "paletteLine" -> paletteLine to paletteFill
+    "panelLeading" -> panelLeading to panelLeading
+    "panelLeadingLine" -> panelLeadingLine to panelLeadingLine
     "password" -> password to passwordFill
     "passwordLine" -> passwordLine to passwordFill
     "pause" -> pause to pauseFill

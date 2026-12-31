@@ -834,6 +834,11 @@ Native's own Gradle plugin (ADR 0002, section 7):
   config the build writes (`res/xml/bloom_network_security.xml`, `android:networkSecurityConfig`); iOS allows local networking
   (`NSAllowsLocalNetworking`) and makes each other named host an exception (an IP address needs none). An app that names none
   stays `https` only.
+- **A local service during development.** Set `"debugCleartextHosts": ["localhost"]` under `app`
+  to allow plain HTTP to an on-device server in a native debug build. It accepts the same host
+  names as `cleartextHosts` and adds them only for debug. An HTTP address in `config` alone
+  grants no permission. Keep public endpoints on HTTPS. If a host is also listed in `cleartextHosts`,
+  that independent declaration still applies to every build.
 - **The launcher icon.** It comes from the same fields in every Android build: React Native's,
   the native host's (`bloom-native --android-project`) and a store release.
   - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon
@@ -865,6 +870,16 @@ Native's own Gradle plugin (ADR 0002, section 7):
     adaptive icon's foreground is);
   - the activity takes the app's theme back before its window is made, so the image is never behind the app's views. An app
     that names none of the three writes none of these files.
+- **iPad support.** Set `"supportsTablet": true` in the `app` object of `bloom.json`, or use
+  `App(supportsTablet: true)` in `Package.bloom`, to build one iOS app for iPhone and iPad.
+  Both the Xcode project and the XcodeGen spec target device families `1,2` and declare all four
+  orientations for iPad. By default the target is iPhone only. This setting leaves the iPhone
+  orientation policy and Android and web builds unchanged.
+- **Local video on Android and iOS.** To share a video with the web build, put `film.mp4` directly
+  in the app's `public/` directory. Name it with the literal `"/film.mp4"` in a checked
+  app expression. Both native builds copy the file into the app. Pass the player
+  `URL.parse("resource:/film.mp4")` in the shared `.native.bloom` file. The build skips symbolic links, nested
+  paths, remote URLs, and names assembled at runtime.
 - **The TV bundle.** `tv: TV(banner:)` (`"tv": { "banner": "assets/tv-banner.png" }`) gives the app a TV bundle,
   `bloom build android --tv` ([TV](./tv.mdx)): the same sources with each `X.tv.bloom` first (then `X.android.bloom`,
   `X.native.bloom`, `X.bloom`; a `.tv.bloom` file enters no other build), a TV launcher's manifest (`LEANBACK_LAUNCHER`, the
