@@ -1,0 +1,37 @@
+// A helper's root view takes its weight in the stack that calls it, as the web's flex item does: the helper's own
+// function has no RowScope or ColumnScope, so the weight is the stacks' own parent data (`bloomGrow`), which Bloom's
+// row and column read wherever the view is drawn. The two ways share the row equally, the divider keeping its width.
+
+public struct Ways: View {
+  let share: Double
+
+  func way(_ option: String) -> View {
+    VStack(alignment: .center, spacing: .xl) { Text(option) }
+    .flex(1)
+  }
+
+  func lead() -> View {
+    Text("main").flex(2)
+  }
+
+  func computed() -> View {
+    Text("computed").flex(share)
+  }
+
+  func rest() -> View {
+    VStack { Text("rest") }.grow()
+  }
+
+  public var body: some View {
+    VStack {
+      HStack {
+        way("a")
+        Divider().axis(.vertical)
+        way("b")
+      }
+      lead()
+      computed()
+      rest()
+    }
+  }
+}
