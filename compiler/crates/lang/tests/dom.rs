@@ -151,7 +151,7 @@ fn state_is_signals_read_where_the_body_places_them() {
     assert!(js.contains("setOpened(opened() + 1);"), "{js}");
     assert!(js.contains("setPrefs(Prefs$setting(prefs(), key, on));"), "{js}");
     // The switch's value is a getter its node binds: a write updates that switch alone.
-    assert!(js.contains("Toggle([$r(() => Prefs$isOn(prefs(), key)), (on: boolean) =>"), "{js}");
+    assert!(js.contains("Toggle([$r(() => Prefs$isOn(prefs(), $v(key))), (on: boolean) =>"), "{js}");
     // A `switch` and an `if` on state are branches keyed by the arm that holds.
     assert!(
         js.contains(

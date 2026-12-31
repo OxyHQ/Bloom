@@ -597,9 +597,9 @@ pub struct CheckResult {
     pub views: HashMap<usize, ViewInfo>,
     /// Item index → the local it declares.
     pub items: HashMap<usize, LocalId>,
-    /// The module functions (this module's and imported) that draw a view and take live parameters on the DOM
+    /// The module functions (local and imported) and view members that take live parameters on the DOM
     /// ([`live_view_fn`]): a view calls one with each reactive argument as a getter (`$r(() => …)`), which its body
-    /// reads where it uses it (`$v(tabs)`), as a struct view reads its props; the call is never a region built again.
+    /// reads where it uses it (`$v(tabs)`), as a struct view reads its props. Only eager reads invalidate the call.
     pub live_view_fns: HashSet<LocalId>,
     /// The module functions (by their lowered names: `unreadLabel`, `Badge$text`, this module's and imported) whose bodies read an
     /// `@Observable` model's state through its type (`Store.shared.unread`), or call one that does: a view reads a call of one in a
@@ -1079,6 +1079,11 @@ pub struct Checker<'o> {
 /// function that draws a view (`-> View`, `-> View?`), not `@jsOptions` (one object of them), not an extern module's binding
 /// (its body hands each parameter to the package, which takes plain values), with a parameter [`live_param_ty`] takes.
 pub fn live_view_fn(item: &Item, ty: &Ty) -> bool {
+    !crate::externs::is_binding(item) && live_view_signature(ty)
+}
+
+/// A helper declared inside a view follows the same calling convention as a module's view function.
+fn live_view_signature(ty: &Ty) -> bool {
     let Ty::Fn(f) = ty else { return false };
     let draws = match &f.ret {
         Ty::View(_) => true,
@@ -1089,7 +1094,6 @@ pub fn live_view_fn(item: &Item, ty: &Ty) -> bool {
         && !f.options
         && !f.ts
         && !f.is_async
-        && !crate::externs::is_binding(item)
         && f.params.iter().any(|p| !p.rest && !p.inout && live_param_ty(&p.ty))
 }
 
@@ -5118,7 +5122,11 @@ impl<'o> Checker<'o> {
                     // A generic member's constraints take witnesses, as a module function's do
                     // (`func pick<T: Equatable>(…)` reads `$w_T_Equatable`, its caller passes it).
                     self.record_witness_params(f, &ty);
+                    let live = live_view_signature(&ty);
                     let local = self.declare(&f.name, ty, LocalKind::Handler);
+                    if live {
+                        self.out.live_view_fns.insert(local);
+                    }
                     self.fn_body(f, true, true);
                     vec![local]
                 }

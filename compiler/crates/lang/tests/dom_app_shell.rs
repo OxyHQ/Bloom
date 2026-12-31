@@ -67,7 +67,7 @@ fn the_app_shell_draws_on_the_dom() {
     // Only the bounded context column hides below lg. The bounded sidebar can
     // present a rail and must keep focus while its width changes. The sticky
     // column, both framed cards and both document columns still use lg.
-    assert!(out.code.contains("contextColumn && (!viewport$observed().wide)"), "{}", out.code);
+    assert!(out.code.contains("$v(contextColumn) && (!viewport$observed().wide)"), "{}", out.code);
     assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
     assert!(out.code.contains("\"app-shell-context-frame\""), "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);

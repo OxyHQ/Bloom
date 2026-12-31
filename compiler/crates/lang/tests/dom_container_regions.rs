@@ -141,3 +141,39 @@ public struct Use: View {
     assert!(code.contains("const shown = `${$v(count)}`;"), "{code}");
     assert!(code.contains("$r(() => Count($r(() => n())))"), "{code}");
 }
+
+/// The foot of a conversation reads a draft. Wrapping the helper in a region which reads the draft eagerly
+/// removes the focused editor on its first input. A member must have the same live arguments as a module function.
+#[test]
+fn typing_does_not_replace_a_member_built_bottom_toolbar() {
+    let code = view(
+        "typing",
+        r#"struct Foot {
+  let text: String
+}
+struct Dock: View {
+  let editor: () -> View
+  var body: some View { VStack { editor() } }
+}
+public struct Thread: View {
+  @State private var draft: String = ""
+  func bar(_ foot: Foot, hint: String = "Write") -> some View {
+    HStack {
+      TextField($draft, hint)
+      Button(foot.text.isEmpty ? "Speak" : "Send") { draft = "" }
+    }
+  }
+  public var body: some View {
+    let info = Foot(text: draft)
+    VStack {
+      Text("Start").bottomToolbar(bar(info), { placement: "overlay" })
+      Text("Chat").bottomToolbar(Dock(editor: { bar(info) }), { placement: "overlay" })
+    }
+  }
+}
+"#,
+    );
+    assert_eq!(code.matches("bar($r(() => info()))").count(), 2, "{code}");
+    assert!(code.contains("foot: Value<Foot>"), "{code}");
+    assert!(code.contains("$v(foot).text"), "{code}");
+}
