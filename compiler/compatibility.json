@@ -444,6 +444,159 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.10.0": {
+      "previous": "2.9.0",
+      "changes": [
+        {
+          "file": "changes/adaptive-toolbar-overflow.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- ToolbarActions follows the measured button size when the window changes.\n  ConversationBar fills the available conversation column even when a file\n  drop target wraps the composer. The story viewer keeps its pages mounted\n  when a story becomes seen.",
+          "approved": "the owner, 2026-12-31: keep commands reachable on resize and the composer aligned across hosts"
+        },
+        {
+          "file": "changes/android-justify-least-length.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android, a stack's `.justify(…)` spreads its children over its least length in a scroll's direction, as the web's `justify-content` beside `min-height` does: `VStack { … }.justify(.end).frame(width: .full, minHeight: 300)` in a page that scrolls puts its children at the bottom of its 300 points instead of the top (Mention's TV hero). A row in a row that scrolls does the same over `.frame(minWidth:)`.",
+          "approved": "the owner, 2026-12-31: a TV fix the owner asked for today; a stack in a scroll with .justify and a least length now spreads its children as the web already does, in every app"
+        },
+        {
+          "file": "changes/canvas-panel-drag.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `CanvasPanels` follows the finger below its resting height. `PanelScroll`\n  hands off a downward pull at the start of its content. Supply `onShow`\n  to drag an inspector open again from its summary. Custom scroll views\n  can use `CanvasPanelContent` for the same gesture.\n- On Android, a column respects the explicit height of a `.shrink(.never)`\n  child inside a smaller clipping window. `TabContent` starts each fade at\n  the correct frame and switches immediately with reduced motion.",
+          "approved": "the owner, 2026-12-31: let canvas inspectors follow a downward swipe continuously and keep shared toolbar transitions stable"
+        },
+        {
+          "file": "changes/composer-actions-compiler.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- In a composer with custom actions the standard dictation, send and stop\n  controls now match the size of the adjacent actions. The empty prompt\n  and a one-line draft share the same vertical center as the controls.",
+          "approved": "the owner, 2026-12-31: Bloom aligns composer actions and text across apps, including Ask Alia"
+        },
+        {
+          "file": "changes/cover-avatar-align.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `CoverHeader` centres the avatar cutout on the cover edge using half its\n  diameter. An explicit `overlap` still controls the position.",
+          "approved": "the owner, 2026-12-30: align the avatar with its cover when its size changes in Bloom"
+        },
+        {
+          "file": "changes/divider-axis-android.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android a `Divider()` or `Divider(Text(\"OR\"))` directly in an `HStack` is a vertical line without `.axis(.vertical)`, as the web draws it; its own `.axis(.horizontal)` still lays it across. A vertical divider in a row is as tall as the row's other children, not the room the row is given. A vertical divider with a label draws the label centred on the line, the line above and below it (`.align()` drops one of them).",
+          "approved": "the owner, 2026-12-31: a Divider in an HStack is upright on every platform, as the docs and the web already draw it (TV fixes)"
+        },
+        {
+          "file": "changes/floating-toolbar-commands.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- A floating top toolbar gives ordinary commands the same neutral glass on\n  both sides, including menu triggers and commands nested in layout containers.\n  Button groups keep one surface and explicitly prominent actions keep their role.",
+          "approved": "the owner, 2026-12-31: Bloom owns the material of ordinary toolbar actions, including nested commands and menus"
+        },
+        {
+          "file": "changes/overlay-safe-area.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android the first view under an overlaid toolbar extends behind the status bar and camera cutout\n  regardless of toolbar tone. Controls and pinned rows retain their safe area.",
+          "optIn": ".topToolbarPlacement(.overlay)"
+        },
+        {
+          "file": "changes/story-tray-theme.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Story rings and add badges follow the active theme. Explicit palettes still\n  override it. `StoriesTray(size: .xl)` grows pictures from 56 to 64, including\n  loading placeholders and live rooms. Other trays keep their normal size.",
+          "approved": "the owner, 2026-12-30: use the Bloom theme for story rings and a larger tray on Mention Home"
+        },
+        {
+          "file": "changes/toolbar-reading-surfaces.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `ShellPanel` shares one surface between its `PanelScroll` header and its\n  bottom toolbar. Reading lists scroll behind both gradients by default.\n  Use `surface: .opaque` to reserve compact tool rows at both edges. A photo\n  cover fades to the same maximum coverage as a list on Android and iOS.\n- Panel tabs, actions and editors share a single bottom edge. On Android a\n  component can switch `.screenScroll` between a bounded canvas and a reading\n  viewport without recreating the toolbar.",
+          "approved": "the owner, 2026-12-29: share the reading gradient across toolbar layouts and keep compact tools opaque"
+        },
+        {
+          "file": "changes/tv-page-head.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On a TV (Android), a page's vertical scroll keeps its start while the D-pad's focus is on a view the page shows whole there: an app\n  starting on a hero's Play (Mention's Home) no longer scrolls its mark and the hero's title off the top to put Play at the pivot, and\n  coming back up to the first screen brings the page back to its start. Past the first screen the focused row sits at the pivot, a\n  third from the top, as before (`PageHeadPivot` in `Focus.kt`).",
+          "approved": "the owner, 2026-12-31: a TV page that starts on a hero button scrolled its head (the app mark, the hero title) off screen"
+        },
+        {
+          "file": "changes/viewport-fits-height.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Views can observe a minimum window height alongside their width threshold on\n  web, Android and iOS. `threadSplit()` keeps a single pane on short landscape phones.",
+          "optIn": "Viewport.shared.fitsHeight(_:)"
+        },
+        {
+          "file": "changes/web-editor-focus.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On the web, typing into an editor built by a view's helper keeps the same\n  field, selection and on-screen keyboard. Changes read by the helper's\n  children update those children in place, including when a toolbar asks\n  for its editor through a view builder.",
+          "approved": "the owner, 2026-12-31: keep the active keyboard and draft in shared Bloom conversation inputs across apps"
+        },
+        {
+          "file": "changes/adaptive-toolbar-overflow-dom.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A toolbar that starts wider than its panel now reports the available inner\n  width to ToolbarActions, including padding and leading controls in both\n  text directions. Lower priority actions go into More as the room narrows.",
+          "approved": "the owner, 2026-12-31: keep toolbar actions within the panel and reachable through More on small screens"
+        },
+        {
+          "file": "changes/composer-actions-web.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- In a composer with custom actions the standard dictation, send and stop\n  controls now match the size of the adjacent actions. The empty prompt\n  and a one-line draft share the same vertical center as the controls.",
+          "approved": "the owner, 2026-12-31: Bloom aligns composer actions and text across apps, including Ask Alia"
+        },
+        {
+          "file": "changes/divider-axis-dom.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- On the web a `Divider(Text(\"OR\"))` in an `HStack`, or with `.axis(.vertical)`, draws its label centred on a vertical line, the line above and below it, instead of squeezing the label into a 1 px wide row.",
+          "approved": "the owner, 2026-12-31: a labelled Divider in an HStack stands upright on every platform, as the docs say (TV fixes)"
+        },
+        {
+          "file": "changes/get-the-app-qr-surface.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- `GetTheAppQR`: the code is drawn on the card itself (`QRCodeView`'s default `.surfaceFill`, what a `Card` gives what it holds), not on\n  `.raisedFill`, the level above the card, which showed as a lighter box of its own inside the card in the corner and in the dialog.\n  `QRCodeView`'s `fill` says so: leave it on `.surfaceFill` for a code on a card.",
+          "approved": "the owner, 2026-12-31: the QR card showed a box of another tone around its code, a defect in every app that shows it"
+        },
+        {
+          "file": "changes/navigated-panel-height.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A full-height web panel inside navigation fills the viewport, even on\n  first opening an empty conversation. Returning to a scrolling page\n  releases the height of a panel kept in the background.\n- A helper that chooses between views with a simple switch or an early\n  return keeps its current view when the data changes within the same\n  case. Sending a message can now keep the same editor and keyboard.\n- Android web keyboards can mark a word in a restored draft. After an\n  explicit send, the editor follows the app's clear even if the keyboard\n  keeps composing. An unsuccessful send leaves the draft in place.",
+          "approved": "the owner, 2026-12-31: make shared panels fill the screen consistently when opening a conversation"
+        },
+        {
+          "file": "changes/tab-navigation-focus.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- Returning from a detail inside web `TabContent` restores keyboard focus\n  to the control that opened it, without scrolling or taking focus from\n  a toolbar or a field outside the page.\n- The panel hosting a dock stays still when it opens, so the first tab\n  action can start immediately without shifting the bars. Search controls\n  in a column share the available dock width.",
+          "approved": "the owner, 2026-12-31: preserve the current tab and its controls while navigating to a detail and back"
+        },
+        {
+          "file": "changes/toolbar-reading-surfaces-dom.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- On the web a toolbar over a cover reaches the same opacity as a list toolbar.\n  A bottom toolbar owns its gradient even when it contains a tab bar. Switching\n  to an editor keeps the same fade above the controls.\n- A panel passes the bottom inset to grouped controls once, including when\n  switching between search and composition. A long placeholder stays on one\n  line in a narrow composer. The draft can still grow as the person types.",
+          "approved": "the owner, 2026-12-29: use one reading gradient on every toolbar layout"
+        },
+        {
+          "file": "changes/web-capped-width.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- On the web, a view with `.frame(width: .full, maxWidth: …)` now follows its column's alignment when the maximum leaves free space. This keeps centered grids and the content above a list aligned on wide screens.",
+          "approved": "the owner, 2026-12-31: align capped content with its column in all web layouts, including centered galleries"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }

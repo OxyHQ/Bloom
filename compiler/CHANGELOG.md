@@ -1,5 +1,256 @@
 # Changelog
 
+## 2.10.0
+
+### Added
+
+- BloomUI's `ActionTile` accepts `accessibilityLabel` for a more descriptive spoken name
+  and `fillsColumn: true` to take its grid column's width. By default the button keeps
+  the caption as its accessible name and the tile stays 72 points wide.
+- `.environment(adaptiveControls, true)` reserves 48 dp targets on Android for buttons,
+  menu triggers, tabs and fields. Toolbar titles use the title or identity type size. A docked
+  composer keeps the action and the final line of text aligned as the draft grows.
+  Android and iOS use the palette's text accent for the selected glass tab's glyph and label.
+  iOS continues to use the system control sizes.
+- `CallNotification` adds a silent local Android notification for an app-owned call with
+  a system timer, a return action and a hang-up action. The app decides when to ask for
+  permission. `show` returns `none` if notifications are unavailable or denied. On the web
+  and iOS the app keeps its own in-app controls.
+- BloomUI's `VideoCallStage` displays a remote participant and an optional local preview.
+  With `tiled: true`, it reserves space above and below the app's participant grid for the
+  title and controls.
+- `CallScreen` and `CallControlsRow` accept `largeControls: true` for 56-point buttons with
+  24-point glyphs. In this mode the voice screen adapts to short windows and keeps the
+  running timer readable without announcing every tick.
+- Import `CameraUI` and place a button or menu in `CameraSheet(presented:onCapture:)`
+  to take a photo in the app. The same source opens a bottom sheet on a phone
+  and a bounded dialog in a wide workspace. Use `CameraView` inside your own host.
+- Choose `.menuStyle(.prominent)` for a short list of actions with larger icons.
+  A `BottomSheet` can set its backdrop independently of its own fill.
+- BloomUI's `CheckoutSheet` accepts a custom order summary in `header`. Omitting it keeps the
+  merchant heading. A summary that already contains the whole quote can pass empty lists
+  for both items and totals to omit the order group. Use `methodSummary` to show the
+  selected method. If it becomes unavailable, the picker offers the remaining choices.
+  Radio rows expose their checked state. Use `selectedCheckoutMethod(_:in:)` to verify
+  the selection again when the customer confirms.
+- Write UTF-8 text to a local document with `FileWriter.appendText(_:)`. A writer can mix text and byte slices before finishing the file.
+- `InlineTextBlock` keeps the native editor and its selection in place while a document is edited. Titles submit on Return. A paragraph can include line breaks and submit with Command or Control and Return.
+- SwiftUI now renders `Command`, `CommandGroup` and `CommandItem`. The palette filters grouped or individual commands,
+  accepts a bound query and custom filter, skips disabled commands during keyboard navigation and runs a choice after
+  dismissal. `Kbd` displays Apple key symbols and a separate key cap for each step in a sequence.
+- `Breadcrumb` and `BreadcrumbItem` support links, actions, custom titles, separators and context menus on iOS. Long trails
+  scroll horizontally by default. With `.collapses()`, earlier pages move into a menu as the available width shrinks.
+- Hosts on iOS can now define and share a `QuerySpec<T>` with its key, enabled flag, freshness and retention times,
+  retry and persistence options, and a typed asynchronous read that accepts a `TaskSignal`. Creating a descriptor
+  starts no request. Keyed query observation and imperative cache fetching remain unsupported on iOS.
+- Set `app.supportsTablet` to `true` in `bloom.json` to build one iOS app for iPhone and iPad.
+  The Xcode project and the XcodeGen spec declare all four interface orientations on iPad.
+- `app.debugCleartextHosts` declares extra plain HTTP hosts for native debug
+  builds. Use `["localhost"]` for a local service. A release keeps just the
+  hosts explicitly declared for every build.
+- `RasterMap` draws local tiles and positions markers inside the visible part of the map. `CanvasPanels` keeps the inspector and map together as a side panel becomes a sheet.
+- `PanelScroll` measures a persistent toolbar and resets the list position when its scroll ID changes. `ShellPanel` keeps search or a primary action in reach while the list moves behind the controls.
+- `PhotoCover` can share a measured `PhotoCaption` with the toolbar so that a long title has room to wrap. `AppShell(keepRail: true)` retains a compact sidebar while a reader is split.
+- iOS apps can opt into an iPad layout with `supportsTablet`. The iPhone orientation policy stays the same.
+- `CanvasPanels` can choose a shorter opening group on small phones with `compactPreviewHeight`. `panelScrollPreview` includes the drag handle, header and search bar in the opening height.
+- In-page toolbars on iOS give actions the regular navigation bar size while retaining their own material.
+- A sidebar badge uses the app's `sidebar.activity`, `sidebar.newOne` and `sidebar.newCount` translations for its accessible label.
+- BloomUI adds `PanelAccessoryDialog` and `TrayState.showAdaptive()`. A draft can use the panel dock in compact layouts and a dialog over the workspace in split layouts. `PhotoGrid(decoration:)` can show a favourite or type mark alongside the selection number.
+- `Gallery(items).style(.adaptive)` selects a bounded desktop viewer on the web and a full themed page for touch and native viewers.
+- BloomUI's `AppShell` module adds `PanelRow` for panels with a shared gutter, `ShellPanel` for a clipped
+  surface containing the toolbar and content, and `IslandRow` for independent groups of controls.
+- A `PanelNavigation` on `PanelRow` or `ThreadPanels` adapts a sidebar to the space left for
+  the list, reader and inspector. The narrow rail keeps its labels available to assistive
+  technology. The optional `Sidebar(columnToolbar:)` slot follows the visible column width.
+- `PanelTabs` keeps a pane and its scroll position in place when its bottom bar switches
+  between tabs, search and contextual actions.
+- With `.bottomToolbar(.tabsWithAccessory)` the tabs fold away on scroll while the accessory
+  stays in reach on Android and the web. iOS keeps its usual tabs.
+- `CompactReader` lets a workspace keep its page mounted while a tool is open on a compact
+  Android screen. The Back preview shows the page that will receive focus.
+- `ThreadPanels` and `ThreadRow` share the list and reader layout across chat and mail. The
+  `Conversation` module adds `MessageBalloon` for grouped messages. `IslandRow(featured: true)`
+  gives a solid primary control more room than its glass neighbours.
+- `MediaShelf` uses the same inner insets and hidden scroll track as `MediaStrip`.
+- An optional `ThreadInspector` opens details alongside a split reader or in a sheet on a compact
+  screen. `ConversationBar(floating: true)` gives replies and notices a glass surface over the thread.
+  Its optional `attachment` shares the reply row and can be dismissed separately.
+- On the web, `AppShell(independentPanelColors: true)` keeps a screen's palette in its own
+  panel. Navigation and neighbouring columns retain the app palette.
+- The panel's optional `bottomToolbar` gives a conversation editor, a search row and a
+  player the same measured overlay and glass. `ThreadPanels` accepts separate toolbars
+  for the list and the reader.
+- On Android and the web `MessageContextMenu` presents a message, its quick reactions, an
+  optional emoji picker and its actions together. On the web it also supports right click
+  and Shift+F10.
+- The action capsules in chat and mail keep the full row height throughout a swipe and share
+  the exposed width. A full swipe can run a non-destructive action. Destructive actions still require a tap.
+- `MessageLine` keeps group portraits and selection marks aligned. `MessageReaction`
+  opens the message's choices from an existing reaction. `MessageMenuAction` and
+  `MessageReactionPicker` describe the actions and the optional picker.
+- On the web, a model created in another file keeps its methods when two
+  files use each other's declarations. Calls on the model reach its store.
+- On iOS, optional toolbar builders keep the modifiers of the views they
+  return. A toolbar can forward that builder to another panel.
+- `ListRows` keeps the inset and row gap outside each swipe target. `ThreadList` uses it in wide and compact readers. `SearchIsland(focusOnAppear: true)` focuses a field opened from a search button.
+- `AvatarRow` measures the visible group of overlapping portraits. `PhotoCover` blends a photograph into the surface below it.
+- `.onPinchBegan { p in … }` gives a view the starting midpoint in local coordinates on web, Android and iOS. The scale, velocity and rotation callbacks keep their existing signatures.
+- BloomUI's `HeroFigure(prominent: true)` uses a headline caption, a regular glass action
+  and tabular digits sized to the column. Use `HeroNumber` for the same figure on its
+  own or `heroFigureFont(_:width:)` to select its type size.
+  Pass `stableHeight: true` to `HeroNumber` to keep a stepper or keypad in place
+  while the digits shrink to fit.
+- Android stacks can preview Back with a reversible scale and fade. A compact thread opens its inspector as a full page and returns to the list or conversation that opened it. Wider workspaces keep that inspector beside the reader. During a depth transition the stack keeps only the direct predecessor ready for the return gesture. Covered content stays out of accessibility focus.
+- `PanelRoute` distinguishes a tab root, a linked detail and a presentation.
+  Details keep their source tab selected.
+- `ActionRow` moves its labelled shortcut into the existing More menu when
+  its row runs out of room. Glyph buttons fold by priority.
+- `.dragIndicator(.handleOnly)` lets a sheet use its dismissal handle in
+  place of the automatic toolbar close. The default stays `.visible`.
+- `Icon(.voiceMode)` makes the Gemies voice-mode artwork available to
+  every app without bundling a separate image.
+- `Sidebar(railLabels: .visible)` uses a 72-point rail for short destination lists. `railLabel`, `railParent` and `inRail` let a library choose how groups and their children appear when folded. `SidebarToggle` shares the fold preference and keyboard focus with the full column and opens a temporary menu when space is limited.
+- Primary and secondary destinations share the same horizontal inset in an expanded sidebar or drawer.
+- `SidebarToolbar` keeps the controls at the trailing edge throughout a fold and leaves the focus ring of a title button visible.
+- `CanvasPanels(waitsForPreview: true)` measures the first resting height of a bottom sheet before presenting its controls.
+- `SidebarNavItem(trailingCount: true)` aligns unread counts at the end of expanded folder rows. The folded row keeps its icon badge and accessible name.
+- `PanelSearch` shares the query, caret and keyboard focus between the sidebar and its panel through a `PanelSearchState`. `.caret` binds a text offset in UTF-16 units.
+- `RasterMap(zoomAtGesture: true)` anchors zoom to the double tap or the midpoint of a pinch, accounting for space reserved by map panels.
+- Views can observe a minimum window height alongside their width threshold on
+  web, Android and iOS. `threadSplit()` keeps a single pane on short landscape phones.
+
+### Changed
+
+- `CanvasPanels` follows the finger below its resting height. `PanelScroll`
+  hands off a downward pull at the start of its content. Supply `onShow`
+  to drag an inspector open again from its summary. Custom scroll views
+  can use `CanvasPanelContent` for the same gesture.
+- On Android, a column respects the explicit height of a `.shrink(.never)`
+  child inside a smaller clipping window. `TabContent` starts each fade at
+  the correct frame and switches immediately with reduced motion.
+- Story rings and add badges follow the active theme. Explicit palettes still
+  override it. `StoriesTray(size: .xl)` grows pictures from 56 to 64, including
+  loading placeholders and live rooms. Other trays keep their normal size.
+- `ShellPanel` shares one surface between its `PanelScroll` header and its
+  bottom toolbar. Reading lists scroll behind both gradients by default.
+  Use `surface: .opaque` to reserve compact tool rows at both edges. A photo
+  cover fades to the same maximum coverage as a list on Android and iOS.
+- Panel tabs, actions and editors share a single bottom edge. On Android a
+  component can switch `.screenScroll` between a bounded canvas and a reading
+  viewport without recreating the toolbar.
+
+### Performance
+
+- Android opens a Gallery in its source window and starts the zoom with the thumbnail already on screen. The viewer measures the photo and toolbar separately, keeps the presenting page in place and limits blur to a smaller background layer. A list cell reused for another photo stays visible while the gallery is open.
+- The web compiler keeps stable view identities out of unrelated model updates and checks optional view slots without constructing their contents. Conditional bindings share their derived value.
+
+### Fixed
+
+- ToolbarActions follows the measured button size when the window changes.
+  ConversationBar fills the available conversation column even when a file
+  drop target wraps the composer. The story viewer keeps its pages mounted
+  when a story becomes seen.
+- Local videos referenced through `resource:` play from the Android app's assets.
+- On Android, an animated frame with a fixed width and height draws its current size on the first pass. Its content no longer flashes at the destination before the motion starts. A nested frame grows with the space its parent gives it.
+- On Android, a stack's `.justify(…)` spreads its children over its least length in a scroll's direction, as the web's `justify-content` beside `min-height` does: `VStack { … }.justify(.end).frame(width: .full, minHeight: 300)` in a page that scrolls puts its children at the bottom of its 300 points instead of the top (Mention's TV hero). A row in a row that scrolls does the same over `.frame(minWidth:)`.
+- Standalone Android apps that take photos or record voice notes link the
+  file cleanup and text encoding routines used by `PickedDocument` and `FileWriter`.
+  Importing the shutter from a package that also contains a voice recorder no longer
+  adds the unused recorder’s microphone permission. Native apps keep dependencies
+  reached through overloads, registrations and platform variants. Camera states
+  such as `.starting` no longer enable background audio on iOS.
+- In a composer with custom actions the standard dictation, send and stop
+  controls now match the size of the adjacent actions. The empty prompt
+  and a one-line draft share the same vertical center as the controls.
+- Narrow mail readers stack the date and offer compact, labelled reply
+  actions. Composer suggestions align with the draft on Android.
+- `CoverHeader` centres the avatar cutout on the cover edge using half its
+  diameter. An explicit `overlap` still controls the position.
+- On Android a `Divider()` or `Divider(Text("OR"))` directly in an `HStack` is a vertical line without `.axis(.vertical)`, as the web draws it; its own `.axis(.horizontal)` still lays it across. A vertical divider in a row is as tall as the row's other children, not the room the row is given. A vertical divider with a label draws the label centred on the line, the line above and below it (`.align()` drops one of them).
+- SwiftUI now accepts `.onDoubleTap { point in … }` and reports local coordinates in points.
+  A double tap on a pressable view or text label runs only the double-tap action.
+- The web Worker answers a request whose `Accept` takes no HTML (an ActivityPub consumer asking
+  for `/@user` with `application/activity+json`) from the origin, never from the page it keeps for
+  readers: mention.org served its cached profile page where the backend redirects to the actor.
+- An imported `EnvironmentKey` keeps the optional model type of its private default. On the web,
+  both `session?.refresh()` and `if let session { session.refresh() }` now call the Bloom method
+  when a model is present.
+- A floating top toolbar gives ordinary commands the same neutral glass on
+  both sides, including menu triggers and commands nested in layout containers.
+  Button groups keep one surface and explicitly prominent actions keep their role.
+- An imported `EnvironmentKey` keeps the type of a private default built with an initializer.
+  On the web, views reading its computed properties now call their getters without requiring
+  a type annotation on `@Environment`.
+- Web composers read each inline option independently. Checking the send
+  state no longer recreates attachment menus. Web builds retain the shared
+  spacing rules for an individual card header, body or footer.
+- Android keeps protocols local to the type that declares them when two
+  modules use the same name for different types.
+- On iOS, `Text(…).label(…).onPress { … }` stays a text run, so a paragraph built from both plain and labelled
+  runs compiles. SwiftUI now preserves each child’s spoken label and restores the press handlers that were lost
+  when combining runs, including children without a label. Tapping an interactive run invokes its local callback.
+  An actionable paragraph keeps its intrinsic size when centered or truncated, including on the last line.
+  An explicit `.onPress` or `.link` on the paragraph keeps precedence over child actions.
+- Swift now implements the off-web contract of `Browser`'s first-frame, language and page scroll APIs. In particular a session can read `Browser.interfaceLanguage` on startup without treating the system locale as an explicit request by a web host.
+- On iOS the `.dialog($open, Dialog(…))` view modifier and typed breakpoint maps now compile. The dialog builds its content only when presented. A dialog with `.presentAt(.bottom, { md: .center })` opens as a centered card from 768 points up, respecting the safe area and the card's size limits. On smaller windows it uses the existing phone sheet.
+- A dialog placed at `.start` or `.end` on iOS now opens against its reading edge. `.left` and `.right` stay physical in both directions. Side panels respect their width, keep the controls inside the safe area and leave scrolling to the panel when it uses `.scrollable(false)`. A scene overlay keeps the app palette at its point of presentation.
+- The iOS `.onLayout` event reports positions relative to the enclosing stack, including moves without resizing. A selection that follows a row now stays with its label when a column opens or changes width.
+- On iOS, `withTimeout` inherits the caller’s actor so handlers stored on that actor compile under Swift 6.
+  Reaching the deadline now cancels the task and its signal, throws `TimeoutError` and drops late results
+  even when the work ignores cancellation. Cancelling the caller reports `CancellationError`.
+- Android and iOS debug builds now select `#if DEBUG` and the debug
+  constants in `BuildConfig`, including when generating a project for IDE use.
+  Regenerate with `--release` before assembling a release by hand.
+- On Android the first view under an overlaid toolbar extends behind the status bar and camera cutout
+  regardless of toolbar tone. Controls and pinned rows retain their safe area.
+- Android measures a content-sized sheet with its toolbar, lets the active toolbar handle Back
+  before dismissal and keeps the screen mounted as its backdrop or bottom bar changes.
+- An untitled toolbar centres its search between its actions. Growing segments take the space
+  left by fixed controls. A grouped section respects its parent stack's gap. Tabular figures
+  retain their alignment through numeric transitions.
+- A screen's own underlay participates in the glass backdrop inside its panel. Cards and
+  split panels retain their own backing and system bar contrast.
+- On Android and Apple platforms, `Search` lets readers clear a submitted filter in a floating
+  toolbar and distinguishes Clear from Cancel. The action respects the app's `.onClearText`.
+  The field keeps its height when the first letter makes Clear appear.
+- On Android, search in a bottom toolbar preserves the latest text and selection
+  when the screen publishes an earlier keystroke while the user is still typing.
+- On Apple platforms, text, secure and phone fields now honor their control size, including
+  the 56-point extra-large field.
+- Android glass now samples the screen's soft scroll edge and the gradients between stacked toolbar overlays.
+  Replacing the scroller keeps those layers in their original order. A control that moves, rotates or zooms back to its
+  resting position now samples its original backdrop again.
+- Android toolbar menu buttons pick up the photo or theme behind them as soon as the screen opens, even when
+  the menu button is hosted in a separate Compose view. A separate dialog keeps its own backdrop.
+- A story viewer can turn past a page whose items are still loading. `storyItemAt` returns `none` for an empty or out-of-range position.
+- The Swift backend keeps pure functions callable from module-level constants when comments or
+  strings mention a view, a task or a main-actor function. Calls inside string interpolations
+  still inherit the required isolation.
+- On Apple platforms, `Menu(...).presented($open)` opens a Bloom menu at its trigger. Both the trigger
+  and the binding can open it. Dismissing it or choosing a row updates the binding. Disabled rows and
+  `.keepOpen()` keep the menu open. Unbound menus still use the system menu.
+- Swift's `Task.run` preserves the callback's actor when targeting iOS 17
+  or macOS 14 without requiring newer runtime type metadata.
+- Android uses one native editor state per bottom toolbar search or reply.
+  The selection survives a delayed update from the screen. Send, Expand
+  and Search read the current editor contents.
+- On Android a centred title leaves room for the actual width of neighbouring controls,
+  including groups and menu buttons. A button on the toolbar respects its disabled and
+  loading states, custom icon size and long press.
+- On a TV (Android), a page's vertical scroll keeps its start while the D-pad's focus is on a view the page shows whole there: an app
+  starting on a hero's Play (Mention's Home) no longer scrolls its mark and the hero's title off the top to put Play at the pivot, and
+  coming back up to the first screen brings the page back to its start. Past the first screen the focused row sits at the pivot, a
+  third from the top, as before (`PageHeadPivot` in `Focus.kt`).
+- `VirtualList` resolves computed properties on a row in `.itemKey` and `.itemType`,
+  including through chained modifiers. Enum rows now keep distinct keys on the web
+  when a live update inserts or moves an item.
+- On the web, typing into an editor built by a view's helper keeps the same
+  field, selection and on-screen keyboard. Changes read by the helper's
+  children update those children in place, including when a toolbar asks
+  for its editor through a view builder.
+- Android home-screen widgets compile when a reusable child calls `.grow()` on
+  its root. The containing row or column gives it the remaining space.
+
 ## 2.9.0
 
 ### Compatibility

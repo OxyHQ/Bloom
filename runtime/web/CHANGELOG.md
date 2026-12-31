@@ -1,5 +1,172 @@
 # Changelog
 
+## 3.10.0
+
+### Added
+
+- `.environment(adaptiveControls, true)` reserves 44 CSS px targets under a coarse pointer
+  or below 768 CSS px. It aligns menu items, toolbar buttons, tabs and search fields, enlarges title and
+  identity text, and keeps the solid button's foreground and fill paired over glass.
+  Wide screens with a fine pointer retain compact sizing.
+- Set `.environment(adaptiveGalleries, true)` on an app or panel to present its galleries over a dark, blurred view of the current screen. An explicit `.style(.overlay)`, `.style(.page)` or `.style(.adaptive)` takes precedence. A desktop window keeps its active image and keyboard navigation when resized. The thumbnail strip follows the current page and keeps the caption and count in view.
+- A matched sheet can grow from the menu that opened it. The web renderer
+  supports `.menuStyle(.prominent)` and a sheet's `.backdrop(.clear)`.
+  Focus returns to the same trigger even when resizing swaps the presenter.
+- Disposing a camera preview stops late streams without interrupting the next lens.
+  A disconnected lens disables capture even if playback is still starting.
+- Use `ConversationScreen` and `conversationPageToolbar` for a reader that
+  can share the window with a list. `ConversationFavorites` lays out pinned
+  rooms in the available column. `ConversationMessage` and `ConversationPhoto`
+  share message runs, media, selection and delivery animations.
+- `ConversationInput` takes the host's draft, labels and optional media actions.
+  It owns the camera, voice recorder and preview until handoff. A reader with
+  permanent actions can omit the tab bar in `PanelTabs`.
+- `ChatTranscript` accepts `style: .plain` for a centered date with no capsule.
+- A `GroupedSectionItem` can announce selection and checked states with `.accessibilityState(…)`. A radio row can now expose the same state it shows in its leading indicator.
+- `ThreadPanels(resize:)` adds an adjustable divider with a saved width.
+  `ThreadViewport` lets a virtual list use the same swipe bounds as `ThreadList`.
+  `MailRow(rowKey:)` uses the thread layout and keeps attachments, selection
+  and menu actions together. `ToolbarAction(destructive:)` retains the
+  destructive appearance when a command moves into More.
+- Inside a `PanelRow`, an inline toolbar title and status fit the height of the controls beside them.
+  An `IslandRow` aligns single-line fields, buttons and button groups at the regular toolbar height.
+- With `.tabsWithAccessory`, the tabs and their companion slide away together on scroll. The bar's own
+  accessory keeps its width and stays interactive. Keyboard focus in the row keeps it open.
+- A panel-scoped overlay in `PanelRow` can float over messages or artwork. Bloom measures its
+  height and keeps the last item clear. Each panel can inherit or override the app palette
+  without recolouring its neighbours.
+- When a conversation panel gets short, the portrait sits beside the title and longer drafts
+  scroll inside the editor, leaving room to read the last message.
+- On the web, `AppShell(independentPanelColors: true)` keeps a screen's palette in its own
+  panel. Navigation and neighbouring columns retain the app palette.
+- The panel's optional `bottomToolbar` gives a conversation editor, a search row and a
+  player the same measured overlay and glass. `ThreadPanels` accepts separate toolbars
+  for the list and the reader.
+- On the web `MessageContextMenu` presents a message, its quick reactions, an optional
+  emoji picker and its actions together. It supports touch, pointer and keyboard input.
+- On the web, `.onPinchBegan` reports the initial two-finger midpoint or Ctrl-wheel pointer position once before the first zoom update.
+- `.dragIndicator(.handleOnly)` lets a sheet use its dismissal handle in
+  place of the automatic toolbar close. The default stays `.visible`.
+- `Icon(.voiceMode)` makes the Gemies voice-mode artwork available to
+  every app without bundling a separate image.
+- `TVShell(cover:)`: a whole-screen page over the TV shell (a sign-in). The page and the rail stay drawn under it, hidden and out of the
+  focus's reach, and when the cover goes the focus returns to the view of the page it left (the page's section remembers it), where a
+  sign-in drawn inside the page left nothing focused until a key was pressed.
+- Bind a field's insertion point with `.caret` to keep editing in place across a layout change. On the web, `.accessibilityState(current:)` identifies the current page within a `.role(.navigation)` landmark.
+
+### Fixed
+
+- iOS dialogs size short content to fit and scroll overflow once. A detached panel without a navigation stack can display its own top toolbar. Transparent fills preserve their alpha, and local gallery URLs resolve to bundled images.
+- On iPad each in-page toolbar stays in its pane. A fill-width pane respects its size limits, and a fixed-height action that fills the sidebar keeps its full hit area.
+- Android gives a screen inside a scrollable dialog a finite viewport and keeps a single scroll owner. It uses the same resource lookup for a gallery thumbnail and its full image. On the web, closing an overlay can restore focus to a uniquely identified replacement for its opener.
+- A search field in the panel toolbar and its list keep separate space when the keyboard opens. An expanded sidebar action keeps its label and collapses to one button in a rail.
+- On the web a slot can report its size and available toolbar space. A photo caption can use that measurement across changes in width.
+- An iOS app can play a local MP4 named by a literal public path. Building the app skips imports used only by modules outside its dependency graph.
+- A toolbar that starts wider than its panel now reports the available inner
+  width to ToolbarActions, including padding and leading controls in both
+  text directions. Lower priority actions go into More as the room narrows.
+- Message selection preserves the bubble's line breaks and row height. Android and web distinguish a resting
+  hold from an edge drag and keep following a range through the side gutter. Escape on the web restores the
+  previous selection during a drag. `MessageReaction(selecting:)` keeps the bubble as the single focus stop.
+- In a composer with custom actions the standard dictation, send and stop
+  controls now match the size of the adjacent actions. The empty prompt
+  and a one-line draft share the same vertical center as the controls.
+- Composer suggestions share a single surface with aligned labels and
+  room for two lines on small screens.
+- A nested `cutout` on the web centres its own transparent area even inside
+  an off-centre badge cutout. Leading toolbar labels can shrink to keep
+  actions within the panel when system text is enlarged.
+- Web dialogs start work in their body on presentation. A closed profile
+  menu can no longer fetch private account data on page load. Reversing
+  an exit keeps the same content. The completed exit cancels its tasks.
+- On the web, a dialog or sheet that replaces the focused control between steps keeps the keyboard inside the active panel. Focus moves to the visible heading when one is available, including when a nested dialog closes after its opener has gone.
+- A disabled initial action leaves focus inside the dialog. Escape can only close the layer that received it, even when a child handles dismissal itself.
+- A cached view waiting to mount no longer opens a duplicate dialog over the active view. Initially visible dialogs and sheets still open when their host mounts.
+- Side panels respect `.frame(maxWidth:)` and slide from the correct edge in right-to-left layouts. Without an explicit width or limit, they retain the 460 px default and the existing window gutter.
+- On the web a `Divider(Text("OR"))` in an `HStack`, or with `.axis(.vertical)`, draws its label centred on a vertical line, the line above and below it, instead of squeezing the label into a 1 px wide row.
+- Gallery uses the screen toolbar's control sizing, glass and safe insets. The adaptive viewer
+  draws its title and count directly on the toolbar gradient. Both stay centred
+  even in a browser with no share sheet. On Android the photo stays
+  visible until its thumbnail takes over.
+- On Android, the blur behind a gallery, sheet, menu or dialog follows the
+  transition even when the presenting screen has stopped scrolling.
+- `GetTheAppQR`: the code is drawn on the card itself (`QRCodeView`'s default `.surfaceFill`, what a `Card` gives what it holds), not on
+  `.raisedFill`, the level above the card, which showed as a lighter box of its own inside the card in the corner and in the dialog.
+  `QRCodeView`'s `fill` says so: leave it on `.surfaceFill` for a code on a card.
+- `TextEditor` honours its explicit type ramp. A view using `.id` keeps its editor and selection during unrelated model notifications and redraws when its key changes.
+- On the web, a label placed with `.layerAlignment(x:y:)` after an image or a gradient in a `ZStack`
+  now paints above it, following the order of the layers.
+- On the web a row with `.link(href)` inside a stack over a background receives
+  presses across the entire row, including its label, padding and spacers.
+  The keyboard can focus a full-width linked row in a column and activate it with Enter.
+- A full-height web panel inside navigation fills the viewport, even on
+  first opening an empty conversation. Returning to a scrolling page
+  releases the height of a panel kept in the background.
+- A helper that chooses between views with a simple switch or an early
+  return keeps its current view when the data changes within the same
+  case. Sending a message can now keep the same editor and keyboard.
+- Android web keyboards can mark a word in a restored draft. After an
+  explicit send, the editor follows the app's clear even if the keyboard
+  keeps composing. An unsuccessful send leaves the draft in place.
+- On the web, sidebar items leave the selection animation to the indicator. A selected
+  item keeps its colour during the first paint. Press feedback follows reduced motion.
+- A popover with a fixed-width child keeps even insets when it reaches the edge
+  of a narrow window. Its content can still scroll vertically.
+- A full-width grid keeps its padding inside the available width. Buttons resolve opacity
+  on named colours the same way as other surfaces.
+- A conversation with a bounded scroll area can reach its first message and tracks the
+  last row above a resizing composer while the reader is at the end.
+- A scroll viewport inside a layered stack accepts input across its full surface, including
+  over artwork. A sheet using the built-in toolbar keeps the content's natural height.
+- A toolbar follows the scroll of its own panel. A horizontal shelf or a neighbouring
+  panel leaves it in place. Replying from a message menu can focus an existing editor.
+- Compiled library views now keep a two-way binding for editable values on the web.
+- A bottom bar around a web navigation stack uses the panel's mode when
+  the active route has no request. Closing Search addresses the same
+  declaration. Changing the pane count keeps the reader and its fields mounted.
+- On the web, changing tabs or clearing a badge keeps the toolbar's icons
+  and profile photo in place. A tab list is read once per update. Renaming
+  or resizing an avatar keeps the same decoded picture.
+- Changing sections reopens a folded panel bar and restores the reading
+  position of a shared web viewport without scrolling a covered tab.
+- Closing panel search returns keyboard focus to the tab that opened it,
+  including in bars with a compose button in place of a search button.
+- On the web, `Search` exposes an editable searchbox. Clear resets the bound text and keeps focus
+  when the app supplies no handler. Escape clears a regular query before dismissing the dialog.
+  A submitted query in a floating toolbar can be cleared without reopening the keyboard first.
+- A field requesting focus as a drawer closes receives the caret once the panel becomes interactive.
+- Extra-large text fields preserve their 56 px height on desktop and touch screens. The editor
+  honors the field’s explicit text weight.
+- Returning from a detail inside web `TabContent` restores keyboard focus
+  to the control that opened it, without scrolling or taking focus from
+  a toolbar or a field outside the page.
+- The panel hosting a dock stays still when it opens, so the first tab
+  action can start immediately without shifting the bars. Search controls
+  in a column share the available dock width.
+- On the web a toolbar over a cover reaches the same opacity as a list toolbar.
+  A bottom toolbar owns its gradient even when it contains a tab bar. Switching
+  to an editor keeps the same fade above the controls.
+- A panel passes the bottom inset to grouped controls once, including when
+  switching between search and composition. A long placeholder stays on one
+  line in a narrow composer. The draft can still grow as the person types.
+- On the web, search in an untitled toolbar sits between the leading and trailing actions.
+  Overlay controls respect physical left and right safe areas in landscape.
+  Safe area padding adds to a view's logical and physical spacing in either modifier order.
+  A button label with its own text style keeps the specified type size and line height.
+- A long centred title fits between its toolbar controls. Hovering a field or a link
+  only changes its appearance on devices that support hover.
+- On the web, `VirtualList` refreshes a changed value under the same key while
+  retaining the row's state. Repeated keys no longer leave extra rows or active
+  listeners behind when a list changes.
+- On the web, a view with `.frame(width: .full, maxWidth: …)` now follows its column's alignment when the maximum leaves free space. This keeps centered grids and the content above a list aligned on wide screens.
+- On the web, `ContextMenu` keeps its positioning point out of the tab order.
+  Shift+F10 and the menu key open the actions from the focused row. Escape
+  restores focus to that row, including inside a scrolled panel.
+- A gallery open during a rotation keeps its selected item, the scroll position below the viewer and the control to return to on close. When a drawer closes at the same time as its column folds, focus follows the same named action within the navigation landmark.
+- A group that opts out of both hit testing and accessibility keeps its toolbar controls out of pointer and keyboard navigation until it returns.
+- The web runtime delivers a viewport change to responsive views together, avoiding transient focus changes between a sidebar search and its panel.
+- When several views resize together on the web, Bloom measures their final layout before animating any of them. A shrinking action and its expanding neighbour now meet without leaving a gap or jumping at the end.
+
 ## 3.9.0
 
 ### Compatibility
