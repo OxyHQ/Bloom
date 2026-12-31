@@ -427,6 +427,8 @@ enum Mode {
     Lambda,
     /// A view builder: each expression is a view, drawn.
     View,
+    /// The last expression gives a caller a nullable composable to place in its own layout.
+    ViewSlot,
 }
 
 struct Emitter<'a> {
@@ -5029,7 +5031,9 @@ impl<'a> Emitter<'a> {
             }
         }
         self.locals.push(scope);
-        let mode = if returns_view {
+        let mode = if optional_view {
+            Mode::ViewSlot
+        } else if returns_view {
             Mode::View
         } else if f.ret.is_some() {
             Mode::Value
@@ -6088,11 +6092,7 @@ impl<'a> Emitter<'a> {
             StmtKind::Return(Some(e))
                 if self.view_fn && self.optional_view_fn && self.return_label.is_none() =>
             {
-                if matches!(e.kind, ExprKind::None) {
-                    format!("{p}return null\n")
-                } else {
-                    format!("{p}return {{\n{}{p}}}\n", self.view_stmt(e, indent + 1, None))
-                }
+                self.return_view_slot(e, indent)
             }
             StmtKind::Return(None)
                 if self.view_fn && self.optional_view_fn && self.return_label.is_none() =>
@@ -6359,15 +6359,7 @@ impl<'a> Emitter<'a> {
                 out
             }
             StmtKind::Expr(e) => match mode {
-                // A `-> View?` function's last view, given back as the lambda that draws it.
-                Mode::View
-                    if self.optional_view_fn
-                        && self.return_label.is_none()
-                        && matches!(self.ty_of(e), Some(Ty::View(_)))
-                        && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_)) =>
-                {
-                    format!("{p}return {{\n{}{p}}}\n", self.view_stmt(e, indent + 1, None))
-                }
+                Mode::ViewSlot => self.return_view_slot(e, indent),
                 Mode::View => self.view_stmt(e, indent, None),
                 Mode::Value => match &e.kind {
                     ExprKind::If(_) | ExprKind::Match(_) => format!("{p}return {}\n", self.expr(e)),
@@ -6379,6 +6371,28 @@ impl<'a> Emitter<'a> {
                     _ => format!("{p}{}\n", self.expr(e)),
                 },
             },
+        }
+    }
+
+    fn holds_view_slot(&self, e: &Expr) -> bool {
+        matches!(self.ty_of(e), Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
+    }
+
+    /// Choose a slot now and draw its contents only where the caller places it. A missing
+    /// branch falls through to the function's `return null` instead of occupying an empty slot.
+    fn return_view_slot(&mut self, e: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        match &e.kind {
+            ExprKind::If(i) => self.if_stmt(i, indent, Mode::ViewSlot, None),
+            ExprKind::Match(m) => self.match_stmt(m, indent, Mode::ViewSlot, None),
+            ExprKind::Paren(inner) => self.return_view_slot(inner, indent),
+            ExprKind::None | ExprKind::Ternary(..) | ExprKind::Binary(BinaryOp::Default, ..) => {
+                format!("{p}return {}\n", self.view_value(e))
+            }
+            _ if self.holds_view_slot(e) || self.optional_view_map(e).is_some() => {
+                format!("{p}return {}\n", self.view_value(e))
+            }
+            _ => format!("{p}return {{\n{}{p}}}\n", self.view_stmt(e, indent + 1, None)),
         }
     }
 
@@ -6442,7 +6456,7 @@ impl<'a> Emitter<'a> {
             self.block(&i.then.stmts, inner, mode)
         };
         let mut out = format!("{p}kotlin.run {label}@{{\n{open}{then}");
-        if i.otherwise.is_some() && mode != Mode::Value {
+        if i.otherwise.is_some() && !matches!(mode, Mode::Value | Mode::ViewSlot) {
             let _ = writeln!(out, "{}return@{label}", pad(inner));
         }
         for d in (0..depth).rev() {
@@ -14772,6 +14786,9 @@ impl<'a> Emitter<'a> {
                 let (head, drawn) = lambda.split_once('\n').unwrap_or((&lambda, ""));
                 format!("{value}?.let {head} @Composable {{\n{drawn} }}")
             }
+            // A nullable composable is already the slot. Wrapping it would turn null into
+            // an empty but present control (the composer would still reserve the gap).
+            _ if self.holds_view_slot(e) => self.expr(e),
             _ => {
                 let drawn = self.view_stmt(e, 1, None);
                 format!("(@Composable {{\n{drawn}}})")
@@ -14972,8 +14989,7 @@ impl<'a> Emitter<'a> {
             let target = callee_params.get(found.unwrap_or(k));
             // A view built in place (`Header(followButton: Text("Follow"))`) for a view prop, which
             // Kotlin holds as a composable lambda: `{ Text("Follow") }`.
-            // A function's optional view (`storyAvatar: storyRing()`, a `-> View?`) for a view prop is the lambda that calls it,
-            // which draws nothing where the function has none.
+            // A `-> View?` function already returns a nullable lambda. Forward it as is.
             let built_view = !a.spread
                 && matches!(a.value.kind, ExprKind::Call(_))
                 && matches!(self.ty_of(&a.value), Some(Ty::View(_)));

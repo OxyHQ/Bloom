@@ -44,9 +44,9 @@ fun Card(title: String, note: String?, modifier: Modifier = Modifier) {
     return null
   }
   @Composable fun line(n: Long): (@Composable () -> Unit)? {
-    if (n > 0L) {
-      Text("${n}")
-    }
+    return (if (n > 0L) (@Composable {
+  Text("${n}")
+}) else null)
     return null
   }
   @Composable fun choice(on: Boolean) {
