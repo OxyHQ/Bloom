@@ -325,8 +325,8 @@ function field(
     submitted.delete(input);
     composing = true;
   });
-  e.addEventListener('compositionend', (event) => {
-    if (event.target !== input) return;
+  const finishComposition = (event: Event) => {
+    if (event.target !== input || !composing) return;
     composing = false;
     queueMicrotask(() => {
       syncValue();
@@ -336,7 +336,11 @@ function field(
         setMultiline(mode);
       }
     });
-  });
+  };
+  e.addEventListener('compositionend', finishComposition);
+  // Android can dismiss the keyboard without compositionend after the last word
+  // is deleted. Otherwise the next draft is in the binding but never in the field.
+  e.addEventListener('focusout', finishComposition);
   e.addEventListener('input', (event) => {
     if (event.target !== input) return;
     if (composing) submitted.delete(input);
