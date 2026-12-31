@@ -1145,16 +1145,20 @@ internal class VideoSlot(val player: VideoPlayer) {
 /** The picture of [slot]'s player on a TextureView (it clips and scrolls with the page), fitted as the slot says. */
 @Composable @androidx.compose.ui.UiComposable
 internal fun VideoPicture(slot: VideoSlot, modifier: Modifier = Modifier) {
-  AndroidView(
-    factory = { c ->
-      TextureView(c).also { view ->
-        slot.texture = view
-        view.surfaceTextureListener = slot.surfaceListener
-        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slot.fitTexture() }
-      }
-    },
-    modifier = modifier,
-  )
+  // A view of its own for each slot: a place that draws another player next (a pager's turn, the same screen given the next video) makes a
+  // new TextureView for the new slot, whose surface, shape and fit are that slot's, never the last one's view with its frame and transform.
+  androidx.compose.runtime.key(slot) {
+    AndroidView(
+      factory = { c ->
+        TextureView(c).also { view ->
+          slot.texture = view
+          view.surfaceTextureListener = slot.surfaceListener
+          view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slot.fitTexture() }
+        }
+      },
+      modifier = modifier,
+    )
+  }
 }
 
 /**

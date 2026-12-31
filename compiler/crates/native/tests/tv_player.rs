@@ -1,8 +1,8 @@
 //! The TV player (`docs/tv.mdx` §4): in the TV host (`LocalTv`, which `BloomTvHost` provides) a `Video` with controls is driven by the
 //! remote, as a TV app's player for short and long videos. Its picture takes the focus; the centre plays or pauses, left and right seek
-//! ten seconds. Playing, up and down are the app's previous and next videos (a vertical pager, the next source sliding in from its side);
-//! paused, the chrome rises over the app's shelf (`.playerShelf`), up goes to its actions (`.playerActions`, each with its count and
-//! state) and down to the shelf. The media keys work wherever the player's focus is; Back closes the actions or the shelf, then the chrome,
+//! ten seconds. Up goes to the app's actions (`.playerActions`, each with its count and state), playing or paused, and is the previous
+//! video only in a player without them; playing, down is the next video (a vertical pager, the next source sliding in from its side);
+//! paused, the chrome rises over the app's shelf (`.playerShelf`) and down goes to it. The media keys work wherever the player's focus is; Back closes the actions or the shelf, then the chrome,
 //! then leaves; and its media session is always on, its previous and next the app's. No emulator runs here, so the runtime's source holds it.
 
 use std::path::Path;
@@ -42,8 +42,9 @@ fn the_remotes_keys_are_the_players() {
         "KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> RemoteAction.playPause",
         "KeyEvent.KEYCODE_DPAD_LEFT -> RemoteAction.back",
         "KeyEvent.KEYCODE_DPAD_RIGHT -> RemoteAction.forward",
-        // Playing, up and down page through the queue; paused, they reach the actions and the shelf.
-        "KeyEvent.KEYCODE_DPAD_UP -> when {\n      playing -> if (hasPrevious) RemoteAction.previous else RemoteAction.show\n      hasActions -> RemoteAction.actions",
+        // Up reaches the actions, playing or paused (a TV app's: Like is one key away while it plays); the previous video only without them.
+        // Playing, down pages through the queue; paused, it reaches the shelf.
+        "KeyEvent.KEYCODE_DPAD_UP -> when {\n      hasActions -> RemoteAction.actions\n      playing && hasPrevious -> RemoteAction.previous",
         "KeyEvent.KEYCODE_DPAD_DOWN -> when {\n      playing -> if (hasNext) RemoteAction.next else RemoteAction.show\n      hasShelf -> RemoteAction.shelf",
     ] {
         assert!(tv.contains(line), "Tv.kt: {line}");
@@ -56,7 +57,7 @@ fn the_remotes_keys_are_the_players() {
     assert!(controls.contains("internal const val TV_SEEK_SECONDS = 5.0"));
     assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - TV_SEEK_SECONDS)"));
     assert!(controls.contains("RemoteAction.forward -> seekTo(player.currentTime + TV_SEEK_SECONDS)"));
-    // Up from the paused picture focuses the first action, down the shelf (both inside the picture's bounds, so the keys go there).
+    // Up from the picture focuses the first action, down from the paused one the shelf (both inside the picture's bounds, so the keys go there).
     assert!(controls.contains("RemoteAction.actions -> if (shown) runCatching { bar.requestFocus() }"));
     assert!(controls.contains("RemoteAction.shelf -> if (shown) runCatching { shelfFocus.requestFocus() }"));
     // From the actions down comes back to the picture; from the shelf's top, up does.
@@ -357,4 +358,16 @@ fn a_tap_on_the_phones_picture_shows_or_hides_the_controls() {
     assert!(tap.contains("if (side == 0) {\n          shown = !shown"));
     assert!(tap.contains("} else {\n          shown = !shown\n        }"));
     assert!(!tap.contains("togglePlay()"), "a tap on the picture never plays or pauses");
+}
+
+#[test]
+fn a_turn_draws_the_next_video_on_a_view_of_its_own() {
+    // The same screen given the next video (a pager's turn) keeps its place in the composition: its picture is a new TextureView for the
+    // new slot, so the slot's surface, shape (the rounded box of a contained clip) and fit are its own, and no frame of the last video is
+    // left around a picture of another shape.
+    let video = runtime("Video.kt");
+    let picture = &video[video.find("internal fun VideoPicture(").expect("the picture")..];
+    let picture = &picture[..picture.find("\n}\n").expect("its end")];
+    assert!(picture.contains("androidx.compose.runtime.key(slot) {\n    AndroidView("));
+    assert!(picture.contains("slot.texture = view\n          view.surfaceTextureListener = slot.surfaceListener"));
 }

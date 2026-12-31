@@ -236,8 +236,8 @@ internal fun remoteAction(
     KeyEvent.KEYCODE_DPAD_LEFT -> RemoteAction.back
     KeyEvent.KEYCODE_DPAD_RIGHT -> RemoteAction.forward
     KeyEvent.KEYCODE_DPAD_UP -> when {
-      playing -> if (hasPrevious) RemoteAction.previous else RemoteAction.show
       hasActions -> RemoteAction.actions
+      playing && hasPrevious -> RemoteAction.previous
       else -> RemoteAction.show
     }
     KeyEvent.KEYCODE_DPAD_DOWN -> when {
