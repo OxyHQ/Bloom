@@ -8,7 +8,11 @@ import XCTest
   func testEveryDeclaredAppFontIsPresentAndRegistered() throws {
     let bundle = Bundle.main
     let fonts = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "UIAppFonts") as? [String])
-    XCTAssertEqual(fonts.count, 4)
+    let expected = [
+      "BlomusModernus-Bold.ttf", "BlomusModernus-Regular.ttf", "Caveat-Variable.ttf",
+      "InterVariable.ttf", "JetBrainsMono-Variable.ttf",
+    ]
+    XCTAssertEqual(fonts.sorted(), expected)
     for resource in fonts {
       let file = try XCTUnwrap(bundle.url(forResource: resource, withExtension: nil), resource)
       let descriptors = try XCTUnwrap(CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as? [CTFontDescriptor])
