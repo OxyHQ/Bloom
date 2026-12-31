@@ -70,6 +70,9 @@ public struct ConversationLines: View {
   let line: (Int) -> View
   /// What follows the last line; none leaves only the tail's room.
   var tail: (() -> View)? = none
+  /// Kept for apps that pass a streaming key. The list now follows measured growth at the bottom,
+  /// so new callers can omit it and avoid building a string on every token.
+  var follow: String = ""
   var history: ConversationHistory = ConversationHistory()
   /// The animated colour field behind the lines (`AmbientField`), an app's own look (Gemies' chats); false: the theme's plain background.
   var ambient: Bool = false

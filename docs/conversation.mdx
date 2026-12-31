@@ -102,6 +102,9 @@ on the sender's side.
 
 ## Starting from the end
 
+Hosts using `ConversationLines(follow:)` can keep passing their streaming key. New hosts can omit it.
+The list measures changes in row height and follows them while the reader is at the bottom.
+
 The thread starts from its newest line, as iMessage's does: `ConversationLines` is a `VirtualList` with `.defaultScrollAnchor(.bottom)`. A short
 thread rests over the composer, a long one opens at its end in its first frame, a line that arrives keeps the end in view while the reader is
 there, and away from it nothing moves under them (an earlier page loading above, a line arriving below); then `.onAwayFromBottom` brings the
