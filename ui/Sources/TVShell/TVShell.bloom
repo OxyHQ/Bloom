@@ -132,14 +132,22 @@ public struct TVShell: View {
   @State private var open = false
   /// The page holds the focus: asked for when the cover goes, the page's section then giving it to the view it left.
   @State private var pageFocused = false
+  /// A cover has been drawn since the page last had the focus given back: only its going asks for the focus, never the shell's
+  /// first frame, where the page's own default focus (a hero's Play) is the one to take it.
+  @State private var covered = false
 
   public var body: some View {
     ZStack {
-      // The page is where the app starts: the shell's first entry, before the rail.
-      VStack(alignment: .leading, spacing: .none) { main }
+      // The page is where the app starts: the shell's first entry, before the rail. The focus asked back when a cover goes is asked of
+      // a box around the page's section, never of the section itself: its default focus (where the app starts) keeps its own request,
+      // and the box's goes to its first focusable child, the section, which gives it to the view it left.
+      VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) { main }
+          .frame(width: .full, height: .full)
+          .focusSection()
+          .defaultFocus()
+      }
         .frame(width: .full, height: .full)
-        .focusSection()
-        .defaultFocus()
         .focused($pageFocused)
         .hidden(cover != none)
         // Past the closed rail, outside the page's section: the section's box starts where the page does, so a move right from the
@@ -168,7 +176,13 @@ public struct TVShell: View {
     // The cover gone: the focus back in the page, on the view it left. A task, after the frame that took the cover (and the focus it
     // held) away, so that loss does not undo the request.
     .task(id: cover == none) {
-      if cover == none { pageFocused = true }
+      let wasCovered = covered
+      if cover != none {
+        covered = true
+      } else if wasCovered {
+        covered = false
+        pageFocused = true
+      }
     }
   }
 }
