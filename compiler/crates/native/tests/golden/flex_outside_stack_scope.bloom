@@ -1,0 +1,55 @@
+// `.shrink`, `.basis` and `.flex(.initial)` on the root of a view a helper function returns: the helper's own function has no
+// RowScope or ColumnScope, so each is the stacks' own parent data, read by the stack that draws the view (`flexShrink` a row's
+// factor, which a column gives way by too; `bloomBasis` the side of that stack), never dropped. A wrapping row reads them too.
+
+public struct Panel: View {
+  let give: Shrink
+
+  func label(_ text: String) -> View {
+    Text(text).shrink(.normal)
+  }
+
+  func handle(_ text: String) -> View {
+    Text(text).shrink(.first)
+  }
+
+  func badge() -> View {
+    Text("new").shrink(.never)
+  }
+
+  func given() -> View {
+    Text("given").shrink(give)
+  }
+
+  func initial() -> View {
+    Text("initial").flex(.initial)
+  }
+
+  func side() -> View {
+    VStack { Text("side") }.basis(.xl)
+  }
+
+  func chip(_ text: String) -> View {
+    Text(text).flex(1)
+  }
+
+  public var body: some View {
+    VStack {
+      HStack {
+        side()
+        label("name")
+        handle("@handle")
+        badge()
+      }
+      given()
+      initial()
+      side()
+      HStack(spacing: .sm) {
+        chip("one")
+        Text("rigid")
+        chip("two")
+      }
+      .wrap()
+    }
+  }
+}

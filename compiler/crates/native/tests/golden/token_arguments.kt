@@ -102,7 +102,7 @@ fun Written4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifie
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.flexShrink(0f))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -112,7 +112,7 @@ fun Passed4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifier
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.flexShrink(when ((v).token) { "first" -> 10f; "never", "none" -> 0f; else -> 1f }))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -202,7 +202,7 @@ fun Written9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.bloomBasis(Space.none))
 }
 
 @Composable @androidx.compose.ui.UiComposable
@@ -212,7 +212,7 @@ fun Passed9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   var number by remember { mutableStateOf(0.0) }
   var index by remember { mutableStateOf(0L) }
   var time by remember { mutableStateOf<String?>(null) }
-  Text("x", modifier = modifier)
+  Text("x", modifier = modifier.bloomBasis(v))
 }
 
 @Composable @androidx.compose.ui.UiComposable

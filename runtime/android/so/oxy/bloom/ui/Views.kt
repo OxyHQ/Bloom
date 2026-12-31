@@ -152,7 +152,7 @@ internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Floa
 /**
  * A wrapping stack's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
  * `flexWrap: 'wrap'` stack's lines with `justifyContent` (`end` puts a full-width row's one line
- * against its trailing edge). The gap is [spacing], which FlowRow and FlowColumn also break lines by; in a
+ * against its trailing edge). The gap is [spacing], which FlowColumn also breaks lines by ([FlexWrapRow] spreads its own lines); in a
  * right-to-left layout a row's line runs from the right.
  */
 internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.HorizontalOrVertical {
@@ -200,7 +200,7 @@ private val LocalStackHasGap = staticCompositionLocalOf { false }
  * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
  * the gap across, which a single column has none of. With `.wrap()`, children that do not fit
- * flow onto further lines, as `flexWrap: 'wrap'` does (Compose's FlowColumn, or FlowRow along
+ * flow onto further lines, as `flexWrap: 'wrap'` does (Compose's FlowColumn, or [FlexWrapRow] along
  * `.axis(.horizontal)`): a column wraps only where its height is bounded, as on the web.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -242,12 +242,7 @@ fun VStack(
       }
       val gap = horizontalSpacing ?: spacing
       if (wrap) {
-        androidx.compose.foundation.layout.FlowRow(
-          modifier,
-          horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
-          verticalArrangement = Arrangement.spacedBy(verticalSpacing ?: spacing),
-          itemVerticalAlignment = across,
-        ) { with(FlexColumnScope) { content() } }
+        FlexWrapRow(gap, verticalSpacing ?: spacing, across, modifier, justify = justify) { with(FlexColumnScope) { content() } }
       } else {
         FlexRow(gap, across, modifier, justify = justify) { with(FlexColumnScope) { content() } }
       }
@@ -279,7 +274,7 @@ fun VStack(
 /**
  * `HStack(alignment:spacing:) { }`: React Native's flex row (`FlexRow`). With `.wrap()`, its
  * children flow onto as many lines as they need, the spacing between them across and down, as
- * React Native's `flexWrap: 'wrap'` with a `gap` does (Compose's FlowRow).
+ * React Native's `flexWrap: 'wrap'` with a `gap` does ([FlexWrapRow]).
  * `.horizontalSpacing()` is the gap between children side by side (CSS's `columnGap`) and
  * `.verticalSpacing()` the gap between wrapped lines (`rowGap`), each over `spacing`.
  */
@@ -324,12 +319,9 @@ fun HStack(
   }
   val row = @Composable {
     if (wrap) {
-      androidx.compose.foundation.layout.FlowRow(
-        modifier,
-        horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
-        verticalArrangement = Arrangement.spacedBy(lines),
-        itemVerticalAlignment = across,
-      ) { content() }
+      // Bloom's own wrapping row, not Compose's FlowRow: it reads the children's FlexItem, so a weight written where no stack scope
+      // is (a helper's root, `bloomGrow`) shares its line as one written in the row's does.
+      FlexWrapRow(gap, lines, across, modifier, justify = justify) { with(FlexRowScope) { content() } }
     } else {
       FlexRow(gap, across, modifier, justify = justify, stretch = alignment == VAlign.stretch, content = content)
     }
