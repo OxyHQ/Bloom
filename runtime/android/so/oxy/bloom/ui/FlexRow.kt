@@ -28,6 +28,8 @@ internal class FlexItem(
   var alignX: Alignment.Horizontal? = null,
   /** `.alignSelf(.stretch)` in a row: as tall as the row (Yoga's `alignSelf: 'stretch'`). */
   var stretch: Boolean = false,
+  /** An upright `Divider`'s line: as tall as the row, as `.stretch` makes it there, and its own width in a column. */
+  var rowStretch: Boolean = false,
   /** What a container knows its child by (a tab's value). */
   var tag: Any? = null,
   /** `.position(…)`: pinned to the parent's edges, out of its flow ([bloomPosition]). */
@@ -46,6 +48,9 @@ private class FlexData(private val update: FlexItem.() -> Unit) : ParentDataModi
 /** A slot has no lexical RowScope, but a stack can still measure its
  * children. Both axes consume the same FlexItem parent data. */
 fun Modifier.bloomGrow(weight: Float = 1f): Modifier = then(FlexData { this.weight = weight; fill = true })
+
+/** An upright `Divider` in a row: as tall as the row's other children (the DOM's `align-self: stretch`), never as wide as a column. */
+internal fun Modifier.bloomRowStretch(): Modifier = then(FlexData { rowStretch = true })
 
 /** Menu anchors hug the leading edge in a column. In a row they follow the
  * row's vertical alignment, including a composer with an attachment preview. */
@@ -149,7 +154,7 @@ fun FlexRow(
     val pendingW = IntArray(measurables.size) { -1 }
     val stretched = measurables.map {
       val item = it.parentData as? FlexItem
-      item?.stretch == true || (stretch && item?.align == null)
+      item?.stretch == true || item?.rowStretch == true || (stretch && item?.align == null)
     }
     val measureAt = { i: Int, c: Constraints ->
       if (stretched[i]) {

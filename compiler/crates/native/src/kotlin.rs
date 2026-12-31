@@ -14041,6 +14041,14 @@ impl<'a> Emitter<'a> {
         } else if self.text_heading {
             args.push(format!("font = {}", self.text_font(&[])));
         }
+        // `Divider()` directly in an `HStack`: a line from top to bottom, as the DOM's `.bl-h > .bl-divider` draws it, unless its
+        // own `.axis(…)` names another (a variant's `.axis` then turns it from this one).
+        if node == "Divider"
+            && self.scopes.last() == Some(&"row")
+            && !args.iter().any(|a| a.starts_with("axis = "))
+        {
+            args.push("axis = Axis.vertical".into());
+        }
         // A variant's own modifier (`.when(.md) { v in v.font("48") }`): the argument is the variant's while its
         // condition holds, the last variant that holds deciding, as the chain reads.
         for (on, name, m) in &variants {

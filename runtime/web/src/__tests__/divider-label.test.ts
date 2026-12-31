@@ -32,4 +32,25 @@ describe('Divider', () => {
     expect(css).toMatch(/\.bl-divider\[data-axis="horizontal"\] \{\s*height: 1px;\s*width: auto;/);
     host.remove();
   });
+
+  it('stands a labelled one upright in a row, the label centred between a line above and one below', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    mount((() => HStack(Divider(Text('OR')))) as never, host);
+    const divider = host.querySelector('.bl-h > .bl-divider-labelled') as HTMLElement;
+    expect(divider.dataset.axis).toBeUndefined();
+    expect([...divider.children].map((c) => c.className)).toEqual([
+      'bl-divider-line',
+      'bl-divider-label',
+      'bl-divider-line',
+    ]);
+    const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+    expect(css).toMatch(
+      /\.bl-h > \.bl-divider\.bl-divider-labelled:not\(\[data-axis="horizontal"\]\),\s*\.bl-divider\.bl-divider-labelled\[data-axis="vertical"\] \{\s*flex-direction: column;\s*width: auto;/,
+    );
+    expect(css).toMatch(
+      /\.bl-divider-labelled\[data-axis="vertical"\] > \.bl-divider-line \{\s*min-height: 0;\s*height: auto;\s*width: 1px;/,
+    );
+    host.remove();
+  });
 });

@@ -1361,10 +1361,12 @@ fun Admonition(
 
 /**
  * `Divider()`: Bloom's `Divider` (src/divider): a 1 px line in the input outline colour across its
- * stack, vertical in an `HStack` (`.axis(.vertical)`); `.lineStyle(.double)` two framing lines 8
- * apart, `.fill` a soft 8 tall strip. With a label (`Divider(Text("or"))`) the label sits on the
- * line, `body-medium` in the secondary text colour, 12 from each side's line (`.align()` drops the
- * line before or after it). `.spacing()` is its margin along the stack.
+ * stack, upright in an `HStack` (the emitter writes `axis = Axis.vertical` for one there, or
+ * `.axis(.vertical)` names it), as tall as the row's other children; `.lineStyle(.double)` two
+ * framing lines 8 apart, `.fill` a soft 8 tall strip. With a label (`Divider(Text("or"))`) the
+ * label sits on the line, `body-medium` in the secondary text colour, 12 from each side's line
+ * (`.align()` drops the line before or after it), centred on an upright one with the line above
+ * and below it. `.spacing()` is its margin along the stack.
  */
 @Composable @androidx.compose.ui.UiComposable
 fun Divider(
@@ -1413,7 +1415,29 @@ private fun DividerDrawn(
   val p = BloomTheme.palette
   val line = tint ?: p.input
   if (axis == Axis.vertical) {
-    Box(modifier.padding(horizontal = spacing).width(1.dp).fillMaxHeight().background(line))
+    // In a row, as tall as its other children (the DOM's `align-self: stretch`); elsewhere the height it is given.
+    val upright = modifier.bloomRowStretch().padding(horizontal = spacing).fillMaxHeight()
+    if (label == null) {
+      Box(upright.width(1.dp).background(line))
+      return
+    }
+    // The label on the line, centred across it, the line above and below it (`.align()` drops the one before or after).
+    val box = when (lineStyle) {
+      DividerStyle.double -> Modifier.drawFramingSides(line).padding(horizontal = 10.dp)
+      DividerStyle.fill -> Modifier.background(p.surface, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 16.dp)
+      DividerStyle.single -> Modifier
+    }
+    val along = when (alignment) {
+      DividerAlign.start -> Arrangement.spacedBy(12.dp, Alignment.Top)
+      DividerAlign.center -> Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+      DividerAlign.end -> Arrangement.spacedBy(12.dp, Alignment.Bottom)
+    }
+    Column(upright.then(box), verticalArrangement = along, horizontalAlignment = Alignment.CenterHorizontally) {
+      val single = lineStyle == DividerStyle.single
+      if (single && alignment != DividerAlign.start) Box(Modifier.weight(1f).width(1.dp).background(line))
+      Box { label() }
+      if (single && alignment != DividerAlign.end) Box(Modifier.weight(1f).width(1.dp).background(line))
+    }
     return
   }
   if (label == null) {
@@ -1446,6 +1470,15 @@ private fun DividerDrawn(
     if (single && alignment != DividerAlign.end) Box(Modifier.weight(1f).height(1.dp).background(line))
   }
 }
+
+/** A line along the leading and the trailing edges (an upright `double` divider). */
+private fun Modifier.drawFramingSides(color: Color): Modifier = this.then(
+  Modifier.drawBehind {
+    val w = 1.dp.toPx()
+    drawRect(color, size = androidx.compose.ui.geometry.Size(w, size.height))
+    drawRect(color, topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+  },
+)
 
 /** A line along the top and the bottom edges (the `double` divider). */
 private fun Modifier.drawFramingLines(color: Color): Modifier = this.then(
