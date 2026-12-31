@@ -47,7 +47,7 @@ fn the_tab_pages_are_a_pager_that_keeps_each_page() {
 fn a_swipe_the_content_cannot_take_reveals_the_drawer() {
     let shell = runtime("AiChatShell.kt");
     assert!(
-        shell.contains("Box(gesture.fillMaxSize().nestedScroll(reveal))"),
+        shell.contains("Box(gesture.fillMaxSize().dragNestedScroll(reveal))"),
         "the drawer does not take the content's leftover swipe"
     );
     assert!(shell.contains("override fun onPostScroll("), "{shell}");

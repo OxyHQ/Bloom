@@ -63,6 +63,9 @@ public struct ConversationScreen: View {
   public let latestLabel: String
   public var header: (() -> View)? = none
   public var tail: (() -> View)? = none
+  /// A changing key for content growing in place, such as a streamed reply.
+  /// Follow it only while the reader is already at the bottom.
+  public var follow: String = ""
   public var history: ConversationHistory = ConversationHistory()
   public var reveal: ConversationReveal? = none
   public var selection: ItemSelection? = none
@@ -76,6 +79,7 @@ public struct ConversationScreen: View {
         ids: ids,
         line: line,
         tail: tail,
+        follow: follow,
         history: history,
         newMessagesLabel: newMessagesLabel,
         latestLabel: latestLabel,
@@ -91,6 +95,11 @@ public struct ConversationScreen: View {
     }
     .frame(width: .full, height: .full)
     .screenScroll(.content)
+    .onChange(of: ids) { _, visible in
+      if let selection, !selection.ids.isEmpty {
+        selection.retain(selectable?.() ?? visible)
+      }
+    }
     .onSelectionDrag {
       id, phase in
       selection?.drag(id, phase: phase, items: { selectable?.() ?? ids })

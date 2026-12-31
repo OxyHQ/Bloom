@@ -6,9 +6,10 @@ order: 99
 
 # Conversation
 
-Import `Conversation` from BloomUI to build a chat. The Studio sample and AlloSDK
-use the same Bloom sources for direct messages and groups. Gemies also uses
-the virtual list, transcript and reply components for streaming conversations.
+Import `Conversation` from BloomUI. Allo, Gemies and Ask Alia can use the same
+`ConversationScreen`, `ConversationMessage` and `ConversationEditor`. A screen,
+a split reader and a sheet give the conversation different amounts of room.
+The host owns the messages, permissions and actions.
 
 ## Connecting a reader
 
@@ -17,10 +18,16 @@ the virtual list, transcript and reply components for streaming conversations.
    can hide and reveal the list without leaving the conversation.
 2. Give `ConversationScreen` a stable room identifier, unique line IDs and a row
    builder. Use `conversationPageToolbar` for the title and the actions that the
-   host implements. Changing the selection keeps the same list.
+   host implements. Changing the selection keeps the same list. When lines
+   disappear, the selection retains only IDs the reader can still act on.
+   A `follow` value can track the growth of a streamed reply without pulling
+   someone who is reading earlier messages to the end.
 3. Map messages to `ConversationMessage`. Pass a `portrait` for a group,
    `inlineContent` for a voice note or `media` for a photo. Pass `entering` only
    for an arrival. Loading history should never replay a send animation.
+   Use `selectable: false` for a temporary line. Pass `quoteAuthor` and `onQuote`
+   to navigate back to a source. The desktop hover button and the long press
+   open the same actions. Give the button a localized `moreLabel`.
 4. Put `ConversationInput` in one panel toolbar. If the host already owns the
    pane and the reader switches between search, selection and composition,
    `PanelTabs(content: reader, actions: controls)` provides the dock. The reader
@@ -38,6 +45,7 @@ host owns the clip or captured image. Keep fixtures outside the SDK and app.
 | `ConversationFavorites`, `ConversationFavoritePortrait` | A pinned grid sized by the list column. The host supplies the room IDs, portraits, unread state and selection action. |
 | `ConversationScreen`, `conversationPageToolbar` | A reading pane with one top toolbar, virtualized history, selection and optional search result. |
 | `ConversationMessage`, `MessageBalloon`, `ConversationPhoto` | One direct or group turn, including its run, quote, optional media, delivery footer, entrance and context menu. |
+| `ConversationEditor`, `ConversationDictation`, `ConversationAttachment`, `ConversationSuggestion` | A bound draft with an optional expanding control row, dictation, files and editable prompts. |
 | `ConversationInput`, `ConversationInputLabels`, `ConversationInputMedia` | A draft, reply, attachments and optional camera and voice controls in a single panel toolbar. |
 | `ConversationLines` | The thread's list: a `VirtualList` in the reading column (`CONVERSATION_LINE_WIDTH`, 664), opened at the newest line and following it as it grows, the earlier pages' line at the top (`ConversationHistory`), a tail slot after the last line (a reply arriving, typing, a failure); the theme's background behind, or the animated colour field where the app opts in (`ambient: true`, Gemies). |
 | `ConversationReveal` | A line `ConversationLines(reveal:)` brings into view and marks (find in the thread, a search result, the source a reply quotes): scrolled to the list's top and ringed in the accent (2, 4 out, a 16 corner: an outline, which moves nothing); `held: true` keeps the mark while the reveal is the list's (find's current match), else it fades after `CONVERSATION_REVEAL_MARK_MS` (1600); a new `token` reveals the same line again. One `.bloom` source: the web, Android and iOS. |
@@ -51,8 +59,11 @@ host owns the clip or captured image. Keep fixtures outside the SDK and app.
 
 ## What each SDK adds
 
-- **GemiesSDK** (AI): the animated background (`ConversationLines(ambient: true)`), the rows from its store (a reply cut into bubbles, tools, cards, exchanges), the streamed tail (`Markdown`
-  streaming, "Craft is typing"), the composer's power control, dictation, voice and the "+" menu, feedback rows in the menu, selection.
+- **GemiesSDK** supplies the welcome deck, assistant actions, formatted replies, tools,
+  dictation and voice controls. Put one `.underlay(…)` on the screen that owns the
+  bottom toolbar. The animation then extends behind the suggestions and the field.
+  A welcome deck uses an inset toolbar and scrolls in the room above it. Keep the
+  editor mounted while switching to the overlay toolbar for messages.
 - **AlloSDK** (E2E human chat): the rows from `AlloChat` (each message one bubble, day labels from its time), a pending message's
   "Waiting for them to join", encrypted attachments drawn inside the bubble (opened, saved and played through `AlloChat`), the
   request bar in place of the composer, the send failures. Nothing about keys or encryption is in this module: it draws plain values.
@@ -117,7 +128,6 @@ reader further up keeps their place.
 
 ```swift
 import AppShell
-import ChatComposer
 import Conversation
 
 ShellPanel(bottomToolbar: {
@@ -126,16 +136,27 @@ ShellPanel(bottomToolbar: {
     cancelReplyLabel: cancelLabel,
     onCancelReply: clearReply,
     composer: {
-      IslandRow {
-        Button(Icon(.add)).shape(.circle).label(addLabel).onPress { attach() }
-        ChatComposer($draft, { placeholder: hint, layout: "pill", onSend: send })
-      }
+      ConversationEditor(
+        draft: $draft,
+        placeholder: hint,
+        sendLabel: sendLabel,
+        microphoneLabel: recordLabel,
+        onSend: send,
+        leading: Button(Icon(.add)).shape(.circle).label(addLabel).onPress { attach() },
+      )
     },
   )
 }) {
   thread().frame(width: .full, height: .full)
 }
 ```
+
+Use `ConversationInput` when the app needs the built-in attachment menu and voice messages.
+For an assistant, supply `dictation` or choose `expandOnFocus: true`. Give the editor
+`suggestions` and an `onChoose` callback that writes the prompt to the draft. A
+`SuggestionStack` in the welcome area can supply its own `heading`, `summary`
+and `detail`. The stack owns scrolling and passes a selection callback to each
+detail. Keep typing, clearing, choosing and submitting on the same field.
 
 Inside the panel toolbar, `ConversationBar` puts a notice or reply on glass. An optional
 `attachment` shares the reply row with its own dismiss action. In a short web panel Bloom

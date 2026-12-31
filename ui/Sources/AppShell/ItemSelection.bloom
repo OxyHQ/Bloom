@@ -31,6 +31,17 @@ public final class ItemSelection {
     start = ""
   }
 
+  /// Retire deleted keys without disturbing the current order or an unrelated drag.
+  public func retain(_ available: [String]) {
+    if ids.isEmpty { return }
+    let live = Set(available)
+    let next = ids.filter { id in live.contains(id) }
+    if next.count == ids.count { return }
+    finish()
+    ids = next
+    if !live.contains(start) { start = next.last ?? "" }
+  }
+
   public func toggle(_ id: String) {
     finish()
     if ids.contains(id) {

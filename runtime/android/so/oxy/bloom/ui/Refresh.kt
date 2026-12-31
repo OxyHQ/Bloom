@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -190,7 +189,7 @@ fun PullToRefresh(
     }
   }
 
-  Box(modifier.nestedScroll(connection)) {
+  Box(modifier.dragNestedScroll(connection)) {
     content()
     val shown = pull.value
     if (onPull == null && (shown > 0f || spinning || requested)) {

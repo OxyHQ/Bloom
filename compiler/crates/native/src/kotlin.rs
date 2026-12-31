@@ -521,8 +521,6 @@ struct Emitter<'a> {
     /// ternaries): the screen's root view. `.onBack` puts the top toolbar's back arrow only there; on an
     /// inner view (a confirmation box) it is only the platform's BACK.
     root_views: Vec<Span>,
-    /// The slots of the pill composer being emitted that its options draw (`above`, `outside`, `recordingRow`), by name.
-    composer_slots: std::collections::HashMap<String, String>,
     /// The view being emitted is one of the app's root views (`Decls::app_roots`: `App`, and the view that is all of it): its root
     /// view's colour scope is the app's, and the system bars follow it.
     app_root: bool,
@@ -1525,7 +1523,6 @@ impl<'a> Emitter<'a> {
             for_body_modifier: None,
             widget: false,
             root_views: Vec::new(),
-            composer_slots: std::collections::HashMap::new(),
             app_root: false,
             cow: kotlin_copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
@@ -7704,6 +7701,18 @@ impl<'a> Emitter<'a> {
 
     /// A view expression (a node or view call with its modifiers), drawn at `indent`.
     fn view_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+        self.view_expr_with_slots(e, indent, outer, None)
+    }
+
+    /// Slots belong to the single PortableComposer call synthesized by lowering.
+    /// They cannot leak into a child view or be cleared by a nested composer.
+    fn view_expr_with_slots(
+        &mut self,
+        e: &Expr,
+        indent: usize,
+        outer: Option<&str>,
+        composer_slots: Option<&HashMap<String, String>>,
+    ) -> Option<String> {
         if let Some(drawn) = self.content_expr(e, indent, outer) {
             return Some(drawn);
         }
@@ -7718,18 +7727,17 @@ impl<'a> Emitter<'a> {
                     } else {
                         Vec::new()
                     };
-                    if chain.name == "Composer" {
-                        self.composer_slots = self.composer_pill_slots(chain.call, indent + 1);
-                    } else if let Some(held) = self.composer_attachments_held(chain.call) {
-                        self.composer_slots.insert("hasAttachments".into(), held);
-                    }
-                    if extras.is_empty() {
-                        let drawn = self.view_expr(&view, indent, outer);
-                        self.composer_slots.clear();
-                        drawn
+                    let slots = if chain.name == "Composer" {
+                        self.composer_pill_slots(chain.call, indent + 1)
                     } else {
-                        let bar = self.view_expr(&view, indent + 1, outer);
-                        self.composer_slots.clear();
+                        self.composer_attachments_held(chain.call)
+                            .map(|held| HashMap::from([("hasAttachments".into(), held)]))
+                            .unwrap_or_default()
+                    };
+                    if extras.is_empty() {
+                        self.view_expr_with_slots(&view, indent, outer, Some(&slots))
+                    } else {
+                        let bar = self.view_expr_with_slots(&view, indent + 1, outer, Some(&slots));
                         // Suggestions, a banner and the attachments over the bar, as one stack.
                         let p = pad(indent);
                         Some(format!(
@@ -8987,9 +8995,12 @@ impl<'a> Emitter<'a> {
             self.group_each = outer_each;
             views
         // A view the program declares under a node's name (its own `Section`) is the program's.
-        } else if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+        // Lowered composer calls must still fill their slots when the app imports ChatComposer.
+        } else if (chain.name == "PortableComposer" && composer_slots.is_some())
+            || (NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name))
+        {
             self.node_variants = node_variants;
-            self.node(&chain, &node_mods, modifier, indent)
+            self.node(&chain, &node_mods, modifier, indent, composer_slots)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
             for (_, name, call) in &node_variants {
                 self.unsupported(call.callee.span, format!("`.{name}` in a `.when(…)` variant"));
@@ -11907,6 +11918,7 @@ impl<'a> Emitter<'a> {
         mods: &[(&str, &Call)],
         modifier: Option<String>,
         indent: usize,
+        composer_slots: Option<&HashMap<String, String>>,
     ) -> String {
         let p = pad(indent);
         let variants = std::mem::take(&mut self.node_variants);
@@ -12029,7 +12041,7 @@ impl<'a> Emitter<'a> {
                             | "railWidth"
                             | "pageMaxWidth"
                             | "paneGap" => self.length_arg(value),
-                            "sidebarCollapsed" | "navOpen" | "plain" => self.expr(value),
+                            "sidebarCollapsed" | "navOpen" | "plain" | "drawerOnly" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
                                     for label in labels {
@@ -12245,7 +12257,7 @@ impl<'a> Emitter<'a> {
                 // Whether the composer holds files to send (the `attachments` option, non-empty): the action is then send even with an
                 // empty draft. The slots hold it as the Kotlin condition; a custom preview instead supplies its own flag.
                 ("PortableComposer", Some("hasAttachments")) => {
-                    let held = self.composer_slots.get("hasAttachments").cloned();
+                    let held = composer_slots.and_then(|s| s.get("hasAttachments")).cloned();
                     let value = held.unwrap_or_else(|| self.expr(&a.value));
                     args.push(format!("hasAttachments = {value}"));
                     continue;
@@ -12259,7 +12271,7 @@ impl<'a> Emitter<'a> {
                         | "above" | "outside" | "recordingRow"),
                     ),
                 ) => {
-                    if let Some(drawn) = self.composer_slots.get(slot) {
+                    if let Some(drawn) = composer_slots.and_then(|s| s.get(slot)) {
                         args.push(format!("{slot} = {drawn}"));
                     } else if matches!(a.value.kind, ExprKind::None) {
                         args.push(format!("{slot} = null"));
@@ -14633,14 +14645,24 @@ impl<'a> Emitter<'a> {
             })
         };
         let p = pad(indent);
-        if let Some(held) = self.composer_attachments_held(call) {
-            slots.insert("hasAttachments".into(), held);
-        }
         if let Some(files) = find("attachments") {
+            // A single editor can switch between host previews and file tiles.
+            // As on the web, the explicit flag still enables Send for custom media.
+            let held = format!("{}.isNotEmpty()", wrap_postfix(&self.expr(files)));
+            let active = match find("hasAttachments") {
+                Some(explicit) => format!("{held} || ({})", self.expr(explicit)),
+                None => held.clone(),
+            };
+            slots.insert("hasAttachments".into(), active);
             let rows = self.struct_list(files, "ComposerTile", &["id", "name", "kind", "src"], "attachments");
             let remove = find("onRemoveAttachment").map(|r| self.handler(r));
             let remove = remove.map(|r| format!(", onRemove = {r}")).unwrap_or_default();
-            slots.insert("above".into(), format!("{{ ComposerTiles({rows}{remove}) }}"));
+            let tiles = format!("{{ ComposerTiles({rows}{remove}) }}");
+            let above = match find("above") {
+                Some(preview) => format!("if ({held}) ({tiles}) else {}", self.view_arg(preview, indent)),
+                None => tiles,
+            };
+            slots.insert("above".into(), above);
         }
         if let Some(rows) = find("suggestions") {
             let list = self.struct_list(

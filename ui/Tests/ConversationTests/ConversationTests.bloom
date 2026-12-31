@@ -158,3 +158,10 @@ test("the host can add commands without reimplementing reply, copy or selection"
   #expect(menu.map { $0.label } == ["Quote", "Copy", "Pin", "Select"])
   #expect(menu.map { $0.startsGroup } == [false, true, false, false])
 }
+
+test("a draft waiting for a server id has no selection command") {
+  let words = ConversationMenuWords(quick: "React", reply: "Quote", copy: "Copy", select: "Select")
+  let draft = conversationMessageActions(words, copy: {}, select: none)
+  #expect(draft.map { $0.label } == ["Copy"])
+  #expect(conversationMessageActions(words, select: none).isEmpty)
+}

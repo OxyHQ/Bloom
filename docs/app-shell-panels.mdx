@@ -396,10 +396,17 @@ align the number with other folders. A collapsed folder uses its glyph badge.
 
 ### Keeping one primary action
 
-With a bounded `AppShell`, an overlay drawer and both sidebar slots, `keepRail: true`
-keeps the compact column when the window is below the wide breakpoint. Set it
-from the same decision that shows the split reader. The rail takes the place of
-the bottom bar and drawer button while it is visible. A `SidebarAction` with
+In a bounded `AppShell` with both sidebar slots, use `keepRail: threadSplit()`
+to show a compact column whenever the list and reader fit below the wide breakpoint.
+A false value keeps even a short landscape phone in single-pane mode. Omitting
+`keepRail` preserves the shell's usual width thresholds.
+
+Choose `drawer: .reveal` to move the page with the gesture and expose the sidebar
+underneath. Use `.overlay` to place the sidebar on top. Pair `SidebarMenuButton`
+and `SidebarCloseButton` with the same `drawerOpen` binding. A visible rail takes the
+place of the drawer button and bottom bar.
+
+A `SidebarAction` with
 `glyph`, `label` and `onPress` draws one full-width primary action when expanded
 and the named icon when collapsed. Use `colors` to keep both forms on the app's
 palette. Keep the bottom bar action for a single compact pane.

@@ -3990,11 +3990,9 @@ html.bl-root-chat > body {
   --bl-chat-frame-gap: var(--bl-chat-reveal-inset);
   --bl-chat-frame-radius: var(--bl-chat-pane-radius);
 }
-@media (min-width: 768px) {
-  .bl-chat-shell > .bl-chat-pane {
-    --bl-chat-frame-gap: var(--bl-chat-pane-gap);
-    --bl-chat-frame-radius: var(--bl-chat-pane-radius);
-  }
+.bl-chat-shell[data-sidebar-docked] > .bl-chat-pane {
+  --bl-chat-frame-gap: var(--bl-chat-pane-gap);
+  --bl-chat-frame-radius: var(--bl-chat-pane-radius);
 }
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane {
   transform: translateX(calc(-1 * var(--bl-chat-nav-width)));
@@ -4005,65 +4003,60 @@ html.bl-root-chat > body {
   inset: 0;
   inset-inline-start: var(--bl-chat-nav-width);
 }
-@media (min-width: 768px) {
-  .bl-chat-shell {
-    grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, var(--bl-chat-page-max, 1fr));
-    justify-content: center;
-    transition: grid-template-columns 200ms ease-out;
-  }
-  /* A folded sidebar (the option `sidebarCollapsed`): its column is what `collapsedSidebarWidth` leaves (none by default) and the panel
-     takes the rest, with the page's gutter on its side; the sidebar is out of sight and of the tab order (`inert`) until unfolded. */
-  .bl-chat-shell[data-collapsed="true"] {
-    --bl-chat-dock-width: var(--bl-chat-collapsed-width, 0px);
-  }
-  .bl-chat-shell[data-collapsed="true"] > .bl-chat-nav {
-    overflow: hidden;
-    visibility: hidden;
-    transition: visibility 0s linear 200ms;
-  }
-  .bl-chat-shell[data-collapsed="true"] > .bl-chat-pane {
-    margin-inline-start: var(--bl-chat-pane-gap);
-  }
-  /* Folded to a width of its own (`collapsedSidebarWidth`), the sidebar is its rail: in sight, in that width. */
-  .bl-chat-shell[data-rail="true"] > .bl-chat-nav {
-    visibility: visible;
-    transition: none;
-    min-inline-size: var(--bl-chat-collapsed-width);
-  }
-  /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. A panel's reply (`.inPanel()`) is no tab bar: it is
-     the reply at the page's foot there (BloomUI's `PanelReply`). The view the app shows from anywhere (`BottomAccessory`: a call minimised)
-     stays at the page's foot where the tabs were, on its own capsule, with nothing else of the bar: a wide window has no other place for it. */
-  .bl-chat-shell
-    .bl-bottom-bar:not([data-in-panel]):not(
-      :has(> .bl-bottom-dock > .bl-bottom-accessory[data-shell])
-    ) {
-    display: none;
-  }
-  .bl-chat-shell .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-composer,
-  .bl-chat-shell
-    .bl-bottom-bar:not([data-in-panel])
-    > .bl-bottom-dock
-    > :is(.bl-bottom-island, .bl-bottom-companion) {
-    display: none;
-  }
-  .bl-chat-nav {
-    visibility: visible;
-    inline-size: 100%;
-    /* Docked, its top and foot line up with the page's card (the kit's `alignTopToPanels`): the page's gap above and below, nothing across. */
-    padding-block: var(--bl-chat-pane-gap);
-    padding-inline: 0;
-    /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
-    min-inline-size: var(--bl-chat-dock-min, 260px);
-  }
-  .bl-chat-shell > .bl-chat-pane {
-    grid-area: 1 / 2;
-    transform: none !important;
-    border-radius: var(--bl-chat-pane-radius);
-    margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0;
-  }
-  .bl-chat-shell[data-open="true"] > .bl-chat-shield {
-    display: none;
-  }
+.bl-chat-shell[data-sidebar-docked] {
+  grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, var(--bl-chat-page-max, 1fr));
+  justify-content: center;
+  transition: grid-template-columns 200ms ease-out;
+}
+/* A folded sidebar (the option `sidebarCollapsed`): its column is what `collapsedSidebarWidth` leaves (none by default) and the panel
+   takes the rest, with the page's gutter on its side; the sidebar is out of sight and of the tab order (`inert`) until unfolded. */
+.bl-chat-shell[data-sidebar-docked][data-collapsed="true"] {
+  --bl-chat-dock-width: var(--bl-chat-collapsed-width, 0px);
+}
+.bl-chat-shell[data-sidebar-docked][data-collapsed="true"] > .bl-chat-nav {
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 200ms;
+}
+.bl-chat-shell[data-sidebar-docked][data-collapsed="true"] > .bl-chat-pane {
+  margin-inline-start: var(--bl-chat-pane-gap);
+}
+/* Folded to a width of its own (`collapsedSidebarWidth`), the sidebar is its rail: in sight, in that width. */
+.bl-chat-shell[data-sidebar-docked][data-rail="true"] > .bl-chat-nav {
+  visibility: visible;
+  transition: none;
+  min-inline-size: var(--bl-chat-collapsed-width);
+}
+/* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. A panel's reply (`.inPanel()`) is no tab bar: it is
+   the reply at the page's foot there (BloomUI's `PanelReply`). The view the app shows from anywhere (`BottomAccessory`: a call minimised)
+   stays at the page's foot where the tabs were, on its own capsule, with nothing else of the bar: a wide window has no other place for it. */
+.bl-chat-shell[data-sidebar-docked]
+  .bl-bottom-bar:not([data-in-panel]):not(
+    :has(> .bl-bottom-dock > .bl-bottom-accessory[data-shell])
+  ) {
+  display: none;
+}
+.bl-chat-shell[data-sidebar-docked] .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-composer,
+.bl-chat-shell[data-sidebar-docked]
+  .bl-bottom-bar:not([data-in-panel])
+  > .bl-bottom-dock
+  > :is(.bl-bottom-island, .bl-bottom-companion) {
+  display: none;
+}
+.bl-chat-shell[data-sidebar-docked] > .bl-chat-nav {
+  visibility: visible;
+  inline-size: 100%;
+  /* Docked, its top and foot line up with the page's card (the kit's `alignTopToPanels`): the page's gap above and below, nothing across. */
+  padding-block: var(--bl-chat-pane-gap);
+  padding-inline: 0;
+  /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
+  min-inline-size: var(--bl-chat-dock-min, 260px);
+}
+.bl-chat-shell[data-sidebar-docked] > .bl-chat-pane {
+  grid-area: 1 / 2;
+  transform: none !important;
+  border-radius: var(--bl-chat-pane-radius);
+  margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .bl-chat-shell,
@@ -8378,7 +8371,7 @@ html.bl-root-chat > body {
 .bl-suggestion-summary .bl-suggestion-symbol {
   white-space: nowrap;
   flex: none;
-  font-size: 9px;
+  font-size: 1.5rem;
 }
 .bl-suggestion-body {
   margin: 14px 0;
@@ -8428,6 +8421,7 @@ html.bl-root-chat > body {
     scroll-snap-align: start;
     scroll-margin-block: calc(var(--deck-header, 0px) + 28px) calc(24px + var(--deck-foot, 0px));
   }
+  .bl-suggestion-deck[data-has-items] .bl-suggestion-heading,
   .bl-suggestion-item,
   .bl-suggestion-shell,
   .bl-suggestion-detail,
@@ -8437,6 +8431,20 @@ html.bl-root-chat > body {
     animation-timing-function: linear;
     animation-timeline: --bloom-deck;
     animation-range: 0px var(--deck-opening);
+  }
+  /* A snap can leave part of the greeting under the grabber. Fade it with
+     the opening instead of letting the top edge slice through the last line. */
+  .bl-suggestion-deck[data-has-items] .bl-suggestion-heading {
+    animation-name: bl-deck-heading;
+  }
+  @keyframes bl-deck-heading {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
   }
   /* Each card grows from its own cover into its intrinsic grid track. The next card
      rides the preceding edge, so its travel also works for large text and translations. */
@@ -8661,6 +8669,7 @@ html.bl-root-chat > body {
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .bl-suggestion-deck[data-has-items] .bl-suggestion-heading,
     .bl-suggestion-item,
     .bl-suggestion-shell,
     .bl-suggestion-summary,
@@ -8871,20 +8880,16 @@ html.bl-root-chat > body {
 }
 /* Docked, the shell draws no tab bar (`.bl-chat-shell .bl-bottom-bar`, above): bare or not, it holds no room, and the composer stands at the panel's
    foot, as the original's `PageFooter` did with no bottom edge occupied. After the bare bar's room, which it overrides. */
-@media (min-width: 768px) {
-  .bl-chat-shell .bl-navigation-tabs.bl-tabs-bare,
-  .bl-chat-shell .bl-navigation-tabs {
-    --bl-tab-bar: 0px;
-  }
+.bl-chat-shell[data-sidebar-docked] .bl-navigation-tabs.bl-tabs-bare,
+.bl-chat-shell[data-sidebar-docked] .bl-navigation-tabs {
+  --bl-tab-bar: 0px;
 }
 /* The document can be much taller than the window. Its edge belongs to the
    pinned, rounded viewport frame, never the outer scrolling rectangle. */
-@media (max-width: 767.98px) {
-  .bl-chat-shell[data-open="true"] > .bl-chat-pane > .bl-card-veil {
-    box-shadow:
-      inset 0 0 0 1px var(--surface-hairline),
-      0 0 0 100vmax var(--bl-frame-outside, var(--background));
-  }
+.bl-chat-shell[data-open="true"] > .bl-chat-pane > .bl-card-veil {
+  box-shadow:
+    inset 0 0 0 1px var(--surface-hairline),
+    0 0 0 100vmax var(--bl-frame-outside, var(--background));
 }
 
 /*needs:bl-suggestion-deck*/
@@ -10456,10 +10461,8 @@ html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell[data-open="true"] > .bl-c
   position: fixed;
 }
 /* The drawer is open on a narrow window: the page under it does not scroll. */
-@media (max-width: 767.98px) {
-  html:not(.bl-bounded, #root.bl-bounded).bl-drawer-open {
-    overflow: hidden;
-  }
+html:not(.bl-bounded, #root.bl-bounded).bl-drawer-open {
+  overflow: hidden;
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). A deck in a sheet
    or a dialog is not the page's: the sheet's body is its scroller, its timeline and its snap (`dialog.css`). */
@@ -10469,12 +10472,10 @@ html:not(.bl-bounded, #root.bl-bounded) .bl-suggestion-deck:not(.bl-dialog-root 
   scroll-timeline: none;
   overflow-x: clip;
 }
-@media (min-width: 768px) {
-  html:not(.bl-bounded, #root.bl-bounded)
-    .bl-chat-shell
-    .bl-suggestion-deck:not(.bl-dialog-root *) {
-    --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
-  }
+html:not(.bl-bounded, #root.bl-bounded)
+  .bl-chat-shell[data-sidebar-docked]
+  .bl-suggestion-deck:not(.bl-dialog-root *) {
+  --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
 }
 html:not(.bl-bounded, #root.bl-bounded) .bl-suggestion-column:not(.bl-dialog-root *) {
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;

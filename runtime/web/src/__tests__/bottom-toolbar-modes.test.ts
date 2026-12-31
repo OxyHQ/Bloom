@@ -1413,14 +1413,14 @@ describe('a pushed screen’s reply (a post’s detail)', () => {
     expect(css).toContain('.bl-bottom-bar[data-in-panel][data-mode="hidden"] { display: none; }');
     // The docked shell hides the compact tab bar from 768; the panel's reply is no tab bar and stays (Mention at a tablet's width).
     expect(css).toContain(
-      '.bl-chat-shell .bl-bottom-bar:not([data-in-panel]):not(:has(> .bl-bottom-dock > .bl-bottom-accessory[data-shell])) { display: none; }',
+      '.bl-chat-shell[data-sidebar-docked] .bl-bottom-bar:not([data-in-panel]):not(:has(> .bl-bottom-dock > .bl-bottom-accessory[data-shell])) { display: none; }',
     );
   });
 
   it('docked, the view shown from anywhere (a call minimised) stays at the page foot where the tabs were, with nothing else of the bar', () => {
     // A wide window's docked sidebar takes the tabs' place; the shell's accessory has no other place, so the bar keeps it alone.
     expect(css).toContain(
-      '.bl-chat-shell .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-composer, .bl-chat-shell .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-dock > :is(.bl-bottom-island, .bl-bottom-companion) { display: none; }',
+      '.bl-chat-shell[data-sidebar-docked] .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-composer, .bl-chat-shell[data-sidebar-docked] .bl-bottom-bar:not([data-in-panel]) > .bl-bottom-dock > :is(.bl-bottom-island, .bl-bottom-companion) { display: none; }',
     );
   });
 });

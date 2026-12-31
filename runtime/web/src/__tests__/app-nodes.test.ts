@@ -450,6 +450,48 @@ describe('SuggestionStack', () => {
     expect(picked).toEqual(['b']);
   });
 
+  it('uses the supplied header, cover and action for the same card, including a live replacement', async () => {
+    const picked: string[] = [];
+    const h = host();
+    const card = (id: string) => ({
+      id,
+      icon: 'A',
+      title: 'Title',
+      body: 'Detail',
+      actionLabel: 'Read',
+    });
+    const [items, change] = $signal([card('one')]);
+    const dispose = mount(
+      (() =>
+        SuggestionStack(items, {
+          greeting: 'Default',
+          heading: Text('Today'),
+          summary: (item) => Text(`Cover ${item.id}`),
+          detail: (item, choose) => {
+            const action = Button(`Open ${item.id}`);
+            action.addEventListener('click', choose);
+            return action;
+          },
+          onSelect: (id) => picked.push(id),
+        })) as never,
+      h,
+    );
+    try {
+      expect(h.querySelector('.bl-suggestion-heading')?.textContent).toBe('Today');
+      expect(h.querySelector('button.bl-suggestion-summary')?.textContent).toBe('Cover one');
+      const action = () => h.querySelector<HTMLButtonElement>('.bl-suggestion-detail .bl-button');
+      action()?.click();
+      change([card('two')]);
+      await Promise.resolve();
+      expect(action()?.textContent).toBe('Open two');
+      action()?.click();
+      expect(picked).toEqual(['one', 'two']);
+      expect(h.querySelectorAll('.bl-suggestion-item')).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
   it('says the reading once the first card has scrolled out of the page, and ends it when it leaves', () => {
     const seen: boolean[] = [];
     let report: ((entries: Partial<IntersectionObserverEntry>[]) => void) | undefined;

@@ -85,11 +85,10 @@ const declared = (selector: string, media = '') => {
   expect(found.length).toBeGreaterThan(0);
   return found.map((r) => r.body).join(' ');
 };
-const COMPACT = '@media (max-width: 767.98px)';
-const DOCKED = '@media (min-width: 768px)';
 
 /** What `AppShell` hands `AiChatShell` in a compact window (Mention's numbers: `Shell.bloom`'s `compactGutter` and the main panel's width; the drawer itself takes none). */
-const slots = (calls: string[]) => ({
+const slots = (calls: string[], drawerOnly = false) => ({
+  drawerOnly,
   get sidebar() {
     calls.push('sidebar');
     return Object.assign(document.createElement('button'), { textContent: 'Docked sidebar' });
@@ -153,14 +152,17 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     document.body.replaceChildren();
   });
 
-  function build(calls: string[] = []) {
+  function build(calls: string[] = [], drawerOnly = false) {
     const [open, setOpen] = $signal(false);
     const menu = document.createElement('button');
     menu.id = 'menu';
     document.body.append(menu);
     const host = document.createElement('div');
     document.body.append(host);
-    dispose = mount(() => m$navOpen(AiChatShell('Page', slots(calls)), [open, setOpen]), host);
+    dispose = mount(
+      () => m$navOpen(AiChatShell('Page', slots(calls, drawerOnly)), [open, setOpen]),
+      host,
+    );
     const shell = host.querySelector('.bl-chat-shell') as HTMLElement;
     return { shell, open, setOpen, menu, calls };
   }
@@ -261,6 +263,29 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     expect(document.activeElement).toBe(last);
   });
 
+  it('reveals the drawer even above 768 when a short landscape window has no room for a rail', async () => {
+    win.resize(844);
+    const { shell, setOpen, open, calls, menu } = build([], true);
+    menu.focus();
+    expect(shell.hasAttribute('data-sidebar-docked')).toBe(false);
+    expect(calls).toEqual([]);
+    setOpen(true);
+    await tick();
+    const nav = shell.querySelector('nav') as HTMLElement;
+    const pane = shell.querySelector('.bl-chat-pane') as HTMLElement;
+    expect(calls).toEqual(['mobileSidebar']);
+    expect(nav.querySelector('#first')).not.toBeNull();
+    expect(document.activeElement).toBe(nav);
+    expect(pane.inert).toBe(true);
+    expect(document.documentElement.classList.contains('bl-drawer-open')).toBe(true);
+    nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    expect(open()).toBe(false);
+    expect(pane.inert).toBe(false);
+    expect(document.activeElement).toBe(menu);
+    expect(document.documentElement.classList.contains('bl-drawer-open')).toBe(false);
+  });
+
   it('is the docked rail from 768 (no drawer: the page is never inert, the sidebar is not shut) and the drawer again when it narrows', async () => {
     const calls: string[] = [];
     const { shell, setOpen } = build(calls);
@@ -269,10 +294,13 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     win.resize(900);
     await tick();
     expect(calls).toEqual(['rail']);
+    expect(shell.hasAttribute('data-sidebar-docked')).toBe(true);
     expect(nav.textContent).toBe('Rail');
     expect(nav.inert).toBe(false);
     setOpen(true);
     await tick();
+    expect(shell.dataset.open).toBe('false');
+    expect(document.documentElement.classList.contains('bl-drawer-open')).toBe(false);
     expect(pane.inert).toBe(false);
     setOpen(false);
     await tick();
@@ -337,7 +365,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
     expect(shell).toContain('isolation: isolate;');
     // the document (Gemies) locks the page's own scroll while a narrow window's drawer is open
     expect(sheet.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toMatch(
-      /@media \(max-width: 767\.98px\) \{\s*html:not\([^)]*\)\.bl-drawer-open \{\s*overflow: hidden;/,
+      /html:not\([^)]*\)\.bl-drawer-open \{\s*overflow: hidden;/,
     );
   });
 
@@ -346,12 +374,9 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
       r.body.includes('grid-template-columns: var(--bl-chat-dock-width'),
     );
     expect(columns).toHaveLength(1);
-    expect(columns[0]!.media).toBe(DOCKED);
-    expect(declared('.bl-chat-shell > .bl-chat-pane', DOCKED)).toContain(
+    expect(columns[0]!.selector).toBe('.bl-chat-shell[data-sidebar-docked]');
+    expect(declared('.bl-chat-shell[data-sidebar-docked] > .bl-chat-pane')).toContain(
       'transform: none !important;',
-    );
-    expect(declared('.bl-chat-shell[data-open="true"] > .bl-chat-shield', DOCKED)).toContain(
-      'display: none;',
     );
     // the drawer's column is the sidebar's own width in every app (no inset, no gap of the app's)
     expect(declared('.bl-chat-shell')).toContain('--bl-chat-nav-width: min(272px, 86%);');
@@ -379,7 +404,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
     // no rule of the inset names `data-open`: the same inset shut and open
     expect(text).not.toContain('data-open');
     expect(text).toContain(
-      '@media (min-width:768px){.bl-chat-shell>.bl-chat-pane{--bl-top-inset:max(0px, calc(var(--bl-safe-top) - 100 * var(--bl-chat-pane-gap)))}}',
+      '.bl-chat-shell[data-sidebar-docked]>.bl-chat-pane{--bl-top-inset:max(0px, calc(var(--bl-safe-top) - 100 * var(--bl-chat-pane-gap)))}',
     );
   });
 });
@@ -394,7 +419,7 @@ describe("the pane's frame is the shell's state in every host (the document and 
     const open = declared('.bl-chat-shell[data-open="true"] > .bl-chat-pane');
     expect(open).toContain('--bl-chat-frame-gap: var(--bl-chat-reveal-inset);');
     expect(open).toContain('--bl-chat-frame-radius: var(--bl-chat-pane-radius);');
-    expect(declared('.bl-chat-shell > .bl-chat-pane', DOCKED)).toMatch(
+    expect(declared('.bl-chat-shell[data-sidebar-docked] > .bl-chat-pane')).toMatch(
       /--bl-chat-frame-gap: var\(--bl-chat-pane-gap\);\s*--bl-chat-frame-radius: var\(--bl-chat-pane-radius\);/,
     );
   });
@@ -451,7 +476,7 @@ describe("the pane's frame is the shell's state in every host (the document and 
     for (const piece of [
       '.bl-chat-shell>.bl-chat-pane{--bl-chat-frame-gap: 0px;--bl-chat-frame-radius: 0px;--bl-panel-gap: var(--bl-chat-frame-gap);--bl-card-radius: var(--bl-chat-frame-radius)}',
       '.bl-chat-shell[data-open=true]>.bl-chat-pane{--bl-chat-frame-gap: var(--bl-chat-reveal-inset);--bl-chat-frame-radius: var(--bl-chat-pane-radius)}',
-      '@media(min-width:768px){.bl-chat-shell>.bl-chat-pane{--bl-chat-frame-gap: var(--bl-chat-pane-gap);--bl-chat-frame-radius: var(--bl-chat-pane-radius)}}',
+      '.bl-chat-shell[data-sidebar-docked]>.bl-chat-pane{--bl-chat-frame-gap: var(--bl-chat-pane-gap);--bl-chat-frame-radius: var(--bl-chat-pane-radius)}',
       '.bl-chat-shell[data-open=true]>.bl-chat-pane{transform:translateX(var(--bl-chat-nav-width))',
       '.bl-chat-shell[data-open=true]>.bl-chat-shield{display:block;position:absolute;inset:0;inset-inline-start:var(--bl-chat-nav-width)}',
       '.bl-chat-shell:dir(rtl)[data-open=true]>.bl-chat-pane{transform:translateX(calc(-1 * var(--bl-chat-nav-width)))}',
@@ -488,9 +513,9 @@ describe('one drawer for every app: AppShell is a configuration of AiChatShell, 
     expect(shellSource).not.toMatch(/app-shell-reveal/);
     expect(sheet).not.toMatch(/app-shell-reveal/);
     expect(generated).not.toMatch(/app-shell-reveal/);
-    // the compact layout is chosen by one condition: asked for (`drawer: .reveal`) and narrower than `lg`
+    // A reveal layout becomes a drawer only when the page cannot keep a column.
     expect(shellSource).toMatch(
-      /func revealed\(\) -> Bool \{ drawer == \.reveal && !viewport\.wide \}/,
+      /func revealed\(\) -> Bool \{ drawer == \.reveal && !viewport\.wide && !compactColumn\(\) \}/,
     );
     expect(shellSource).toMatch(/if revealed\(\) \{\s*compactShell\(screen\)/);
     // the app's binding is the shell's state; the page is the document (the chat shell's document mode, as Gemies' is): no bounded id, so the browser scrolls it
@@ -510,6 +535,7 @@ describe('one drawer for every app: AppShell is a configuration of AiChatShell, 
     // (its presentation: `plain` for a flat shell), never a number of the drawer's
     expect(drawer).toEqual(['pageMaxWidth', 'paneGap', 'plain', 'sidebar']);
     expect(withRail).toEqual([
+      'drawerOnly',
       'mobileSidebar',
       'pageMaxWidth',
       'paneGap',

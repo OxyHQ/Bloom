@@ -188,9 +188,10 @@ public struct AppShell: View {
   /// The sidebar docked between 768 and `lg` under the reveal drawer: its narrow form (a rail), in a column `railWidth` wide.
   public var rail: View? = none
   public var railWidth: Double = 64.0
-  /// A bounded split can keep its rail instead of switching to the overlay
-  /// drawer. Pass the same decision that shows the list beside its reader.
-  public var keepRail: Bool = false
+  /// A bounded split can own the rail decision. Pass the predicate that shows
+  /// the list beside its reader. True docks the rail, false keeps the drawer
+  /// (including on short landscape phones), none uses the usual breakpoints.
+  public var keepRail: Bool? = none
   /// How the sidebar arrives in a window narrower than `lg`.
   public var drawer: ShellDrawer = .overlay
   /// Whether every root screen's top toolbar leads with the sidebar's menu button while the sidebar is a drawer (`SidebarMenuButton`, opening `drawerOpen`), in Back's
@@ -232,12 +233,12 @@ public struct AppShell: View {
   @State private var kept: View = VStack(spacing: .none) { main }.grow().environment(deckChannel, channel)
     .id(independentPanelColors ? "app-shell-panel-colors" : "app-shell-screen")
     .rootToolbarLeading(
-      menuButton && sidebar != none && !(keepRail && drawer == .overlay && rail != none && scroll == .bounded)
+      menuButton && sidebar != none && !(keepRail == true && rail != none && scroll == .bounded)
         ? {
           SidebarMenuButton(
             label: menuLabel ?? String.common(.menu),
             onPress: { drawerOpen = true },
-            drawer: drawer == .overlay ? .belowLg : .belowMd,
+            drawer: drawer == .overlay || keepRail != none ? .belowLg : .belowMd,
           )
         }
         : none,
@@ -246,15 +247,15 @@ public struct AppShell: View {
   /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
   func decked() -> Bool { deck != none && viewport.wide }
 
-  /// Whether the compact window draws the sidebar as a reveal drawer: asked for, and narrower than `lg`.
-  func revealed() -> Bool { drawer == .reveal && !viewport.wide }
-
   /// The context column's room in the row: its width when there is one.
   func contextRoom() -> Double { context != none ? contextWidth : 0.0 }
 
   func compactColumn() -> Bool {
-    keepRail && !viewport.wide && drawer == .overlay && rail != none && sidebar != none && scroll == .bounded
+    keepRail == true && !viewport.wide && rail != none && sidebar != none && scroll == .bounded
   }
+
+  /// A bounded split keeps the navigation column until the reader returns to a single pane.
+  func revealed() -> Bool { drawer == .reveal && !viewport.wide && !compactColumn() }
 
   /// Whether a window from `lg` holds the sidebar folded to its rail for want of room (the kit's `capacityCollapsed`): narrower than the expanded sidebar, the main panel
   /// (its width), the context panel and a gutter at each edge. Only a shell that has a rail folds.
@@ -504,13 +505,16 @@ public struct AppShell: View {
     }
   }
 
-  /// The reveal drawer gives way to the docked rail at the medium breakpoint.
+  /// An explicit split decision includes height and available reading room.
+  func drawerOnly() -> Bool { keepRail == false && scroll == .bounded && rail != none }
+
+  /// The reveal drawer gives way to the docked rail at the medium breakpoint unless the split owns it.
   func compactPage(_ screen: View) -> View {
     withTabs(
       VStack(spacing: .none) {
         ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromMd).grow()
       }.grow(),
-      compact: { !viewport.fits(768.0) },
+      compact: { drawerOnly() || !viewport.fits(768.0) },
     )
   }
 
@@ -546,6 +550,7 @@ public struct AppShell: View {
             mobileSidebar: VStack { drawerView.grow() }.spacing(.none).frame(height: .full),
             rail: VStack { rail.grow() }.spacing(.none).frame(height: .full),
             railWidth: railWidth,
+            drawerOnly: drawerOnly(),
             pageMaxWidth: mainWidth + compactGutter,
             paneGap: compactGutter,
             plain: presentation == .flat,

@@ -1,0 +1,107 @@
+import AppShell
+import ChatComposer
+
+/// An attachment awaiting delivery. The host owns the file and its lifetime.
+public struct ConversationAttachment {
+  public let id: String
+  public let name: String
+  public let kind: String
+  public let src: String
+}
+
+/// A prompt offered above the draft. Selecting one invokes the host's action.
+public struct ConversationSuggestion {
+  public let id: String
+  public let label: String
+  public let emoji: String
+  public let prompt: String
+}
+
+/// A speech-to-text session. Voice messages stay in ConversationInput's recorder.
+public struct ConversationDictation {
+  public let recording: Bool
+  public let levels: [Double]
+  public let cancel: () -> Void
+  public let transcribe: () -> Void
+  public let send: () -> Void
+}
+
+/// The editable row of a ConversationBar. Keep this view mounted while the thread changes.
+/// With dictation, the controls stay in the same expanding pill as the recording and prompt.
+public struct ConversationEditor: View {
+  @Binding public var draft: String
+  public let placeholder: String
+  public let sendLabel: String
+  public let microphoneLabel: String
+  public let onSend: (String) -> Void
+  public var onMicrophone: (() -> Void)? = none
+  public var busy: Bool = false
+  public var autoFocus: Bool = false
+  public var onEditorFocus: (Bool) -> Void = { _ in }
+  public var leading: View? = none
+  public var hasAttachments: Bool = false
+  public var previews: View? = none
+
+  /// Keep the attachment control inside the expanding field. Dictation uses this mode.
+  public var expandOnFocus: Bool = false
+  public var dictation: ConversationDictation? = none
+  public var onStop: (() -> Void)? = none
+  public var modeControl: View? = none
+  public var emptyAction: View? = none
+  public var attachments: [ConversationAttachment] = []
+  public var onRemove: (String) -> Void = { _ in }
+  public var suggestions: [ConversationSuggestion] = []
+  public var onChoose: (ConversationSuggestion) -> Void = { _ in }
+
+  private func send(_ text: String) {
+    if !busy { onSend(text) }
+  }
+
+  // The host chooses how the attachment control joins the editor, independently
+  // of the current draft. All inputs share one set of field and action bindings.
+  private func field(inline: Bool) -> some View {
+    Composer(
+      $draft,
+      {
+        layout: "pill",
+        expandOnFocus: inline,
+        placeholder: placeholder,
+        autoFocus: autoFocus,
+        onEditorFocus: onEditorFocus,
+        maxLines: 5,
+        busy: busy,
+        sendLabel: sendLabel,
+        onSubmit: { text in send(text) },
+        onStop: onStop,
+        leading: inline ? leading : none,
+        modeControl: modeControl,
+        emptyAction: emptyAction,
+        hasAttachments: hasAttachments,
+        above: previews,
+        attachments: attachments,
+        onRemoveAttachment: { id in onRemove(id) },
+        suggestions: suggestions,
+        onSelectSuggestion: { hint, _ in onChoose(hint) },
+        microphoneLabel: microphoneLabel,
+        onMicrophone: onMicrophone,
+        recording: dictation?.recording ?? false,
+        levels: dictation?.levels ?? [],
+        onCancelRecording: { if let session = dictation { session.cancel() } },
+        onStopRecording: { if let session = dictation { session.transcribe() } },
+        onSendRecording: { if let session = dictation { session.send() } },
+      },
+    )
+    .aliaLight(emptyAction != none ? .xxxl : none)
+  }
+
+  public var body: some View {
+    if expandOnFocus || dictation != none {
+      field(inline: true)
+    } else {
+      IslandRow {
+        if let leading { leading }
+        field(inline: false)
+      }
+    }
+  }
+}
