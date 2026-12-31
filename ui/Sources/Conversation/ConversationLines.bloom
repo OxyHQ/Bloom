@@ -70,8 +70,6 @@ public struct ConversationLines: View {
   let line: (Int) -> View
   /// What follows the last line; none leaves only the tail's room.
   var tail: (() -> View)? = none
-  /// Changes whenever the newest line grows in place (a reply streamed into it); the end stays in view by itself.
-  var follow: String = ""
   var history: ConversationHistory = ConversationHistory()
   /// The animated colour field behind the lines (`AmbientField`), an app's own look (Gemies' chats); false: the theme's plain background.
   var ambient: Bool = false

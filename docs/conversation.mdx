@@ -20,8 +20,9 @@ The host owns the messages, permissions and actions.
    builder. Use `conversationPageToolbar` for the title and the actions that the
    host implements. Changing the selection keeps the same list. When lines
    disappear, the selection retains only IDs the reader can still act on.
-   A `follow` value can track the growth of a streamed reply without pulling
-   someone who is reading earlier messages to the end.
+   Stream into the last line without changing its ID. The list's bottom anchor
+   follows changes to the measured height while the reader is at the end.
+   A reader higher in the thread keeps their place.
 3. Map messages to `ConversationMessage`. Pass a `portrait` for a group,
    `inlineContent` for a voice note or `media` for a photo. Pass `entering` only
    for an arrival. Loading history should never replay a send animation.

@@ -218,28 +218,33 @@ public struct PortableComposer: View {
         }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
       }.frame(width: .full)
     } else if layout == "pill" {
-      // Only the editor grows above the toolbar. Its joined action stays
-      // level with adjacent controls as the draft wraps.
-      VStack(alignment: .leading, spacing: .none) {
-        if let above = above {
-          above
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          outside
         }
-        HStack(alignment: inDock ? .bottom : .center, spacing: .xs) {
-          // On Android a single text line can be shorter than the action. Center the
-          // editor in the row. Once it grows taller, the action stays at the bottom.
-          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
-            .when("native") { v in v.padding(.leading, .sm).padding(.vertical, .xs) }
-            .when("android") { v in v.alignSelf(.center) }
-            .padding(.leading, editorInset)
-            .when("native") { v in v.padding(.vertical, editorInset) }
-            .when("web") { v in v.frame(minHeight: actionEdge) }
-            .grow().shrink(.normal)
-          if let extra = trailing {
-            extra
+        // Only the editor grows above the toolbar. Its joined action stays
+        // level with adjacent controls as the draft wraps.
+        VStack(alignment: .leading, spacing: .none) {
+          if let above = above {
+            above
           }
-          PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction, joined: inDock)
-        }.frame(width: .full)
-      }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
+          HStack(alignment: inDock ? .bottom : .center, spacing: .xs) {
+            // On Android a single text line can be shorter than the action. Center the
+            // editor in the row. Once it grows taller, the action stays at the bottom.
+            PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
+              .when("native") { v in v.padding(.leading, .sm).padding(.vertical, .xs) }
+              .when("android") { v in v.alignSelf(.center) }
+              .padding(.leading, editorInset)
+              .when("native") { v in v.padding(.vertical, editorInset) }
+              .when("web") { v in v.frame(minHeight: actionEdge) }
+              .grow().shrink(.normal)
+            if let extra = trailing {
+              extra
+            }
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction, joined: inDock)
+          }.frame(width: .full)
+        }.padding(.all, barInset).corner(.xxxl).glass().aliaLight(lit ? .xxxl : none, litPaused).frame(width: .full, minHeight: barEdge)
+      }.frame(width: .full)
     } else {
       // The capsule and detached action use one edge. The toolbar
       // supplies the same inset for text, attachments and recordings.

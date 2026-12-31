@@ -279,36 +279,42 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
       }
       .bloomFrame(width: .full)
     } else if layout == "pill" {
-      VStack(alignment: .leading, spacing: .none) {
-        if let above = above {
-          AnyView(above)
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          AnyView(outside)
         }
-        HStack(alignment: inDock ? .bottom : .center, spacing: .xs) {
-          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
-          .bloomWhen(true) { v in v
-            .bloomPadding(.leading, .sm)
-            .bloomPadding(.vertical, .xs) }
-          .bloomWhen(false) { v in v
-            .bloomAlignSelf(.center) }
-          .bloomPadding(.leading, editorInset)
-          .bloomWhen(true) { v in v
-            .bloomPadding(.vertical, editorInset) }
-          .bloomWhen(false) { v in v
-            .bloomFrame(minHeight: actionEdge) }
-          .bloomGrow()
-          .bloomShrink(.normal)
-          if let extra = trailing {
-            AnyView(extra)
+        VStack(alignment: .leading, spacing: .none) {
+          if let above = above {
+            AnyView(above)
           }
-          PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, joined: inDock, emptyAction: { emptyAction })
+          HStack(alignment: inDock ? .bottom : .center, spacing: .xs) {
+            PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1, autoFocus: autoFocus, onEditorFocus: onEditorFocus)
+            .bloomWhen(true) { v in v
+              .bloomPadding(.leading, .sm)
+              .bloomPadding(.vertical, .xs) }
+            .bloomWhen(false) { v in v
+              .bloomAlignSelf(.center) }
+            .bloomPadding(.leading, editorInset)
+            .bloomWhen(true) { v in v
+              .bloomPadding(.vertical, editorInset) }
+            .bloomWhen(false) { v in v
+              .bloomFrame(minHeight: actionEdge) }
+            .bloomGrow()
+            .bloomShrink(.normal)
+            if let extra = trailing {
+              AnyView(extra)
+            }
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: pillActionEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, joined: inDock, emptyAction: { emptyAction })
+          }
+          .bloomFrame(width: .full)
         }
+        .bloomPadding(.all, barInset)
+        .bloomGlass()
+        .bloomCorner(.xxxl)
+        .bloomAliaLight(lit ? .xxxl : nil, litPaused)
+        .bloomFrame(minHeight: barEdge)
         .bloomFrame(width: .full)
       }
-      .bloomPadding(.all, barInset)
-      .bloomGlass()
-      .bloomCorner(.xxxl)
-      .bloomAliaLight(lit ? .xxxl : nil, litPaused)
-      .bloomFrame(minHeight: barEdge)
       .bloomFrame(width: .full)
     } else {
       VStack(alignment: .leading, spacing: .xs) {

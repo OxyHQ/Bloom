@@ -533,7 +533,7 @@ describe('one drawer for every app: AppShell is a configuration of AiChatShell, 
     const withRail = keys(body('compactShell'));
     // the drawer is Gemies' in every app: what AppShell gives the node is the docked page's room (from 768), the sidebars and whether its page is a card
     // (its presentation: `plain` for a flat shell), never a number of the drawer's
-    expect(drawer).toEqual(['pageMaxWidth', 'paneGap', 'plain', 'sidebar']);
+    expect(drawer).toEqual(['drawerOnly', 'pageMaxWidth', 'paneGap', 'plain', 'sidebar']);
     expect(withRail).toEqual([
       'drawerOnly',
       'mobileSidebar',

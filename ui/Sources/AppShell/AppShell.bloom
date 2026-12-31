@@ -525,6 +525,7 @@ public struct AppShell: View {
         compactPage(screen),
         {
           sidebar: VStack { side.grow() }.spacing(.none).frame(height: .full),
+          drawerOnly: drawerOnly(),
           pageMaxWidth: mainWidth + compactGutter,
           paneGap: compactGutter,
           plain: presentation == .flat,
