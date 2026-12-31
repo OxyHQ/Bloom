@@ -27,7 +27,7 @@ import {
   type Value,
   callback,
 } from './reactive';
-import { keepSame } from './kept-values';
+import { keepSame, sameValue } from './kept-values';
 import { pullToRefresh, type RefreshValue } from './refresh';
 import { holdListEnd, TAKEN, yieldScroll } from './scroll-restoration';
 import { buildWithRowState, rowState } from './row-state';
@@ -385,14 +385,14 @@ export function VirtualList<T>(
     const now = $v(items) ?? [];
     return key ? now : (kept = keepSame(kept, now));
   };
-  // A row is built once for its key: it reads its item and index as they are then, so a move redraws nothing.
+  // A key keeps the row's block and state. A move alone redraws nothing.
   // Each row sits in its own block, named by its item's `id` (an `Identifiable`'s) or its key: `.scrollPosition(id:)` finds the row there, a row
   // that draws nothing (a chat's tail) is still a place to scroll to, and a row that is a view with no box of its own (a context menu's) has one.
   // Each row's name as the app gave it (a number stays a number): what a paging list writes back to `.scrollPosition(id:)`.
   const names = new WeakMap<HTMLElement, unknown>();
   const build = (item: Getter<T>, index: Getter<number>): Node => {
     const slot = el('div', 'bl-vlist-row');
-    const value = untrack(() => item());
+    let value = untrack(() => item());
     const named =
       (value as { id?: unknown } | null)?.id ??
       (key
@@ -450,6 +450,21 @@ export function VirtualList<T>(
         slot.replaceChildren();
       },
     };
+    // A key survives a change of value (e.g. a message marked read). Rebuild only the
+    // affected content, retaining the slot, its observers and its @State. A windowed-out
+    // row picks up the latest value when drawn, without being brought back early.
+    if (key) {
+      effect(() => {
+        const next = item();
+        if (sameValue(value, next)) return;
+        value = next;
+        if (!release) return;
+        release();
+        release = undefined;
+        slot.replaceChildren();
+        content.draw();
+      });
+    }
     rows.set(slot, content);
     onCleanup(() => {
       rows.delete(slot);

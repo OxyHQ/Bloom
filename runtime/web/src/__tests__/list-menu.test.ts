@@ -95,6 +95,67 @@ describe('VirtualList', () => {
     host.remove();
   });
 
+  it('updates just the changed value under a stable key and keeps the slot', async () => {
+    const [items, setItems] = $signal([
+      { id: 'a', text: 'Unread' },
+      { id: 'b', text: 'Original' },
+    ]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const built = jest.fn();
+    const dispose = mount(
+      (() =>
+        m$itemKey(
+          VirtualList(items, ({ item }) => {
+            built(item.id);
+            return Text(item.text);
+          }),
+          (item: { id: string }) => item.id,
+        )) as never,
+      host,
+    );
+    await flush();
+    await flush();
+    const first = host.querySelector('.bl-vlist-row');
+    const second = host.querySelector('[data-bl-id="b"] .bl-text');
+    setItems([
+      { id: 'a', text: 'Read' },
+      { id: 'b', text: 'Original' },
+    ]);
+    await flush();
+    expect(host.querySelector('.bl-vlist-row')).toBe(first);
+    expect(first?.textContent).toBe('Read');
+    expect(host.querySelector('[data-bl-id="b"] .bl-text')).toBe(second);
+    expect(built.mock.calls).toEqual([['a'], ['b'], ['a']]);
+    dispose();
+    host.remove();
+  });
+
+  it('does not strand repeated keys when the next list arrives', async () => {
+    const [items, setItems] = $signal(['a', 'a', 'b']);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        m$itemKey(
+          VirtualList(items, ({ item }) => Text(item)),
+          (item: string) => item,
+        )) as never,
+      host,
+    );
+    await flush();
+    await flush();
+    const rows = () => [...host.querySelectorAll('.bl-vlist-row')].map((n) => n.textContent);
+    expect(rows()).toEqual(['a', 'a', 'b']);
+    for (const values of [['b', 'a', 'a', 'a'], ['b', 'a'], []]) {
+      setItems(values);
+      await flush();
+      expect(rows()).toEqual(values);
+    }
+    dispose();
+    host.remove();
+  });
+
   it('draws its header and footer, and its empty state only while it has no rows', async () => {
     const [items, setItems] = $signal<string[]>([]);
     const host = document.createElement('div');

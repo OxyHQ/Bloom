@@ -511,8 +511,11 @@ export function $each<T>(
           const entering: Element[] = [];
           const stayed = new Set<Row>();
           items.forEach((item, i) => {
-            const k = key ? key(constant(item), constant(i)) : item;
-            let r = next.has(k) ? undefined : rows.get(k);
+            const id = key ? key(constant(item), constant(i)) : item;
+            // Only the first occurrence owns the key. Keep later rows under private keys so
+            // the next pass retires their DOM and listeners, even for repeated primitives.
+            const k = next.has(id) ? Symbol() : id;
+            let r = rows.get(k);
             if (r) {
               r.setItem(item);
               r.setIndex(i);
@@ -521,7 +524,7 @@ export function $each<T>(
               r = buildRow(row, item, i);
               if (drawn && r.start === r.end) entering.push(r.start as Element);
             }
-            if (!next.has(k)) next.set(k, r);
+            next.set(k, r);
             order.push(r);
           });
           // A list none of whose items stayed (a page turned, another filter) is a new list: drawn as it is, its rows neither coming nor going.

@@ -1877,3 +1877,38 @@ fn a_grouped_section_collapse_is_drawn() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("GroupedSectionCollapse("), "{}", out.code);
 }
+
+/// A computed key lives on the enum's accessor. Reading a JS property directly
+/// would key every row by undefined, retaining stale rows on the next page.
+#[test]
+fn virtual_list_keys_resolve_computed_properties_through_modifiers() {
+    let source = r#"public enum MailLine: Identifiable {
+      case message(String)
+      case heading(String)
+      public var id: String {
+        switch self {
+        case let .message(id): return id
+        case let .heading(name): return "section-\(name)"
+        }
+      }
+    }
+
+    public struct MailList: View {
+      let lines: [MailLine]
+      var body: some View {
+        VStack {
+          VirtualList(lines, { entry in Text(entry.item.id) })
+            .itemKey { line, _ in line.id }
+          VirtualList(lines) { item in Text(item.id) }
+            .spacing(.md)
+            .itemType { line, _ in line.id }
+            .itemKey({ line, index in "\(index)-\(line.id)" })
+          VirtualList(lines.enumerated()) { i, item in Text(item.id) }
+            .itemKey { line, _ in line.id }
+        }
+      }
+    }"#;
+    let out = compile(source, "MailList.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("MailLine$id(line)").count(), 4, "{}", out.code);
+}

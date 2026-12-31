@@ -3559,24 +3559,11 @@ impl Checker<'_> {
     /// handed its index too (`{ item, index }`), with no pairs built.
     fn trailing_row(&mut self, call: &Call, row: &Closure) {
         let items = &call.args[0].value;
-        let items_ty = self.out.types.get(&items.id).cloned().unwrap_or(Ty::Unknown);
-        let element = |this: &mut Self, ty: &Ty| match this.resolve(ty) {
-            Ty::List(item) => Some(this.resolve(&item)),
-            Ty::Option(inner) => match this.resolve(&inner) {
-                Ty::List(item) => Some(this.resolve(&item)),
-                _ => None,
-            },
-            _ => None,
-        };
         let enumerated = matches!(
             self.out.calls.get(&items.id),
             Some(CallRes::Method { recv: Recv::List, name: "enumerated" })
         );
-        let item = match element(self, &items_ty) {
-            Some(Ty::Tuple(pair, _)) if enumerated && pair.len() == 2 => pair[1].clone(),
-            Some(item) => item,
-            None => Ty::Unknown,
-        };
+        let item = self.virtual_list_item(call).unwrap_or(Ty::Unknown);
         let param = |ty: Ty| ParamTy {
             labelled: false,
             positional: true,
@@ -3626,10 +3613,6 @@ impl Checker<'_> {
         self.out.row_closures.insert(row.span, enumerated);
     }
 
-    /// The type of a `VirtualList`'s row closure written in place with one untyped parameter
-    /// (`{ row in … }`): `(VirtualListRow<T>) -> View?`, `T` the items' element, so `row.item` is
-    /// the item and `row.index` its index. `None` for any other row (a function value, a typed
-    /// closure), which TypeScript checks against `VirtualListRowFn<T>`.
     /// The element of a `VirtualList`'s items (`[T]` or `[T]?`).
     fn virtual_list_item(&mut self, call: &Call) -> Option<Ty> {
         let items = call.args.first()?;
@@ -3642,25 +3625,32 @@ impl Checker<'_> {
             },
             _ => return None,
         };
-        Some(self.resolve(&item))
+        // A trailing row over enumerated() receives the index separately.
+        // Its key and reuse type also take the item, never the (index, item) pair.
+        let item = self.resolve(&item);
+        if call.trailing.is_some()
+            && matches!(
+                self.out.calls.get(&call.args[0].value.id),
+                Some(CallRes::Method { recv: Recv::List, name: "enumerated" })
+            )
+            && let Ty::Tuple(pair, _) = &item
+            && pair.len() == 2
+        {
+            return Some(pair[1].clone());
+        }
+        Some(item)
     }
 
+    /// The type of a `VirtualList`'s row closure written in place with one untyped parameter
+    /// (`{ row in … }`): `(VirtualListRow<T>) -> View?`, `T` the items' element, so `row.item` is
+    /// the item and `row.index` its index. `None` for any other row (a function value, a typed
+    /// closure), which TypeScript checks against `VirtualListRowFn<T>`.
     fn virtual_list_row(&mut self, call: &Call, row: &Expr) -> Option<Ty> {
         let ExprKind::Closure(closure) = &row.kind else { return None };
         if closure.tuple || closure.params.len() != 1 || closure.params[0].ty.is_some() {
             return None;
         }
-        let items = call.args.first()?;
-        let items = self.out.types.get(&items.value.id).cloned()?;
-        let item = match self.resolve(&items) {
-            Ty::List(item) => *item,
-            Ty::Option(inner) => match self.resolve(&inner) {
-                Ty::List(item) => *item,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        let item = self.resolve(&item);
+        let item = self.virtual_list_item(call)?;
         let name = format!("VirtualListRow<{}>", self.show(&item).trim_matches('`'));
         let fields = vec![
             FieldDef {
@@ -4659,7 +4649,9 @@ impl Checker<'_> {
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
                         let expected = modifier_closure(node_kind, &name.name, trailing.params.len(), recv)
-                            .or_else(|| self.std_closure(node_kind, &name.name, trailing.params.len()));
+                            .or_else(|| {
+                                self.node_closure(call, node_kind, &name.name, trailing.params.len())
+                            });
                         let ty = self.closure(trailing, expected.as_ref(), true);
                         let _ = ty;
                     }
@@ -4798,7 +4790,7 @@ impl Checker<'_> {
                 ParamKind::Any => {
                     let expected = match &value.kind {
                         ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len(), recv)
-                            .or_else(|| self.std_closure(node_kind, &name.name, c.params.len())),
+                            .or_else(|| self.node_closure(call, node_kind, &name.name, c.params.len())),
                         _ => None,
                     };
                     self.boundary(value, expected.as_ref());
@@ -6666,10 +6658,28 @@ const SWIFT_ONLY_MEMBERS: &[&str] = &[
 /// first `arity` parameters, so `v` is typed (a `Double`; a range slider's, its `[lower, upper]`)
 /// and its methods lower (`v.rounded()` is `Math.round(v)`). Its result is the closure's own.
 impl Checker<'_> {
-    /// A node's closure whose value is a standard library type (`modifier_closure`'s are built in): `ActivityHeatmap(…).onPressDay {
-    /// day in … }` is given the pressed day, an `ActivityHeatmapDay` (`stdlib/Bloom/ActivityHeatmap.bloom`), so `day.date` and
-    /// `day.count` read typed on every backend.
-    fn std_closure(&self, kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
+    /// Context for callbacks whose parameter comes from a node's constructor or
+    /// a library type. The modifier's receiver is a View, which erases the item
+    /// type. Follow the checked chain to the list that supplied its rows.
+    fn node_closure(&mut self, call: &Call, kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
+        if kind == "virtualList" && matches!(modifier, "itemKey" | "itemType") && (1..=2).contains(&arity) {
+            let mut receiver = &*call.callee;
+            loop {
+                match &receiver.kind {
+                    ExprKind::Field(inner, _) | ExprKind::Paren(inner) => receiver = inner,
+                    ExprKind::Call(node) => match self.out.calls.get(&receiver.id) {
+                        Some(CallRes::Node("VirtualList")) => {
+                            let item = self.virtual_list_item(node)?;
+                            let params = if arity == 1 { vec![item] } else { vec![item, Ty::Int] };
+                            return Some(fn_of(params, Ty::Unknown));
+                        }
+                        Some(CallRes::Modifier { .. }) => receiver = &node.callee,
+                        _ => return None,
+                    },
+                    _ => return None,
+                }
+            }
+        }
         let name = match (kind, modifier) {
             ("activityHeatmap", "onPressDay") => "ActivityHeatmapDay",
             _ => return None,

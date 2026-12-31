@@ -54,6 +54,12 @@ For a paged mailbox, wrap the existing `VirtualList` in `ThreadViewport` from
 can travel through the row's inset. The list continues to own scrolling,
 pagination, refresh and restoration. `ThreadList` already provides this viewport.
 
+Give each row a stable `.itemKey { line, _ in line.id }` across refreshes. When an
+enum represents a mix of headings and conversations, prefix their identifiers by
+kind. A heading and a conversation can then share a name without sharing state.
+On the web, a changed value under the same key updates that row in place. A new
+message can move the existing rows without rebuilding them.
+
 ### Choosing rows, actions and swipes
 
 All three are opt-in: a row given none of them is drawn as it always was.
