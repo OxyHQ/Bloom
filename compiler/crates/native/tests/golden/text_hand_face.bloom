@@ -1,0 +1,12 @@
+// The handwritten face (`.font(.hand)`, the spec's `fontFamily`): a headline whose last words are set apart in it, as the TV
+// welcome's "now on TV", a run in the face at the paragraph's size; a whole text in it at its own size and weight.
+
+public struct TVHeadline: View {
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text(Text("Oxy, "), Text("now on TV").font(.hand))
+        .font(.title1)
+      Text("now on TV").font("36").font(.hand).weight(.bold)
+    }
+  }
+}

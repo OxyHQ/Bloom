@@ -659,7 +659,7 @@ Text and icon colour for this view and everything inside it; a role, or a role a
 
 ### `font`
 
-A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's monospaced face, or `display`, the face of Bloom's big ramp steps, for a numeric size (`.font('96').font('display')`). On a `TextField` or a `TextEditor` it sets the words typed and the placeholder (`.font('24').font('mono')`: a code typed into a box of its own).
+A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's monospaced face, `display`, the face of Bloom's big ramp steps, for a numeric size (`.font('96').font('display')`), or `hand`, Bloom's handwritten face (Caveat), for the words a text sets apart (`Text(Text('Oxy, '), Text('now on TV').font(.hand))`, on a run of a text too). On a `TextField` or a `TextEditor` it sets the words typed and the placeholder (`.font('24').font('mono')`: a code typed into a box of its own).
 
 - Category: `text`, a text trait, inherited by the text inside, as SwiftUI's environment text style is
 - Parameters: [font](bloom-language-tokens.mdx#font)
@@ -667,7 +667,7 @@ A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's mon
 - Taken by: every node (universal), and [tabItem](bloom-language-nodes.mdx#tabitem)
 - Narrower on: [tabItem](bloom-language-nodes.mdx#tabitem) ([labelFont](bloom-language-tokens.mdx#labelfont))
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `font` tokens: `'large-title'`, `'display-1'`, `'display-2'`, `'display-3'`, `'display-4'`, `'title-1'`, `'title-2'`, `'title-3'`, `'headline'`, `'body'`, `'body-2'`, `'caption-1'`, `'caption-2'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'12.5'`, `'mono'`, `'display'`, `'system-mono'`, `'9'`, `'11'`, `'14'`, `'16'`, `'18'`, `'24'`, `'28'`, `'30'`, `'36'`, `'42'`, `'96'`
+- `font` tokens: `'large-title'`, `'display-1'`, `'display-2'`, `'display-3'`, `'display-4'`, `'title-1'`, `'title-2'`, `'title-3'`, `'headline'`, `'body'`, `'body-2'`, `'caption-1'`, `'caption-2'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'12.5'`, `'mono'`, `'display'`, `'system-mono'`, `'hand'`, `'9'`, `'11'`, `'14'`, `'16'`, `'18'`, `'24'`, `'28'`, `'30'`, `'36'`, `'42'`, `'96'`
 
 ### `weight`
 

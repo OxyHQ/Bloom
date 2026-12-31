@@ -77,4 +77,19 @@ describe("Bloom's faces", () => {
     expect(text.dataset.blFont).toBe('body');
     dispose();
   });
+
+  it('take the handwritten face from `.font(.hand)`, on a run of a text too, declared only where a page names it', () => {
+    // The root token is a part the build keeps for a bundle that names `'hand'` (the compiler's `prune_stylesheet`), so a page
+    // that never sets a text in it neither declares Caveat nor carries its file.
+    expect(STYLESHEET).toContain('/*needs:hand*/:where(:root){--bloom-font-hand:Caveat, cursive}');
+    const { host, dispose } = mounted(() =>
+      m$font(Text('Oxy, ', m$font(Text('now on TV'), 'hand')), 'title-1'),
+    );
+    const [headline, run] = [...host.querySelectorAll<HTMLElement>('.bl-text')];
+    expect(headline?.style.getPropertyValue('--bl-text-face')).toBe('');
+    expect(headline?.dataset.blFont).toBe('title-1');
+    expect(run?.style.getPropertyValue('--bl-text-face')).toBe('var(--bloom-font-hand)');
+    expect(run?.style.fontSize).toBe('');
+    dispose();
+  });
 });

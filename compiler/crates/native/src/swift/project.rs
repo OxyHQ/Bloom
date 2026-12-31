@@ -9,7 +9,7 @@
 //! <dir>/Sources/<Module>/*.swift the emitted code
 //! <dir>/BloomRuntime/            the runtime (Bloom, BloomTheme, BloomUI), copied
 //! <dir>/App/<Name>App.swift      `@main`: the package's `App` view in Bloom's theme
-//! <dir>/App/Fonts/*.ttf          Inter, BlomusModernus, JetBrains Mono (runtime/assets/fonts)
+//! <dir>/App/Fonts/*.ttf          Inter, BlomusModernus, JetBrains Mono, Caveat (runtime/assets/fonts)
 //! <dir>/App/bloom-localizable-*.json  the string catalogs, the package's and its `path:` dependencies',
 //!                                registered at launch by App/BloomCatalogs.swift
 //! ```
@@ -45,6 +45,7 @@ const FONTS: &[(&str, &[u8])] = &[
         "JetBrainsMono-Variable.ttf",
         include_bytes!("../../../../../runtime/assets/fonts/JetBrainsMono-Variable.ttf"),
     ),
+    ("Caveat-Variable.ttf", include_bytes!("../../../../../runtime/assets/fonts/Caveat-Variable.ttf")),
 ];
 fn write(path: &Path, text: &str) -> Result<(), String> {
     write_bytes(path, text.as_bytes())

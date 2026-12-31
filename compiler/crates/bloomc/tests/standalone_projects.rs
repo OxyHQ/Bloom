@@ -131,6 +131,7 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
         "BlomusModernus-Regular.ttf",
         "BlomusModernus-Bold.ttf",
         "JetBrainsMono-Variable.ttf",
+        "Caveat-Variable.ttf",
     ] {
         assert!(spec.contains(&format!("/* {name} in Resources */,")), "{name}");
         assert!(plist.contains(&format!("<string>{name}</string>")), "{name}");

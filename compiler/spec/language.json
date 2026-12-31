@@ -679,7 +679,7 @@
     "wordBreak": ["all", "words"],
     "textBoxTrim": ["cap"],
     "listMarker": ["disc", "decimal"],
-    "fontFamily": ["mono", "display", "system-mono"],
+    "fontFamily": ["mono", "display", "system-mono", "hand"],
     "cornerExtra": ["concentric", "infinite"],
     "zIndexExtra": ["auto"],
     "marginExtra": ["auto"],
