@@ -12,3 +12,7 @@ existing: unchanged
 - In generated Swift, a responsive stack keeps its own axis and spacing, a
   renderer registry can mention views, and optional JSON reads, rounded
   numbers and notification payloads keep their declared types.
+- A composer using `FileDrop(onTargetChange:)` on the web now builds on
+  iOS with the same child view. Native file selection stays with the picker.
+- Cards drawn by a chat or detail view now carry their header, title,
+  description, body and trailing actions into SwiftUI.
