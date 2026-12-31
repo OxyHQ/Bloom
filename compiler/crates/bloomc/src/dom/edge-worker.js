@@ -339,8 +339,14 @@ function createWorker(config) {
   /** The page's document: the edge's copy while it is fresh (or stale and being asked for again), else the origin's answer. */
   async function documentOf(request, url, ctx, env) {
     const cache = globalThis.caches?.default;
+    // The edge keeps the page, so only a request a page answers reads or writes the copy: one whose `Accept` takes HTML
+    // (or says nothing, or takes any type). An ActivityPub consumer asking for `/@user` (`application/activity+json`) is the
+    // origin's to answer (its redirect to the actor), never the page kept for the readers.
     const cacheable =
-      cache && !request.headers.has('authorization') && !request.headers.has('cookie');
+      cache &&
+      !request.headers.has('authorization') &&
+      !request.headers.has('cookie') &&
+      takesPage(request);
     const key = new Request(cacheKey(url));
     const ask = async () => {
       const found = classify(await askOrigin(request, url, env), request, url);
@@ -932,6 +938,12 @@ function finish(response, request, url) {
 /** Whether the last segment of `pathname` names a file: it has a dot (`/logo.png`, `/robots.txt`), as `bloom dev web` reads it. */
 function namesFile(pathname) {
   return (pathname.split('/').pop() ?? '').includes('.');
+}
+
+// Whether the page can answer `request`: its `Accept` takes HTML or any type, or is absent.
+function takesPage(request) {
+  const accept = (request.headers.get('accept') ?? '').toLowerCase();
+  return accept === '' || accept.includes('text/html') || accept.includes('*/*');
 }
 
 /** Whether `request` is a navigation (a browser opening the address, a crawler reading the page): its `Accept` takes HTML. */

@@ -704,6 +704,49 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
   assert.equal(purged.headers.get('x-bloom-edge-cache'), 'miss');
 });
 
+test("an ActivityPub request for a kept page is the origin's, never the copy kept for readers", async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        const hit = store.get(request.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+      async delete(request) {
+        return store.delete(request.url);
+      },
+    },
+  };
+  origin((_url, init) =>
+    new Headers(init?.headers).get('accept')?.includes('application/activity+json')
+      ? new Response(null, {
+          status: 302,
+          headers: { location: 'https://mention.org/ap/users/nate', vary: 'Accept' },
+        })
+      : parts(
+          { document: 'page', head: '<title>Nate</title>' },
+          { headers: { 'cache-control': 'public, max-age=60, s-maxage=300' } },
+        ),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const page = await worker.fetch(get('/@nate'), assets(), {});
+  assert.match(await page.text(), /<title[^>]*>Nate</);
+  assert.deepEqual([...store.keys()], ['https://mention.org/@nate']);
+  const actor = await worker.fetch(
+    get('/@nate', { accept: 'application/activity+json' }),
+    assets(),
+    {},
+  );
+  assert.equal(actor.status, 302);
+  assert.equal(actor.headers.get('location'), 'https://mention.org/ap/users/nate');
+  // The readers' copy is still there and still answers them.
+  const again = await worker.fetch(get('/@nate'), assets(), {});
+  assert.equal(again.headers.get('x-bloom-edge-cache'), 'hit');
+});
+
 test('a kept page the origin no longer lets the edge keep is dropped once it is asked again', async () => {
   const store = new Map();
   globalThis.caches = {
