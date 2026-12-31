@@ -1225,9 +1225,9 @@ impl Emitter<'_> {
             let ExprKind::Record(options) = &call.args[1].value.kind else {
                 return self.unsupported(span, "computed screen bottom toolbar options");
             };
-            let mut placement = "inset";
-            let mut keyboard = "hide";
-            let mut scroll_edge = "";
+            let mut placement = ".inset".to_string();
+            let mut keyboard = ".hide".to_string();
+            let mut scroll_edge = String::new();
             let mut tabs = String::new();
             for option in options {
                 let RecordEntry::Field { key, value } = option else {
@@ -1244,38 +1244,32 @@ impl Emitter<'_> {
                     tabs = format!(", tabs: {}", self.expr(value));
                     continue;
                 }
-                let choice = match &value.kind {
-                    ExprKind::Str { parts, .. } => match parts.as_slice() {
-                        [StrPart::Text(text)] => text.as_str(),
-                        _ => {
-                            return self
-                                .unsupported(value.span, "interpolated screen bottom toolbar options");
-                        }
-                    },
-                    ExprKind::ImplicitMember(member) => &member.name,
-                    _ => return self.unsupported(value.span, "computed screen bottom toolbar options"),
-                };
-                match (key.name.as_str(), choice) {
-                    ("placement", "inset" | "overlay") => placement = choice,
-                    // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (as on Android and the DOM).
-                    ("placement", "inline") => placement = "inset",
-                    ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
-                    ("scrollEdge", "soft") => scroll_edge = ", scrollEdge: .soft",
-                    ("scrollEdge", "always") => scroll_edge = ", scrollEdge: .always",
-                    ("scrollEdge", "softToolbar") => scroll_edge = ", scrollEdge: .softToolbar",
-                    ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
-                    ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
-                    _ => {
-                        return self.unsupported(
-                            value.span,
-                            format!("screen bottom toolbar option `{}: {choice}`", key.name),
-                        );
+                let (ty, fallback, slot) = match key.name.as_str() {
+                    "placement" => ("BloomBottomToolbarPlacement", "inset", &mut placement),
+                    "keyboard" => ("BloomBottomToolbarKeyboard", "hide", &mut keyboard),
+                    "scrollEdge" => ("Tokens.ScrollEdge", "auto", &mut scroll_edge),
+                    name => {
+                        return self
+                            .unsupported(value.span, format!("screen bottom toolbar option `{name}`"));
                     }
-                }
+                };
+                let choice = match crate::sheet::toolbar_choice(&key.name, value) {
+                    Ok(choice) => choice,
+                    Err(message) => return self.unsupported(value.span, message),
+                };
+                *slot = choice.render(
+                    &mut |e| self.expr(e),
+                    &|token| format!(".{token}"),
+                    &|value| format!("({ty}(rawValue: {value}) ?? .{fallback})"),
+                    false,
+                );
+            }
+            if !scroll_edge.is_empty() {
+                scroll_edge = format!(", scrollEdge: {scroll_edge}");
             }
             let bottom_toolbar = self.view_arg(&call.args[0].value, indent + 1);
             return format!(
-                "\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}{tabs}) {{\n{}{bottom_toolbar}\n{}}}",
+                "\n{}.bloomScreenBottomToolbar(placement: {placement}, keyboard: {keyboard}{scroll_edge}{tabs}) {{\n{}{bottom_toolbar}\n{}}}",
                 pad(indent),
                 pad(indent + 1),
                 pad(indent)

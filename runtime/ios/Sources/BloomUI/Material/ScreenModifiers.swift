@@ -508,6 +508,10 @@ extension Button {
   @_disfavoredOverload public func tint(_ tone: Tokens.Tone) -> Self { tint(Tokens.ButtonTint(rawValue: tone.rawValue) ?? .accent) }
 }
 
+/// The native safe area. A scoped import of SwiftUI.EdgeInsets is ambiguous
+/// with Foundation's NSEdgeInsets on macOS, even in a SwiftUI-only view.
+public typealias EdgeInsets = SwiftUI.EdgeInsets
+
 private struct SafeAreaInsetsKey: EnvironmentKey {
   static let defaultValue: EdgeInsets? = nil
 }

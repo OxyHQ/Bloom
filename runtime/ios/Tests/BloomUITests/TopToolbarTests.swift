@@ -63,6 +63,9 @@ import AppKit
 
 @MainActor private final class BottomToolbarState: ObservableObject {
   @Published var height: CGFloat = 44
+  @Published var placement = BloomBottomToolbarPlacement.overlay
+  @Published var keyboard = BloomBottomToolbarKeyboard.follow
+  @Published var edge = Tokens.ScrollEdge.none
 }
 
 private struct BottomToolbarProbe: NSViewRepresentable {
@@ -73,6 +76,51 @@ private struct BottomToolbarProbe: NSViewRepresentable {
   }
 }
 
+@MainActor private func toolbarDescendant<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+  if let item = view as? T { return item }
+  for child in view.subviews {
+    if let found = toolbarDescendant(type, in: child) { return found }
+  }
+  return nil
+}
+
+private struct ReadingAreaProbe: NSViewRepresentable {
+  final class Pane: NSView {}
+  func makeNSView(context: Context) -> Pane { Pane() }
+  func updateNSView(_ view: Pane, context: Context) {}
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: Pane) -> CGSize? {
+    proposal.replacingUnspecifiedDimensions()
+  }
+}
+
+@Test @MainActor func theInsetScreenProposesOnlyTheFreeHeightToTheReadingArea() throws {
+  _ = NSApplication.shared
+  let host = NSHostingView(rootView:
+    ReadingAreaProbe().bloomScreenBottomToolbar(placement: .inset, keyboard: .follow, scrollEdge: .soft) {
+      BottomToolbarProbe().frame(maxWidth: .infinity).frame(height: 126)
+    }
+  )
+  let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 700),
+    styleMask: [.borderless], backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
+  window.contentView = host
+  window.orderBack(nil)
+  defer { window.close() }
+
+  for height in [700.0, 445.0] {
+    window.setContentSize(NSSize(width: 390, height: height))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+    host.layoutSubtreeIfNeeded()
+    let content = try #require(toolbarDescendant(ReadingAreaProbe.Pane.self, in: host))
+    let bar = try #require(toolbarDescendant(NSButton.self, in: host))
+    let frame = content.convert(content.bounds, to: host)
+    let controls = bar.convert(bar.bounds, to: host)
+    #expect(abs(controls.height - 126) < 1)
+    #expect(abs(frame.height + controls.height - host.bounds.height) < 1)
+    #expect(frame.intersection(controls).height < 1)
+  }
+}
+
 private struct ScrollingWithBottomToolbar: View {
   @ObservedObject var state: BottomToolbarState
   var body: some View {
@@ -80,7 +128,7 @@ private struct ScrollingWithBottomToolbar: View {
       SwiftUI.Text("Transcript").frame(maxWidth: .infinity).frame(height: 1500)
     }
     .bloomTopToolbar(BloomUI.TopToolbar("Conversation").bloomScrollEdge(.none))
-    .bloomScreenBottomToolbar(placement: .overlay, keyboard: .follow, scrollEdge: .none) {
+    .bloomScreenBottomToolbar(placement: state.placement, keyboard: state.keyboard, scrollEdge: state.edge) {
       BottomToolbarProbe().frame(maxWidth: .infinity).frame(height: state.height)
     }
   }
@@ -101,23 +149,26 @@ private struct ScrollingWithBottomToolbar: View {
     RunLoop.main.run(until: Date().addingTimeInterval(0.09))
     host.layoutSubtreeIfNeeded()
   }
-  func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
-    if let item = view as? T { return item }
-    for child in view.subviews {
-      if let found = find(type, in: child) { return found }
-    }
-    return nil
-  }
 
   settle()
-  let scroll = try #require(find(NSScrollView.self, in: host))
-  let button = try #require(find(NSButton.self, in: host))
+  let scroll = try #require(toolbarDescendant(NSScrollView.self, in: host))
+  let button = try #require(toolbarDescendant(NSButton.self, in: host))
   #expect(button.bounds.height == 44)
   state.height = 82
   settle()
-  #expect(find(NSButton.self, in: host) === button)
-  #expect(find(NSScrollView.self, in: host) === scroll)
+  #expect(toolbarDescendant(NSButton.self, in: host) === button)
+  #expect(toolbarDescendant(NSScrollView.self, in: host) === scroll)
   #expect(button.bounds.height == 82)
+  // A welcome panel gives way to a thread when the first reply arrives.
+  // The keyboard is attached to the control, not the contents of the transcript.
+  for placement in [BloomBottomToolbarPlacement.inset, .overlay] {
+    state.placement = placement
+    state.keyboard = placement == .inset ? .visible : .follow
+    state.edge = .soft
+    settle()
+    #expect(toolbarDescendant(NSButton.self, in: host) === button)
+    #expect(toolbarDescendant(NSScrollView.self, in: host) === scroll)
+  }
   let rect = button.convert(button.bounds, to: host)
   #expect(host.bounds.contains(rect))
   #expect(min(abs(rect.minY - host.bounds.minY), abs(rect.maxY - host.bounds.maxY)) < 1)

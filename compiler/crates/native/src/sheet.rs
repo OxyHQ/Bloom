@@ -68,6 +68,25 @@ pub(crate) enum Chosen<'a> {
     Value(&'a Expr),
 }
 
+/// A screen toolbar takes the same tokens whether written literally or selected by a condition.
+/// On a native screen, inline has the same layout as inset. Normalize each leaf before emitting it.
+pub(crate) fn toolbar_choice<'a>(field: &str, expression: &'a Expr) -> Result<Chosen<'a>, String> {
+    let choices: &[(&str, &'static str)] = match field {
+        "placement" => &[("inset", "inset"), ("inline", "inset"), ("overlay", "overlay")],
+        "scrollEdge" => &[
+            ("auto", "auto"),
+            ("always", "always"),
+            ("none", "none"),
+            ("soft", "soft"),
+            ("softToolbar", "softToolbar"),
+        ],
+        "keyboard" => &[("hide", "hide"), ("visible", "visible"), ("follow", "follow")],
+        "foot" => &[("inset", "inset"), ("bleed", "bleed")],
+        _ => return Err(format!("unknown screen bottom toolbar option `{field}`")),
+    };
+    Chosen::parse(expression, choices, &format!("screen bottom toolbar `{field}`"))
+}
+
 impl<'a> Chosen<'a> {
     /// `e` as one of `tokens` (each written name and the name it is: `("full-screen", "fullScreen")`), or a condition between them.
     pub fn parse(e: &'a Expr, tokens: &[(&str, &'static str)], what: &str) -> Result<Self, String> {

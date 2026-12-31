@@ -101,8 +101,8 @@ extension View {
   public func bloomBadge(_ text: String?) -> some View { modifier(ToolbarBadge(text: text)) }
 }
 
-public enum BloomBottomToolbarPlacement { case inset, overlay }
-public enum BloomBottomToolbarKeyboard { case hide, visible, follow }
+public enum BloomBottomToolbarPlacement: String { case inset, overlay }
+public enum BloomBottomToolbarKeyboard: String { case hide, visible, follow }
 
 /// A screen's own bottom toolbar (`.bottomToolbar(view, options)`, a composer's Publish row): it stands in the app toolbar's place, which
 /// gives way to it (`tabs: true`, `{ tabs: true }`, keeps the tabs under it, Gemies' chat composer over its tab bar). A bar around a view
@@ -134,40 +134,30 @@ private struct ScreenBottomToolbarDock<Bar: View>: ViewModifier {
   }
 
   @ViewBuilder private func dock(_ content: Content) -> some View {
-    // A bar inside the screen's content is not the host's: only this one draws the host's toasts.
+    // Switching from the empty state to a scrolling conversation must not swap
+    // the subtree that owns the input connection. Both placements use the same
+    // system bar, with the content edge adapting independently of its controls.
     let screen = content.environment(\.bloomToastHost, nil)
-    switch placement {
-    case .inset:
-      // Propose the pane's width, but measure the bar at its natural height.
-      // A flexible search field can otherwise claim the entire scroll viewport.
-      SwiftUI.VStack(spacing: 0) {
-        screen.bloomInsetEdge(.bottom, enabled: showsBar && scrollEdge == .soft && !reduceTransparency)
-        visibleBar.fixedSize(horizontal: false, vertical: true)
-      }
-    case .overlay:
-      if #available(iOS 26.0, macOS 26.0, *) {
-        // The system extends the scroll view's own material up to the controls.
-        // The bar sets the end inset from its intrinsic height, including during IME changes.
-        screen
-          .safeAreaBar(edge: .bottom, spacing: 0) { visibleBar }
-          .scrollEdgeEffectStyle(.soft, for: .bottom)
-          .scrollEdgeEffectHidden(scrollEdge == .none || reduceTransparency, for: .bottom)
-      } else {
-        screen.safeAreaInset(edge: .bottom, spacing: 0) { visibleBar }
-      }
-    }
-  }
-
-  @ViewBuilder private func keyboarded(_ content: Content) -> some View {
-    switch keyboard {
-    case .visible: dock(content).ignoresSafeArea(.keyboard, edges: .bottom)
-    case .hide: dock(content).background(BloomKeyboardProbe(frame: $keyboardFrame, motion: nil))
-    case .follow: dock(content)
+    let inset = placement == .inset
+    let controls = visibleBar.fixedSize(horizontal: false, vertical: true)
+    if #available(iOS 26.0, macOS 26.0, *) {
+      screen
+        .safeAreaBar(edge: .bottom, spacing: 0) { controls }
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .scrollEdgeEffectHidden(scrollEdge == .none || reduceTransparency || (inset && scrollEdge != .soft), for: .bottom)
+    } else {
+      screen
+        .bloomInsetEdge(.bottom, enabled: inset && showsBar && scrollEdge == .soft && !reduceTransparency)
+        .safeAreaInset(edge: .bottom, spacing: 0) { controls }
     }
   }
 
   func body(content: Content) -> some View {
-    keyboarded(content)
+    dock(content)
+      .ignoresSafeArea(.keyboard, edges: keyboard == .visible ? .bottom : [])
+      .background {
+        if keyboard == .hide { BloomKeyboardProbe(frame: $keyboardFrame, motion: nil) }
+      }
       .preference(key: BloomToastBarDraws.self, value: toastHost != nil && showsBar)
       .onPreferenceChange(BloomBottomToolbarKey.self) { inner in
         let aside = inner.mode?.kind == .hidden

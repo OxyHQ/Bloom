@@ -10132,37 +10132,18 @@ impl<'a> Emitter<'a> {
                         if let ExprKind::Record(entries) = &options.value.kind {
                             for entry in entries {
                                 if let RecordEntry::Field { key, value } = entry {
-                                    let (field, ty, choices): (_, _, &[&str]) = match key.name.as_str() {
-                                        // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (the DOM's too).
-                                        "placement" if matches!(&value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(s)] if s == "inline")) =>
-                                        {
-                                            own.push(
-                                                "bottomToolbarPlacement = ChromePlacement.inset".to_string(),
-                                            );
-                                            continue;
-                                        }
-                                        "placement" => (
-                                            "bottomToolbarPlacement",
-                                            "ChromePlacement",
-                                            &["overlay", "inset"],
-                                        ),
-                                        "scrollEdge" => (
-                                            "bottomToolbarScrollEdge",
-                                            "ScrollEdge",
-                                            &["auto", "always", "none", "soft", "softToolbar"],
-                                        ),
-                                        // `foot: "bleed"`: the bar runs under the system's bottom bar and pads its own foot.
-                                        "foot" => ("bottomToolbarFoot", "ChromeFoot", &["inset", "bleed"]),
+                                    let (field, ty, fallback) = match key.name.as_str() {
+                                        "placement" => ("bottomToolbarPlacement", "ChromePlacement", "inset"),
+                                        "scrollEdge" => ("bottomToolbarScrollEdge", "ScrollEdge", "auto"),
+                                        "foot" => ("bottomToolbarFoot", "ChromeFoot", "inset"),
                                         // `scope: "panel"`: at the foot of the view's panel, which on a phone is its screen.
                                         "scope" => continue,
                                         // `role: "bar"`: the shell's bottom bar, which on the web reserves the edge above it and the page's clearance
                                         // (`nodes.css`). A phone's screen already keeps the room of the bar it measures; the reservation is the web shell's.
                                         "role" => continue,
-                                        "keyboard" => (
-                                            "bottomToolbarKeyboard",
-                                            "BottomToolbarKeyboard",
-                                            &["hide", "visible", "follow"],
-                                        ),
+                                        "keyboard" => {
+                                            ("bottomToolbarKeyboard", "BottomToolbarKeyboard", "hide")
+                                        }
                                         // `keyboardGap: 8`: the room the bar keeps from the keyboard it follows, in points.
                                         "keyboardGap" => {
                                             let gap = self.expr(value);
@@ -10184,27 +10165,24 @@ impl<'a> Emitter<'a> {
                                             continue;
                                         }
                                     };
-                                    let choice = match &value.kind {
-                                        ExprKind::Str { parts, .. } => match parts.as_slice() {
-                                            [StrPart::Text(s)] => Some(s.as_str()),
-                                            _ => None,
-                                        },
-                                        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
-                                        _ => None,
+                                    let choice = match crate::sheet::toolbar_choice(&key.name, value) {
+                                        Ok(choice) => choice,
+                                        Err(message) => {
+                                            self.unsupported(value.span, message);
+                                            continue;
+                                        }
                                     };
-                                    match choice {
-                                        Some(s) if choices.contains(&s) => {
-                                            own.push(format!("{field} = {ty}.{s}"))
-                                        }
-                                        Some(_) => {
-                                            self.unsupported(value.span, format!("unknown `{field}` option"));
-                                        }
-                                        None => {
-                                            // A bound String option is evaluated on recomposition.
-                                            let expression = self.expr(value);
-                                            own.push(format!("{field} = {ty}.valueOf({expression})"));
-                                        }
-                                    }
+                                    let value = choice.render(
+                                        &mut |e| self.expr(e),
+                                        &|token| format!("{ty}.{token}"),
+                                        &|value| if ty == "ChromePlacement" {
+                                            format!("(if ({value} == \"overlay\") ChromePlacement.overlay else ChromePlacement.inset)")
+                                        } else {
+                                            format!("(({value}).let {{ token -> {ty}.entries.firstOrNull {{ it.name == token }} ?: {ty}.{fallback} }})")
+                                        },
+                                        true,
+                                    );
+                                    own.push(format!("{field} = {value}"));
                                 } else {
                                     self.unsupported(
                                         entry.value().span,
