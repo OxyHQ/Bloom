@@ -165,6 +165,50 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     assert_eq!(view.matches("val recordingRow = recordingRow").count(), 3, "{view}");
 }
 
+/// Importing ChatComposer also puts its PortableComposer declaration in the program.
+/// That must not bypass the node path carrying the computed argument slots.
+#[test]
+fn an_imported_portable_composer_keeps_every_state() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let path = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("imported-composer");
+    let screen = path.join("Sources/Screen");
+    let composer = path.join("Sources/ChatComposer");
+    std::fs::create_dir_all(&screen).unwrap();
+    std::fs::create_dir_all(&composer).unwrap();
+    std::fs::write(
+        path.join("Package.bloom"),
+        r#"
+        let package = Package(name: "WithComposer", platforms: [.iOS(17), .android(26), .web],
+            targets: [.module("ChatComposer"), .module("Screen", dependencies: ["ChatComposer"])])
+    "#,
+    )
+    .unwrap();
+    for file in ["ComposerBar.bloom", "PortableComposer.bloom", "RecordingMeter.bloom"] {
+        std::fs::copy(root.join("../../../ui/Sources/ChatComposer").join(file), composer.join(file)).unwrap();
+    }
+    let ask = std::fs::read_to_string(root.join("tests/golden/composer_states.bloom")).unwrap();
+    // A caller can use the same editor for its own preview and a list of files.
+    let ask = ask.replace(
+        "attachments: files,",
+        r#"attachments: files, hasAttachments: recording, above: Text("Preview"),"#,
+    );
+    std::fs::write(screen.join("Ask.bloom"), format!("import ChatComposer\n{ask}")).unwrap();
+    let program = bloom_native::load(&path).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let files =
+        bloom_native::emit(&program, bloom_native::Target::KotlinCompose).unwrap_or_else(|p| panic!("{p:?}"));
+    let call = files.iter().find(|f| f.text.contains("fun Ask(")).expect("Ask screen");
+    for slot in [
+        "above = if (files.isNotEmpty())",
+        "ComposerTiles(",
+        "\"Preview\"",
+        "outside = { ComposerSuggestionRows(",
+        "recordingRow = (if (recording)",
+        "hasAttachments = files.isNotEmpty() || (recording)",
+    ] {
+        assert!(call.text.contains(slot), "{slot} missing in {}", call.text);
+    }
+}
+
 /// With files waiting the action is send, not the microphone: the composer hands the bar whether it holds attachments
 /// (`hasAttachments`), and the bar's three choices (the app's empty action, the microphone, a disabled send) read it.
 #[test]

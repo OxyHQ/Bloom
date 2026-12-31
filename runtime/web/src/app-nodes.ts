@@ -933,6 +933,9 @@ interface Suggestion {
 interface DeckOptions {
   readonly greeting: string;
   readonly subtitle?: string | null;
+  readonly heading?: Child;
+  readonly summary?: ((item: Suggestion) => Child) | null;
+  readonly detail?: ((item: Suggestion, choose: () => void) => Child) | null;
   readonly onSelect: (id: string) => unknown;
   readonly onReadingChange?: ((reading: boolean) => unknown) | null;
   /** Each new value folds the deck back to its top (the reading's close): a request, not a state. */
@@ -950,6 +953,44 @@ export function deckWheelTarget(at: number, delta: number, stop: number): number
   if (stop <= 0 || delta === 0) return null;
   if (delta > 0) return at < stop - 1 ? stop : null;
   return at > 0.5 && at <= stop + 1 ? 0 : null;
+}
+
+// The scroll host and click targets are the same for custom and default card content.
+function defaultDeckSummary(item: Suggestion): Child {
+  const symbol = el('span', 'bl-suggestion-symbol');
+  symbol.setAttribute('aria-hidden', 'true');
+  symbol.textContent = item.icon;
+  const lines = el('span', 'bl-suggestion-lines');
+  const strong = el('strong', '');
+  strong.textContent = item.title;
+  const preview = el('span', 'bl-suggestion-preview');
+  preview.textContent = item.body;
+  lines.append(strong, preview);
+  return [symbol, lines];
+}
+
+function defaultDeckDetail(item: Suggestion, choose: () => void): Child {
+  const ornament = el('span', 'bl-suggestion-ornament');
+  ornament.setAttribute('aria-hidden', 'true');
+  ornament.textContent = item.icon;
+  const head = el('div', 'bl-suggestion-title');
+  const h2 = el('h2', '');
+  h2.textContent = item.title;
+  head.append(h2);
+  const body = el('p', 'bl-suggestion-body');
+  body.textContent = item.body;
+  const action = el('div', 'bl-suggestion-action');
+  // The action is Bloom's Button (ADR 0015): outline in the accent, compact, its words and a chevron.
+  const chevron = el('span', 'bl-suggestion-chevron');
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.textContent = '›';
+  const button = Button(item.actionLabel, chevron);
+  button.$own!.style!('outline' as never);
+  button.$own!.size!('compact' as never);
+  button.$own!.tint!('accent' as never);
+  button.addEventListener('click', choose);
+  action.appendChild(button);
+  return [ornament, head, body, action];
 }
 
 /**
@@ -976,9 +1017,6 @@ export function SuggestionStack(
   });
   const column = el('div', 'bl-suggestion-column');
   const heading = el('header', 'bl-suggestion-heading');
-  const title = el('h1', '');
-  const subtitle = el('p', '');
-  heading.append(title, subtitle);
   column.appendChild(heading);
   // The top snap position of the opening (`nodes.css`): the page rests here or at the stop, never between.
   const home = el('div', 'bl-suggestion-home');
@@ -1059,7 +1097,7 @@ export function SuggestionStack(
     },
     { passive: false },
   );
-  const choose = (id: string) => void $v(options).onSelect(id);
+  let readingChange: DeckOptions['onReadingChange'];
   // `onReadingChange`: whether the first card's leading edge has scrolled out of the scroller, as on the native apps (`SuggestionStack.kt`,
   // `SuggestionStack.swift`), so a screen can change its toolbar while the cards are read. An observer on the stage's top mark says when it
   // crosses: nothing runs as the page scrolls. Leaving the page ends the reading.
@@ -1067,7 +1105,7 @@ export function SuggestionStack(
   const tell = (now: boolean) => {
     if (now === reading) return;
     reading = now;
-    void $v(options).onReadingChange?.(now);
+    void readingChange?.(now);
   };
   const sight =
     typeof IntersectionObserver === 'function'
@@ -1087,74 +1125,54 @@ export function SuggestionStack(
   // `foldRequest`: a new value folds the deck back to its top, the way the page opened (the reading's close, a toolbar's button).
   let folds: number | null | undefined;
   bind(options, (given) => {
-    if (folds !== undefined && given.foldRequest !== folds) glide(0);
+    readingChange = given.onReadingChange;
+    if (folds !== undefined && (given.foldRequest ?? null) !== folds) glide(0);
     folds = given.foldRequest ?? null;
-    title.textContent = given.greeting;
-    subtitle.textContent = given.subtitle ?? '';
-    subtitle.hidden = !given.subtitle;
-  });
-  bind(cards, (given) => {
-    const items = given ?? [];
-    list.replaceChildren();
-    stage.hidden = items.length === 0;
-    e.toggleAttribute('data-has-items', items.length > 0);
-    onPage = items.length > 0;
-    placeDeck();
-    items.forEach((item, index) => {
-      const row = el('div', 'bl-suggestion-item');
-      row.style.setProperty('--deck-depth', String(Math.min(index, 2)));
-      row.style.setProperty('--deck-row-end', String(index + 2));
-      row.style.zIndex = String(items.length - index);
-      const card = el('div', 'bl-suggestion-card');
-      card.setAttribute('data-bloom-surface', '');
-      card.setAttribute('role', 'article');
-      const shell = el('div', 'bl-suggestion-shell');
-      const crop = el('div', 'bl-suggestion-crop');
-      const detail = el('div', 'bl-suggestion-detail');
-      // The open card (the web's `alia-welcome`): the ornament over the title, the text, and the action as a small outline pill.
-      const ornament = el('span', 'bl-suggestion-ornament');
-      ornament.setAttribute('aria-hidden', 'true');
-      ornament.textContent = item.icon;
-      const head = el('div', 'bl-suggestion-title');
-      const h2 = el('h2', '');
-      h2.textContent = item.title;
-      head.append(h2);
-      const body = el('p', 'bl-suggestion-body');
-      body.textContent = item.body;
-      const action = el('div', 'bl-suggestion-action');
-      // The action is Bloom's Button (ADR 0015): outline in the accent, compact, its words and a chevron.
-      const chevron = el('span', 'bl-suggestion-chevron');
-      chevron.setAttribute('aria-hidden', 'true');
-      chevron.textContent = '›';
-      const button = Button(item.actionLabel, chevron);
-      button.$own!.style!('outline' as never);
-      button.$own!.size!('compact' as never);
-      button.$own!.tint!('accent' as never);
-      button.addEventListener('click', () => choose(item.id));
-      action.appendChild(button);
-      detail.append(ornament, head, body, action);
-      crop.appendChild(detail);
-      shell.appendChild(crop);
-      card.appendChild(shell);
-      const summary = el(index === 0 ? 'button' : 'div', 'bl-suggestion-summary');
-      const symbol = el('span', 'bl-suggestion-symbol');
-      symbol.setAttribute('aria-hidden', 'true');
-      symbol.textContent = item.icon;
-      const lines = el('span', 'bl-suggestion-lines');
-      const strong = el('strong', '');
-      strong.textContent = item.title;
-      const preview = el('span', 'bl-suggestion-preview');
-      preview.textContent = item.body;
-      lines.append(strong, preview);
-      summary.append(symbol, lines);
-      if (summary instanceof HTMLButtonElement) {
-        summary.type = 'button';
-        summary.setAttribute('aria-label', `${item.title}. ${item.body}`);
-        summary.addEventListener('click', () => (items.length === 1 ? choose(item.id) : open()));
-      } else summary.setAttribute('aria-hidden', 'true');
-      card.appendChild(summary);
-      row.appendChild(card);
-      list.appendChild(row);
+    heading.replaceChildren();
+    if (given.heading != null) {
+      insert(heading, given.heading);
+    } else {
+      const title = el('h1', '');
+      const subtitle = el('p', '');
+      title.textContent = given.greeting;
+      subtitle.textContent = given.subtitle ?? '';
+      subtitle.hidden = !given.subtitle;
+      heading.append(title, subtitle);
+    }
+    bind(cards, (rows) => {
+      const items = rows ?? [];
+      list.replaceChildren();
+      stage.hidden = items.length === 0;
+      e.toggleAttribute('data-has-items', items.length > 0);
+      onPage = items.length > 0;
+      placeDeck();
+      items.forEach((item, index) => {
+        const row = el('div', 'bl-suggestion-item');
+        row.style.setProperty('--deck-depth', String(Math.min(index, 2)));
+        row.style.setProperty('--deck-row-end', String(index + 2));
+        row.style.zIndex = String(items.length - index);
+        const card = el('div', 'bl-suggestion-card');
+        card.setAttribute('data-bloom-surface', '');
+        card.setAttribute('role', 'article');
+        const shell = el('div', 'bl-suggestion-shell');
+        const crop = el('div', 'bl-suggestion-crop');
+        const detail = el('div', 'bl-suggestion-detail');
+        const choose = () => void given.onSelect(item.id);
+        insert(detail, (given.detail ?? defaultDeckDetail)(item, choose));
+        crop.appendChild(detail);
+        shell.appendChild(crop);
+        card.appendChild(shell);
+        const summary = el(index === 0 ? 'button' : 'div', 'bl-suggestion-summary');
+        insert(summary, (given.summary ?? defaultDeckSummary)(item));
+        if (summary instanceof HTMLButtonElement) {
+          summary.type = 'button';
+          summary.setAttribute('aria-label', `${item.title}. ${item.body}`);
+          summary.addEventListener('click', items.length === 1 ? choose : open);
+        } else summary.setAttribute('aria-hidden', 'true');
+        card.appendChild(summary);
+        row.appendChild(card);
+        list.appendChild(row);
+      });
     });
   });
   return e;

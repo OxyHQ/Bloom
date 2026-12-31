@@ -425,16 +425,15 @@ private class ScreenLensPlacement(
     scratch.reset()
     if (plate.findRootCoordinates() === from.findRootCoordinates()) {
       plate.transformFrom(from, scratch)
-      // On returning a graphics layer to identity, Compose can keep its previous inverse.
-      // Check the origin and only then rebuild the full transform in the opposite direction.
-      if (chrome) {
-        val at = plate.localPositionOf(from, Offset.Zero)
-        val mapped = scratch.map(Offset.Zero)
-        if (kotlin.math.abs(at.x - mapped.x) > 0.01f || kotlin.math.abs(at.y - mapped.y) > 0.01f) {
-          scratch.reset()
-          from.transformFrom(plate, scratch)
-          scratch.invert()
-        }
+      // When a layer returns to identity, Compose can keep its previous inverse.
+      // Cards move inside the scroller just as toolbar controls move above it.
+      // Only rebuild the transform when the measured origin disagrees.
+      val at = plate.localPositionOf(from, Offset.Zero)
+      val mapped = scratch.map(Offset.Zero)
+      if (kotlin.math.abs(at.x - mapped.x) > 0.01f || kotlin.math.abs(at.y - mapped.y) > 0.01f) {
+        scratch.reset()
+        from.transformFrom(plate, scratch)
+        scratch.invert()
       }
     } else {
       // A plate in a composition of its own (a menu's trigger, hosted in a view the glass menu anchors to) shares no hierarchy

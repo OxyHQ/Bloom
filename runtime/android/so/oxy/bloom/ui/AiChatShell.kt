@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -72,6 +71,7 @@ fun AiChatShell(
   // The page is the window's own colour, not the page fill (a flat shell's: BloomUI's `AppShell(presentation: .flat)`), as the DOM's
   // `.bl-chat-shell[data-plain]` draws it: the theme's background in both schemes.
   plain: Boolean = false,
+  drawerOnly: Boolean = false,
 ) {
   var internal by rememberSaveable { mutableStateOf(false) }
   val open = navOpen?.get?.invoke() ?: internal
@@ -95,7 +95,7 @@ fun AiChatShell(
   val inFront = LocalBackInFront.current
   val outerVisible = LocalLayerVisible.current
   BoxWithConstraints(modifier.fillMaxSize().clipToBounds().background(background)) {
-    val wide = maxWidth >= 1024.dp
+    val wide = !drawerOnly && maxWidth >= 1024.dp
     val docked = when {
       sidebarCollapsed -> collapsedSidebarWidth
       rail != null -> railWidth ?: sidebarWidth
@@ -221,7 +221,7 @@ fun AiChatShell(
         }
       }
     }
-    Box(gesture.fillMaxSize().nestedScroll(reveal)) {
+    Box(gesture.fillMaxSize().dragNestedScroll(reveal)) {
       if (wide || open || prepared || showRows) {
         val available = wide || open
         val accessibility = if (available) Modifier.semantics { if (!wide) dismiss { close(); true } }

@@ -79,7 +79,7 @@ Declare a destructive command with `destructive: true`.
 
 | Workflow | Start with | What stays in the app |
 | --- | --- | --- |
-| Chat or an assistant | [ConversationBar](/docs/bloom/main/conversation), [Composer](/docs/bloom/main/composer-panel) | Draft, suggestions, send and retry |
+| Chat or an assistant | [ConversationScreen, ConversationMessage and ConversationEditor](/docs/bloom/main/conversation) | Draft, suggestions, send and retry |
 | Inbox and reader | [MailRow and MailMessage](/docs/bloom/main/mail) | Mailbox, selection, sender data and actions |
 | Social feed | [StoriesTray](/docs/bloom/main/stories) | Users, seen state and a deliberate choice of `.xl` on Home |
 | Photos and attachments | [Gallery](/docs/bloom/main/gallery-panel), [media parts](/docs/bloom/main/media-parts) | Media IDs, sources and permissions |
@@ -90,6 +90,11 @@ An SDK such as Gemies can provide a feature on top of these surfaces. Import its
 launcher in the consumer. Place the composer's suggestions in its own column and
 let the composer own keyboard insets. Keep changes to geometry or gesture handling
 in the shared layer and cover them there.
+
+In an assistant, put the underlay on the screen that contains the deck and the
+bottom toolbar. Keep one editor as prompts give way to messages. Verify that
+the first keystroke preserves its focus, that clearing the draft leaves the
+sheet in place, and that the background reaches the keyboard in both states.
 
 For Ask Alia, mount `AskAliaPresentation()` once in the root that configures
 `AskAlia.shared`. Put `AskAliaButton` in the toolbar. All entry points share

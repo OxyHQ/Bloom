@@ -75,48 +75,46 @@ public struct ConversationInput: View {
     voice.begin()
   }
 
+  private func attachmentButton() -> View? {
+    if let label = closeToolLabel {
+      Button(Icon(.close))
+      .shape(.circle)
+      .style(.glass)
+      .label(label)
+      .onPress { onCloseTool() }
+      .keyboardShortcut("Escape")
+    } else if let actions = media {
+      CameraSheet(presented: $camera, onCapture: actions.capture) {
+        Menu(Button(Icon(.add)).shape(.circle).style(.glass).label(labels.attach)) {
+          Item(labels.camera).icon(.camera).disabled(actions.atLimit).onPress { camera = true }
+          Item(labels.photos).icon(.image).onPress { actions.photos() }
+          Item(labels.files).icon(.folder).disabled(actions.atLimit).onPress { actions.files() }
+        }
+        .menuStyle(.prominent)
+        .label(labels.attach)
+        .disabled(busy || (actions.atLimit && !actions.canEditPhotos))
+      }
+    }
+  }
+
   private func field() -> some View {
     if voice.phase != .idle, let media {
       ConversationVoiceControls(session: voice, labels: labels, send: media.sendVoice)
     } else {
-      IslandRow {
-        if let label = closeToolLabel {
-          Button(Icon(.close))
-          .shape(.circle)
-          .style(.glass)
-          .label(label)
-          .onPress { onCloseTool() }
-          .keyboardShortcut("Escape")
-        } else if let actions = media {
-          CameraSheet(presented: $camera, onCapture: actions.capture) {
-            Menu(Button(Icon(.add)).shape(.circle).style(.glass).label(labels.attach)) {
-              Item(labels.camera).icon(.camera).disabled(actions.atLimit).onPress { camera = true }
-              Item(labels.photos).icon(.image).onPress { actions.photos() }
-              Item(labels.files).icon(.folder).disabled(actions.atLimit).onPress { actions.files() }
-            }
-            .menuStyle(.prominent)
-            .label(labels.attach)
-            .disabled(busy || (actions.atLimit && !actions.canEditPhotos))
-          }
-        }
-        ChatComposer(
-          $draft,
-          {
-            placeholder: placeholder,
-            autoFocus: reply != none,
-            onEditorFocus: { active in onEditorFocus(active) },
-            onSend: { text in if !busy { onSend(text) } },
-            layout: "pill",
-            busy: busy,
-            hasAttachments: hasAttachments,
-            above: previews,
-            sendLabel: sendLabel,
-            microphoneLabel: labels.record,
-            onMicPress: media != none ? { startRecording() } : none,
-            maxLines: 5,
-          },
-        )
-      }
+      ConversationEditor(
+        draft: $draft,
+        placeholder: placeholder,
+        sendLabel: sendLabel,
+        microphoneLabel: labels.record,
+        onSend: onSend,
+        onMicrophone: media != none ? { startRecording() } : none,
+        busy: busy,
+        autoFocus: reply != none,
+        onEditorFocus: onEditorFocus,
+        leading: attachmentButton(),
+        hasAttachments: hasAttachments,
+        previews: previews,
+      )
     }
   }
 

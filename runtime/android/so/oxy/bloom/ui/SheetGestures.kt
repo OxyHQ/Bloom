@@ -1,6 +1,8 @@
 package so.oxy.bloom.ui
 
 import android.view.Window
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -8,9 +10,46 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Velocity
+
+/**
+ * Compose marks caret and keyboard relocation (ContentInViewNode) as UserInput too.
+ * Only hand leftover scroll to a pull gesture while a pointer is dragging inside
+ * this surface. Keep fling callbacks after lift so a real drag can settle.
+ */
+private class DragScroll(private val child: NestedScrollConnection) : NestedScrollConnection by child {
+  var dragging = false
+
+  override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+    if (dragging) child.onPreScroll(available, source) else Offset.Zero
+
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+    if (dragging) child.onPostScroll(consumed, available, source) else Offset.Zero
+}
+
+@Composable @androidx.compose.ui.UiComposable
+internal fun Modifier.dragNestedScroll(connection: NestedScrollConnection): Modifier {
+  val scroll = remember(connection) { DragScroll(connection) }
+  return nestedScroll(scroll).pointerInput(scroll) {
+    awaitEachGesture {
+      val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      try {
+        do {
+          val event = awaitPointerEvent(PointerEventPass.Initial)
+          if (!scroll.dragging) {
+            val point = event.changes.firstOrNull { it.id == start.id } ?: break
+            scroll.dragging = (point.position - start.position).getDistance() >= viewConfiguration.touchSlop
+          }
+        } while (event.changes.any { it.pressed })
+      } finally {
+        scroll.dragging = false
+      }
+    }
+  }
+}
 
 /** A sheet takes downward distance its scrollable child did not consume. An upward drag first
  * returns a displaced sheet to rest; the child owns scrolling through the rest of its content. */
@@ -50,7 +89,7 @@ internal fun Modifier.sheetDragging(
       }
     }
   }
-  return nestedScroll(connection).pointerInput(Unit) {
+  return dragNestedScroll(connection).pointerInput(Unit) {
     val tracker = VelocityTracker()
     detectVerticalDragGestures(
       onDragStart = { tracker.resetTracking() },

@@ -142,6 +142,31 @@ test("a sheet that holds a screen: the grabber is the first member of that scree
   }
 });
 
+test('a filling sheet gives a soft inset composer and its welcome one continuous, bounded surface', () => {
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-fill .bl-sheet-content>.bl-underlaid::before{content:none}',
+  );
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-fill.bl-sheet-own-scroll .bl-sheet-content>.bl-underlaid>.bl-underlay{position:static;align-self:stretch;height:auto;margin:0}',
+  );
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-fill .bl-bottom-toolbar-screen[data-bottom-toolbar-placement=inset][data-bottom-toolbar-scroll-edge=soft]>.bl-screen-bottom-toolbar{background-color:transparent}',
+  );
+});
+
+test('a deck in a bounded sheet keeps its own scroll timeline above a measured bottom toolbar', () => {
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-fill.bl-sheet-own-scroll .bl-scroll.bl-suggestion-deck{min-height:0;overflow-y:auto;--deck-header: var(--bl-reading-top, 0px)}',
+  );
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-own-scroll .bl-bottom-toolbar-screen[data-bottom-toolbar-placement=inset] .bl-suggestion-deck{--deck-foot: 0px}',
+  );
+  expect(STYLESHEET).toContain(
+    '.bl-sheet-root:not(.bl-sheet-own-scroll) .bl-suggestion-deck{container-type:normal;scroll-timeline:none;overflow-x:clip}',
+  );
+  expect(STYLESHEET).not.toContain('.bl-sheet-root .bl-suggestion-deck{container-type:normal;');
+});
+
 test('a sheet with no toolbar of its own shows just the grabber, in its bare TopToolbar: no title, no close, no row', async () => {
   const sheet = present(() => BottomSheet(Text('Copy link')));
   try {

@@ -24,6 +24,7 @@ public struct AiChatShell<Content: View>: View {
   private let collapsed: Bool
   private let collapsedWidth: Double
   private let closeLabel: String?
+  private let drawerOnly: Bool
   private var externalOpen: Binding<Bool>?
   private var paintsContent = true
   @State private var localOpen = false
@@ -37,7 +38,8 @@ public struct AiChatShell<Content: View>: View {
               mobileSidebar: (() -> AnyView)? = nil, sidebarWidth: Double = 260,
               sidebarCollapsed: Bool = false, collapsedSidebarWidth: Double = 80,
               closeLabel: String? = nil, rail: (() -> AnyView)? = nil, railWidth: Double? = nil,
-              pageMaxWidth: Double? = nil, paneGap: Double? = nil, plain: Bool = false) {
+              pageMaxWidth: Double? = nil, paneGap: Double? = nil, plain: Bool = false,
+              drawerOnly: Bool = false) {
     // A rail, its width, the page's widest and the gap between panes are a wide window's (768 and up, a docked sidebar beside the
     // page): a phone draws the drawer, so they change nothing here yet. `plain` (a flat shell's page in the window's own colour) is
     // what this page always is: the theme's background.
@@ -49,6 +51,7 @@ public struct AiChatShell<Content: View>: View {
     self.collapsed = sidebarCollapsed
     self.collapsedWidth = collapsedSidebarWidth
     self.closeLabel = closeLabel
+    self.drawerOnly = drawerOnly
   }
 
   public func navOpen(_ open: Binding<Bool>) -> Self {
@@ -98,7 +101,7 @@ public struct AiChatShell<Content: View>: View {
   public var body: some View {
     let open = externalOpen ?? $localOpen
     GeometryReader { area in
-      let size = ChatSidebarGeometry(width: area.size.width, desktop: sidebar != nil,
+      let size = ChatSidebarGeometry(width: area.size.width, desktop: sidebar != nil && !drawerOnly,
                                      expanded: sidebarWidth, collapsed: collapsedWidth, isCollapsed: collapsed)
       let hasSidebar = sidebar != nil || mobileSidebar != nil
       let shown = hasSidebar && open.wrappedValue && !size.persistent

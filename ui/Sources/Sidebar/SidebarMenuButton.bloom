@@ -47,3 +47,20 @@ public struct SidebarMenuButton: View {
     }
   }
 }
+
+/// Closes a shell's reveal drawer. Use the same glass treatment and target as
+/// the collapse control at the corresponding position in a docked sidebar.
+public struct SidebarCloseButton: View {
+  public let label: String
+  public let onPress: () -> Void
+
+  public var body: some View {
+    Button(icon: .close, label: label)
+    .style(.glass)
+    .tint(.neutral)
+    .size(.regular)
+    .shape(.circle)
+    .iconOnly()
+    .onPress { onPress() }
+  }
+}

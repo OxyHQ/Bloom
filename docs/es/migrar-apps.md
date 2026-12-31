@@ -44,7 +44,10 @@ pruebas locales y la aplicación publicada pueden ir a ritmos distintos.
 - **Navegación.** Monta el contenedor y las barras una vez alrededor de las pestañas.
   El router gestiona Volver en el detalle. Cerrar corresponde a una presentación modal.
   Usa [ThreadPanels](../../ui/Sources/AppShell/ThreadPanels.bloom) para lista y lector.
-  El espacio entre paneles se decide en cada composición.
+  Si hay lista y lector, pasa `keepRail: threadSplit()` a `AppShell` con `rail` y
+  `scroll: .bounded`. En una sola columna, `drawer: .reveal` desplaza la página
+  para descubrir el menú. Conecta `SidebarMenuButton` y `SidebarCloseButton` al
+  mismo estado. El espacio entre paneles se decide en cada composición.
 - **Barras.** Define las acciones con [ToolbarActions](../toolbar-actions.mdx).
   Cada acción tiene identidad, etiqueta, prioridad, grupo y función. Bloom mide
   el espacio del panel y pasa las acciones que no caben a Más. Una fila manual
@@ -54,8 +57,12 @@ pruebas locales y la aplicación publicada pueden ir a ritmos distintos.
   `.environment(adaptiveGalleries, true)` en el padre compartido. El tema de una guía
   debe incluir las barras y el cuerpo. Respeta las áreas seguras y evita añadir un
   segundo fondo o degradado a una barra.
-- **Conversación.** Usa [ConversationBar](../conversation.mdx) y el compositor de
-  Bloom. Las sugerencias y el borrador comparten columna. En Gemies usa
+- **Conversación.** Usa [ConversationScreen](../conversation.mdx), `ConversationMessage`
+  y `ConversationBar`. `ConversationInput` añade cámara y notas de voz sobre
+  `ConversationEditor`. En un asistente usa el mismo editor con `dictation`,
+  `suggestions` y `onChoose`. Conserva el campo montado al pasar de la bienvenida
+  al hilo. Aplica `.underlay(…)` a la pantalla que contiene la barra inferior para
+  que el fondo llegue hasta el borde al abrir el teclado. En Gemies usa
   [AskAliaButton](https://github.com/OxyHQ/Gemies/blob/bloom/packages/sdk/bloom/components/ask-alia/AskAliaButton.bloom)
   con `compact: true` en la barra. Monta [AskAliaPresentation](https://github.com/OxyHQ/Gemies/blob/bloom/packages/sdk/bloom/components/ask-alia/AskAliaSheet.bloom)
   una vez en la raíz y configura `AskAlia.shared` para la cuenta activa. Si la app necesita

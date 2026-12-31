@@ -33,6 +33,8 @@ public struct ConversationMessage: View {
   public var onPortrait: (() -> Void)? = none
   public let text: String
   public var quote: String = ""
+  public var quoteAuthor: String = ""
+  public var onQuote: (() -> Void)? = none
   /// Additional content within the text balloon, such as a voice note.
   public var inlineContent: (() -> View)? = none
   /// Media without the padding of a balloon, such as a photograph.
@@ -43,14 +45,22 @@ public struct ConversationMessage: View {
   public let menuLabel: String
   public let actions: [MessageMenuAction]
   public let selection: ItemSelection
+  /// A still-streaming or queued line has no selectable identity in the saved history.
+  public var selectable: Bool = true
   @Binding public var menu: String
   public var reactions: [String] = []
   public var reaction: String = ""
+  /// Distinct reactions already on a turn, independently of the choices in its menu.
+  public var reactionMarks: [String] = []
+  /// Accessible name of the pointer shortcut to the same menu as long press.
+  public var moreLabel: String = ""
   public var reactionLabel: String = ""
   public var editReactionLabel: String = ""
   public var picker: MessageReactionPicker? = none
   public var onReact: ((String) -> Void)? = none
   public var onOpen: (() -> Void)? = none
+
+  @State private var hovering = false
 
   private func present(_ visible: Bool) {
     if visible { menu = key } else if menu == key { menu = "" }
@@ -66,7 +76,13 @@ public struct ConversationMessage: View {
         ThreadJumboEmoji(words: text, count: jumbo)
       } else if !text.isEmpty || !quote.isEmpty || inlineContent != none {
         MessageBalloon(mine: mine, tail: endsRun && media == none) {
-          if !quote.isEmpty { Text(quote).font(.body2).lineLimit(1).opacity("85") }
+          if !quote.isEmpty {
+            if let onQuote {
+              ThreadQuote(sender: quoteAuthor, preview: quote, mine: mine, onPress: onQuote)
+            } else {
+              Text(quote).font(.body2).lineLimit(1).opacity("85")
+            }
+          }
           if !text.isEmpty { Text(text).font(.headline).weight(.regular) }
           if let inlineContent { inlineContent() }
         }
@@ -102,24 +118,28 @@ public struct ConversationMessage: View {
         .padding(.leading, .lg)
         .opacity(menu == key ? .transparent : .opaque)
       }
-      MessageContextMenu(
-        content(),
-        actions,
-        {
-          label: menuLabel,
-          reactionLabel: reactionLabel,
-          speaker: !mine && endsRun ? portrait : none,
-          reactions: reactions,
-          selected: reaction,
-          selection: selecting ? marked : none,
-          picker: picker,
-          mine: mine,
-          onReact: onReact,
-          onOpen: selecting ? { selection.toggle(key) } : onOpen,
-        },
-      )
-      .label(label)
-      .presented(Binding(get: (menu == key), set: { visible in present(visible) }))
+      if !selectable && actions.isEmpty && onReact == none && onOpen == none {
+        content().label(label)
+      } else {
+        MessageContextMenu(
+          content(),
+          actions,
+          {
+            label: menuLabel,
+            reactionLabel: reactionLabel,
+            speaker: !mine && endsRun ? portrait : none,
+            reactions: reactions,
+            selected: reaction,
+            selection: selecting ? marked : none,
+            picker: picker,
+            mine: mine,
+            onReact: onReact,
+            onOpen: selecting ? { selection.toggle(key) } : onOpen,
+          },
+        )
+        .label(label)
+        .presented(Binding(get: (menu == key), set: { visible in present(visible) }))
+      }
     }
     .padding(.top, reaction.isEmpty || !author.isEmpty ? .none : .lg)
     .padding(mine ? .leading : .trailing, .xxl)
@@ -140,7 +160,25 @@ public struct ConversationMessage: View {
   }
 
   public var body: some View {
-    let selecting = !selection.ids.isEmpty
+    if !moreLabel.isEmpty && !actions.isEmpty && selection.ids.isEmpty {
+      ThreadHoverFrame(
+        onHover: { over in hovering = over },
+        inner: line().overlay(
+          Group {
+            if hovering && menu != key {
+              ThreadIconButton(kind: "more", label: moreLabel, onPress: { present(true) })
+            }
+          },
+          mine ? .leading : .trailing,
+        ),
+      )
+    } else {
+      line()
+    }
+  }
+
+  private func messageLine() -> some View {
+    let selecting = selectable && !selection.ids.isEmpty
     let marked = selection.ids.contains(key)
     let beforeBubble: Space = !author.isEmpty ? .xl : (reaction.isEmpty ? .none : .lg)
     VStack(alignment: .center, spacing: .sm) {
@@ -153,6 +191,9 @@ public struct ConversationMessage: View {
         selectionControl: { MessageSelectionMark(marked: marked).padding(.top, beforeBubble) },
         portrait: { speaker() },
       ) { message(selecting, marked) }
+      if !reactionMarks.isEmpty {
+        ThreadReactions(reactions: reactionMarks, mine: mine, label: editReactionLabel, onReact: selecting ? none : onReact)
+      }
       if let footer { footer() }
     }
     .padding(.horizontal, .lg)
@@ -164,7 +205,14 @@ public struct ConversationMessage: View {
     .keyframes(mine ? OUTGOING_LIFT : INCOMING_LIFT, entering)
     .keyframes(BUBBLE_GROW, entering)
     .keyframes(BUBBLE_APPEAR, entering)
-    .selectionItem(key)
+  }
+
+  private func line() -> some View {
+    if selectable {
+      messageLine().selectionItem(key)
+    } else {
+      messageLine()
+    }
   }
 }
 
@@ -195,7 +243,7 @@ public func conversationMessageActions(
   reply: (() -> Void)? = none,
   copy: (() -> Void)? = none,
   extra: [MessageMenuAction] = [],
-  select: () -> Void,
+  select: (() -> Void)?,
 ) -> [MessageMenuAction] {
   var actions: [MessageMenuAction] = []
   if let reply {
@@ -212,7 +260,7 @@ public func conversationMessageActions(
       ),
     )
   }
-  return actions +
-    extra +
-    [MessageMenuAction(label: words.select, icon: .checkboxCircleLine, onPress: select)]
+  actions = actions + extra
+  if let select { actions.append(MessageMenuAction(label: words.select, icon: .checkboxCircleLine, onPress: select)) }
+  return actions
 }

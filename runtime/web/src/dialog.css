@@ -340,6 +340,26 @@
   flex: 1 0 auto;
   min-width: 0;
 }
+/* A filled sheet assigns its own height. An underlay's full-window spacer
+   would add the grabber and the sheet's top gap to the scrolling range. */
+.bl-sheet-fill .bl-sheet-content > .bl-underlaid::before {
+  content: none;
+}
+/* The body is a bounded grid when the screen owns its scrolling. Its underlay
+   covers the same cell as the screen, including the reserved toolbar. */
+.bl-sheet-fill.bl-sheet-own-scroll .bl-sheet-content > .bl-underlaid > .bl-underlay {
+  position: static;
+  align-self: stretch;
+  height: auto;
+  margin: 0;
+}
+/* An inset soft edge already reserves the controls and feathers the viewport.
+   Keep the sheet's material continuous under the bar. */
+.bl-sheet-fill
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="inset"][data-bottom-toolbar-scroll-edge="soft"]
+  > .bl-screen-bottom-toolbar {
+  background-color: transparent;
+}
 /* The sheet already keeps the device's bottom inset under its panel: a screen's bottom toolbar in it keeps only its own 12 of clearance, not the
    inset a second time (a page's bar pads the inset itself, `nodes.css`). */
 .bl-sheet-root .bl-screen-bottom-toolbar {
@@ -347,18 +367,50 @@
 }
 /* A welcome deck in a sheet scrolls with the screen it is in, as on the page: the sheet's body is its scroller, its timeline and its snap, and
    the room it opens in is the body's (a sheet that fills its room is a size container for it). */
-.bl-sheet-root .bl-suggestion-deck {
+.bl-sheet-root:not(.bl-sheet-own-scroll) .bl-suggestion-deck {
   container-type: normal;
   scroll-timeline: none;
   overflow-x: clip;
 }
-.bl-sheet-fill .bl-dialog-body:has(.bl-suggestion-deck) {
+.bl-sheet-fill:not(.bl-sheet-own-scroll) .bl-dialog-body:has(.bl-suggestion-deck) {
   container-type: size;
 }
-.bl-sheet-root .bl-dialog-body:has(.bl-suggestion-deck[data-has-items]) {
+.bl-sheet-root:not(.bl-sheet-own-scroll) .bl-dialog-body:has(.bl-suggestion-deck[data-has-items]) {
   scroll-timeline: --bloom-deck block;
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
+}
+/* An inset toolbar already reserves the editor and its prompts. In a bounded
+   sheet the deck scrolls inside the remaining room, including during IME resize.
+   Leave its own snap and timeline intact. */
+.bl-sheet-fill.bl-sheet-own-scroll .bl-scroll.bl-suggestion-deck {
+  min-height: 0;
+  overflow-y: auto;
+  --deck-header: var(--bl-reading-top, 0px);
+}
+.bl-sheet-own-scroll
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="inset"]
+  .bl-suggestion-deck {
+  --deck-foot: 0px;
+}
+.bl-sheet-fill.bl-sheet-own-scroll .bl-suggestion-column {
+  --deck-top: clamp(8px, calc(50cqh - 48px), calc(100cqh - 185px));
+  /* Finish unfolding by the first snap even in a short pane above a keyboard. */
+  --deck-opening: clamp(28px, var(--deck-top), clamp(140px, 24cqh, 200px));
+  padding-block-start: var(--deck-top);
+}
+@container (height < 218px) {
+  .bl-sheet-fill.bl-sheet-own-scroll .bl-suggestion-column {
+    --deck-top: 6px;
+    --deck-cover: 60px;
+  }
+  .bl-sheet-fill.bl-sheet-own-scroll .bl-suggestion-heading {
+    margin-bottom: 8px;
+  }
+  .bl-sheet-fill.bl-sheet-own-scroll .bl-suggestion-heading > * {
+    font-size: 18px;
+    line-height: 20px;
+  }
 }
 /* The sheet's header is Bloom's TopToolbar and the grabber is its first row (`sheet.ts`, toolbar contract §5, ADR 0018): the first member of the top chrome stack
    of the toolbar that speaks for the sheet (ADR 0020), so the grabber, the toolbar's row and what it holds are one chrome, one fill and one edge, the edge fading the

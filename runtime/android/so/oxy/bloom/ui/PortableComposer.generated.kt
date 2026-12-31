@@ -203,22 +203,30 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       }
     }
   } else if (layout == "pill") {
-    VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full, minHeight = barEdge).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, barInset)) {
+    VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
       kotlin.run {
-        val above = above
-        if (above != null) {
-          above()
+        val outside = outside
+        if (outside != null) {
+          outside()
         }
       }
-      HStack(alignment = (if (inDock) VAlign.end else VAlign.center), spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
-        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), autoFocus, onEditorFocus, modifier = Modifier.weight(1f).bloomPadding(Edge.vertical, editorInset).bloomPadding(Edge.leading, editorInset).bloomAlignSelf(SelfAlign.center).bloomPadding(Edge.vertical, Space.xs).bloomPadding(Edge.leading, Space.sm))
+      VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.bloomFrame(width = Length.full, minHeight = barEdge).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, barInset)) {
         kotlin.run {
-          val extra = trailing
-          if (extra != null) {
-            extra()
+          val above = above
+          if (above != null) {
+            above()
           }
         }
-        PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, pillActionEdge, onSubmit, onStop, onMicrophone, emptyAction, inDock)
+        HStack(alignment = (if (inDock) VAlign.end else VAlign.center), spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
+          PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), autoFocus, onEditorFocus, modifier = Modifier.weight(1f).bloomPadding(Edge.vertical, editorInset).bloomPadding(Edge.leading, editorInset).bloomAlignSelf(SelfAlign.center).bloomPadding(Edge.vertical, Space.xs).bloomPadding(Edge.leading, Space.sm))
+          kotlin.run {
+            val extra = trailing
+            if (extra != null) {
+              extra()
+            }
+          }
+          PortableMessageAction(draft.value, hasAttachments, sendLabel, stopLabel, microphoneLabel, disabled, busy, pillActionEdge, onSubmit, onStop, onMicrophone, emptyAction, inDock)
+        }
       }
     }
   } else {

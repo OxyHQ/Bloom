@@ -82,6 +82,44 @@ describe('the recording row', () => {
 });
 
 describe('a pill Composer', () => {
+  it('keeps suggestions above the ordinary pill without replacing the editor', async () => {
+    const [draft, write] = $signal('');
+    const [shown, show] = $signal(false);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      () =>
+        Composer(
+          [draft, write],
+          $r(() => ({
+            layout: 'pill',
+            suggestions: shown() ? [{ id: '1', label: 'Outline it' }] : [],
+            onSelectSuggestion: (hint: { label: string }) => write(hint.label),
+          })) as never,
+        ),
+      host,
+    );
+    try {
+      const field = host.querySelector('textarea')!;
+      field.focus();
+      show(true);
+      await Promise.resolve();
+      const choice = host.querySelector<HTMLElement>('.bl-composer-suggestion');
+      expect(choice).not.toBeNull();
+      expect(field.closest('.bl-glass')?.contains(choice)).toBe(false);
+      expect(document.activeElement).toBe(field);
+      choice!.click();
+      show(false);
+      await Promise.resolve();
+      expect(field.value).toBe('Outline it');
+      expect(host.querySelector('textarea')).toBe(field);
+      expect(host.querySelector('.bl-composer-suggestions')).toBeNull();
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
   it('draws its files over the field and its suggestions over the card, and the recording in the field`s place', async () => {
     const [draft, write] = $signal('');
     const [recording, setRecording] = $signal(false);

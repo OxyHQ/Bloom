@@ -192,6 +192,8 @@ describe('the welcome deck stylesheet', () => {
     const wide = parseSheet(STYLESHEET, { ...browser, media: (q) => /min-width:\s*768px/.test(q) });
     // A phone: the composer holds over the bare bar.
     expect(resolve(narrow, tabs, '--bl-tab-bar')).toMatch(/^calc\(86\.2px/);
+    expect(resolve(wide, tabs, '--bl-tab-bar')).toMatch(/^calc\(86\.2px/);
+    shell.toggleAttribute('data-sidebar-docked', true);
     // Docked, the shell hides the bar: bare or not it takes no room, and the composer stands at the panel's foot.
     expect(resolve(wide, tabs, '--bl-tab-bar')).toBe('0px');
     // Tabs outside a docked shell keep the bar they draw.

@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { DOCKED_MIN_WIDTH } from '../chat-shell';
 import {
-  DOCKED_MIN_WIDTH,
   FLUSH_SHARPNESS,
   SAFE_TOP,
   TOP_INSET,
@@ -59,7 +59,7 @@ describe.each([
     );
     expect(bare(rules[3] as string)).toBe(
       bare(
-        '@media (min-width:768px){.bl-chat-shell>.bl-chat-pane{--bl-top-inset:max(0px, calc(var(--bl-safe-top) - 100 * var(--bl-chat-pane-gap)))}}',
+        '.bl-chat-shell[data-sidebar-docked]>.bl-chat-pane{--bl-top-inset:max(0px, calc(var(--bl-safe-top) - 100 * var(--bl-chat-pane-gap)))}',
       ),
     );
     expect(sheet).toContain(
@@ -108,7 +108,7 @@ describe('the formula', () => {
     expect(DOCKED_MIN_WIDTH).toBe(768);
     const docked = topInsetRules()
       .split('\n')
-      .find((rule) => rule.startsWith('@media'))!;
+      .find((rule) => rule.startsWith('.bl-chat-shell[data-sidebar-docked]'))!;
     expect(docked).toContain(topInsetAfterGap('var(--bl-chat-pane-gap)'));
     for (const safe of SAFE_AREAS) {
       expect(

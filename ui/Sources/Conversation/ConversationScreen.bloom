@@ -91,6 +91,11 @@ public struct ConversationScreen: View {
     }
     .frame(width: .full, height: .full)
     .screenScroll(.content)
+    .onChange(of: ids) { _, visible in
+      if let selection, !selection.ids.isEmpty {
+        selection.retain(selectable?.() ?? visible)
+      }
+    }
     .onSelectionDrag {
       id, phase in
       selection?.drag(id, phase: phase, items: { selectable?.() ?? ids })

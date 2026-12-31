@@ -6,6 +6,13 @@ import Conversation
 
 func threadBubbles() -> [View] {
   [
+    // Shipped Gemies hosts still pass the streaming key to the list around a reply.
+    ConversationLines(
+      ids: ["one"],
+      line: { _ in ThreadBubble(mine: false, continues: false, content: { Text("A reply") }) },
+      follow: "streaming-1",
+      latestLabel: "Latest",
+    ),
     ThreadBubble(mine: true, continues: false, content: { Text("hola") }),
     ThreadBubble(mine: false, continues: true, content: { Text("¿qué tal?") }, words: "👋", endsRun: false),
     ThreadBubble(

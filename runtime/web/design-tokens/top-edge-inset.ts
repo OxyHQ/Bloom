@@ -33,9 +33,6 @@ export function topInsetAfterGap(gap: string): string {
   return `max(0px, calc(var(${SAFE_TOP}) - ${FLUSH_SHARPNESS} * ${gap}))`;
 }
 
-/** The narrow window's page fills the window; from this width the docked sidebar leaves the page a card beside it. */
-export const DOCKED_MIN_WIDTH = 768;
-
 /**
  * The rules that give `--bl-top-inset` its value in each frame the DOM draws. A frame that is not named here is the page's:
  * its toolbar is at the window's top and owes the safe area.
@@ -49,7 +46,7 @@ export function topInsetRules(): string {
     // The chat shell's page fills a narrow window (the open drawer slides it, it does not move its toolbar: no jump while it
     // slides); docked, it is a card `--bl-chat-pane-gap` from the edge.
     `.bl-chat-pane{${TOP_INSET}:var(${SAFE_TOP})}`,
-    `@media (min-width:${DOCKED_MIN_WIDTH}px){.bl-chat-shell>.bl-chat-pane{${TOP_INSET}:${topInsetAfterGap('var(--bl-chat-pane-gap)')}}}`,
+    `.bl-chat-shell[data-sidebar-docked]>.bl-chat-pane{${TOP_INSET}:${topInsetAfterGap('var(--bl-chat-pane-gap)')}}`,
     // Not at the window's top: a card in the page's flow, and the overlays (a sheet keeps `max(16px, safe area)` above it).
     `.bl-card:not(.bl-card-panel),.bl-dialog-root,.bl-floating{${TOP_INSET}:0px}`,
     '',

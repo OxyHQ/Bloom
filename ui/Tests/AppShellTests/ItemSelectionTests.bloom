@@ -38,3 +38,16 @@ test("exiting selection invalidates the active range before another move") {
   selection.drag("b", phase: "changed", items: { [] })
   #expect(selection.ids.isEmpty)
 }
+
+test("deleting an item during range selection retires stale keys without changing the order of the rest") {
+  let selection = ItemSelection()
+  selection.toggle("d")
+  selection.drag("b", phase: "began", items: { ["a", "b", "c", "d"] })
+  selection.drag("c", phase: "changed", items: { [] })
+  selection.retain(["a", "c", "d"])
+  #expect(selection.ids == ["d", "c"])
+  selection.drag("a", phase: "changed", items: { [] })
+  #expect(selection.ids == ["d", "c"])
+  selection.retain([])
+  #expect(selection.ids.isEmpty)
+}
