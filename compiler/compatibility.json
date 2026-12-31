@@ -645,6 +645,54 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.12.0": {
+      "previous": "2.11.0",
+      "changes": [
+        {
+          "file": "changes/android-optional-view.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android a helper returning `View?` now gives its caller the view selected by a final `if` or `switch`. The control appears in its slot, and a missing control leaves no gap. In a conversation this keeps Attach beside the message field.",
+          "approved": "the owner, 2026-12-31: Android apps must place the same shared conversation controls in the same row as on the web"
+        },
+        {
+          "file": "changes/android-toolbar-mark.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- A centred Android toolbar keeps a standalone title visual in place while\n  a trailing label expands or the window narrows. An empty title leaves no\n  gap beside the visual. Text titles and stacked portraits keep their layout.",
+          "approved": "the owner, 2026-12-31: keep toolbar controls aligned and within the panel throughout transitions"
+        },
+        {
+          "file": "changes/composer-prompts-compiler.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- In a short panel, adaptive composer suggestions scroll across one row so the\n  welcome card above the editor stays reachable. Taller panels keep the list.\n- SwiftUI now uses the editor's file previews, prompts and recording actions\n  when a shared conversation supplies them.",
+          "approved": "the owner, 2026-12-31: keep the welcome cards and composer suggestions visible in shared conversations"
+        },
+        {
+          "file": "changes/composer-prompts-web.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- In a short panel, adaptive composer suggestions scroll across one row so the\n  welcome card above the editor stays reachable. Taller panels keep the list.",
+          "approved": "the owner, 2026-12-31: keep the welcome cards and composer suggestions visible in shared conversations"
+        },
+        {
+          "file": "changes/web-field-blur.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A web text field shows a new draft after the Android keyboard closes without\n  ending composition. Choosing a suggestion also fills an empty composer while\n  the keyboard stays open. Other updates leave marked text to the input method.",
+          "approved": "the owner, 2026-12-31: keep keyboard edits and suggested drafts in sync in the shared Bloom editor"
+        },
+        {
+          "file": "changes/web-toolbar-room.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A web toolbar keeps a lone title visual centred. When the panel narrows,\n  a button reading its available room fits beside the title even during a\n  width animation. Fixed commands still fold into the overflow menu.",
+          "approved": "the owner, 2026-12-31: keep toolbar controls aligned and within the panel throughout transitions"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }

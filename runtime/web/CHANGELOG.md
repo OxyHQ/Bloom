@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.11.1
+
+### Fixed
+
+- In a short panel, adaptive composer suggestions scroll across one row so the
+  welcome card above the editor stays reachable. Taller panels keep the list.
+- A web text field shows a new draft after the Android keyboard closes without
+  ending composition. Choosing a suggestion also fills an empty composer while
+  the keyboard stays open. Other updates leave marked text to the input method.
+- A web toolbar keeps a lone title visual centred. When the panel narrows,
+  a button reading its available room fits beside the title even during a
+  width animation. Fixed commands still fold into the overflow menu.
+
 ## 3.11.0
 
 ### Added
