@@ -4,7 +4,7 @@ import Testing
 
 private struct Refused: Error, Equatable {}
 
-/// `SecureRandom`, `withTimeout` and `RawLocalStorage` (stdlib/Bloom/SecureRandom.bloom, Concurrency.bloom, Storage.bloom).
+/// `SecureRandom` and `withTimeout` (stdlib/Bloom/SecureRandom.bloom, Concurrency.bloom).
 @Suite struct SignInPrimitives {
   @Test func secureRandomDrawsBytesAndStrings() {
     let bytes = SecureRandom.bytes(300)
@@ -32,15 +32,5 @@ private struct Refused: Error, Equatable {}
     await #expect(throws: Refused.self) {
       try await withTimeout(.milliseconds(500)) { _ -> String in throw Refused() }
     }
-  }
-
-  @Test func rawLocalStorageIsTheKeyValueStoreBloomRaw() {
-    let memory = MemoryStorage()
-    BloomStorage.setBackend(memory, for: "kv")
-    RawLocalStorage.set("{\"a\":1}", for: "oxy.auth.v1")
-    #expect(RawLocalStorage.string("oxy.auth.v1") == "{\"a\":1}")
-    #expect(memory.get("bloom.raw", "oxy.auth.v1") == "{\"a\":1}")
-    RawLocalStorage.remove("oxy.auth.v1")
-    #expect(RawLocalStorage.string("oxy.auth.v1") == nil)
   }
 }

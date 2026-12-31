@@ -8,7 +8,19 @@ func temporaryDirectory(_ name: String) -> URL {
   return dir
 }
 
-@Suite struct StorageTests {
+// Both the raw local storage test and the settings test install the process-wide "kv" backend.
+@Suite(.serialized) struct StorageTests {
+
+  @Test func rawLocalStorageIsTheKeyValueStoreBloomRaw() {
+    let memory = MemoryStorage()
+    BloomStorage.setBackend(memory, for: "kv")
+    RawLocalStorage.set("{\"a\":1}", for: "oxy.auth.v1")
+    #expect(RawLocalStorage.string("oxy.auth.v1") == "{\"a\":1}")
+    #expect(memory.get("bloom.raw", "oxy.auth.v1") == "{\"a\":1}")
+    RawLocalStorage.remove("oxy.auth.v1")
+    #expect(RawLocalStorage.string("oxy.auth.v1") == nil)
+  }
+
   struct Draft: Codable, Equatable { let text: String; let at: Date }
 
   @Test func keyValueFilePersists() throws {
