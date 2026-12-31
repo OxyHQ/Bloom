@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.11.0
+
+### Added
+
+- `Carousel(width:gap:)` (`peek`): each item's own width and the room between two items' edges, so pictures of different shapes sit
+  close at each other's edges (a TV's ambient photo carousel, as Instagram TV's) instead of one `step` apart; `carouselEdgeOffset`
+  places them.
+- `ConversationEditor` binds a conversation draft to a shared editor with optional
+  attachments, suggestions and dictation. `ConversationMessage` accepts quoted
+  replies, a desktop action menu, reactions and temporary, nonselectable lines.
+- A bounded `AppShell` can pair `keepRail` with `drawer: .reveal` and use
+  `SidebarCloseButton` in its drawer. Pass `keepRail: threadSplit()` to keep a
+  short landscape phone in a single pane.
+- `.font(.hand)` on the DOM: the text's or the run's face is `var(--bloom-font-hand)`, the root token `Caveat, cursive`,
+  which the stylesheet keeps (`/*needs:hand*/`) only for a page that names the face.
+
+### Fixed
+
+- A filling sheet with its own scrolling content sizes its background to the
+  whole sheet. A welcome deck scrolls above an inset composer without leaving a
+  second scrollbar, and uses the supplied heading, summary and detail views.
+- A visible sidebar and a modal drawer now follow the same layout decision
+  when a window resizes. A docked list leaves the page interactive.
+- When a conversation drops a line, it also drops that line from the selection.
+- `TVShell`: the app starts with the focus on the page's default view again (a hero's Play). `TVShell(cover:)` asked the page's
+  section itself for the focus, which undid the section's default focus at start; it now asks a box around the section, and only
+  when a cover that was drawn goes away.
+
 ## 3.10.0
 
 ### Added

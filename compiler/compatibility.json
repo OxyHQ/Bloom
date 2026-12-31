@@ -597,6 +597,54 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.11.0": {
+      "previous": "2.10.0",
+      "changes": [
+        {
+          "file": "changes/android-flex-in-helper.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android, `.flex(n)`, `.flex(share)` and `.grow()` on the root of a view a helper function returns\n  (`func way(_ option: String) -> View { VStack { … }.flex(1) }`) take their weight in the stack that calls the\n  helper, as on the web: `HStack { way(\"a\"); Divider().axis(.vertical); way(\"b\") }` shares its row equally. The\n  helper's function has no `RowScope` or `ColumnScope`, so the weight was dropped and each way was as wide as its\n  content (oxy's device sign-in); it is now the stacks' own parent data (`Modifier.bloomGrow(n)`), which Bloom's\n  row and column read wherever the view is drawn. Held by the `flex_in_helper` golden and `FlexInHelperTest`.",
+          "approved": "the owner, 2026-12-31: a weight the app wrote was dropped on Android only; every app gets it as the web already draws it"
+        },
+        {
+          "file": "changes/android-flex-outside-stack-scope.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On Android, `.shrink(…)`, `.flex(.initial)` and `.basis(…)` written where the emitter has no stack scope (the root of a view a\n  helper function returns, a view's body root, a slot its owner draws) are no longer dropped: a shrink is the stacks' own\n  parent data (`Modifier.flexShrink`), which a row gives way by and a bounded column now gives way by too (after its rigid\n  children, no taller than its content, as the column's own `.shrink` does; in a scroll it keeps its height), and a basis is\n  `Modifier.bloomBasis(length)`, the length along the axis of the stack that lays the view out (its width in a row, its height\n  in a column, nothing outside a stack).\n- On Android, a wrapping row (`HStack { … }.wrap()`, and a `VStack` turned horizontal that wraps) is Bloom's own `FlexWrapRow`\n  instead of Compose's `FlowRow`: it breaks lines and spreads them by `justify` as before, and on each line the children with a\n  weight share the room the others leave, a helper root's `.flex(1)` (`bloomGrow`) included, which `FlowRow` never read. Held by\n  the `flex_outside_stack_scope` golden and `FlexOutsideStackScopeTest`.",
+          "approved": "the owner, 2026-12-31: a shrink, a basis or a weight the app wrote was dropped on Android only; every app gets it as the web already draws it"
+        },
+        {
+          "file": "changes/content-lens-android.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android glass controls in moving content sample their current position when\n  a card finishes unfolding. Text above an action no longer shows through it.",
+          "approved": "the owner, 2026-12-31: keep the glass over the actual background after suggestion cards unfold"
+        },
+        {
+          "file": "changes/conversation-surface-compiler.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- Android keeps attachment previews, suggestions and recording controls when\n  an app imports `ChatComposer`. A keyboard moving the insertion point into view\n  no longer pulls a sheet, opens a drawer or triggers a refresh.\n- When a conversation drops a line, it also drops that line from the selection.",
+          "approved": "the owner, 2026-12-31: keep shared conversations, sheet backgrounds and sidebar gestures consistent across apps"
+        },
+        {
+          "file": "changes/conversation-surface-web.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- A filling sheet with its own scrolling content sizes its background to the\n  whole sheet. A welcome deck scrolls above an inset composer without leaving a\n  second scrollbar, and uses the supplied heading, summary and detail views.\n- A visible sidebar and a modal drawer now follow the same layout decision\n  when a window resizes. A docked list leaves the page interactive.\n- When a conversation drops a line, it also drops that line from the selection.",
+          "approved": "the owner, 2026-12-31: keep shared conversations, sheet backgrounds and sidebar gestures consistent across apps"
+        },
+        {
+          "file": "changes/tv-shell-cover-start-focus.md",
+          "package": "@oxy.so/bloom-language",
+          "existing": "changed",
+          "body": "- `TVShell`: the app starts with the focus on the page's default view again (a hero's Play). `TVShell(cover:)` asked the page's\n  section itself for the focus, which undid the section's default focus at start; it now asks a box around the section, and only\n  when a cover that was drawn goes away.",
+          "approved": "the owner, 2026-12-31: a TV app started with nothing focused, so the D-pad seemed dead until a key had found a view"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }
