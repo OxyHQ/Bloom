@@ -83,10 +83,12 @@ public struct PanelResize {
     return clampPanelWidth(room - detailMinWidth - 8.0, minWidth, maxWidth)
   }
 
+  @MainActor
   func current(_ room: Double) -> Double {
     PanelWidths.shared.width(id, width ?? threadColumnWidth(), minWidth, limit(room))
   }
 
+  @MainActor
   func move(_ to: Double, _ room: Double) {
     let next = clampPanelWidth(to, minWidth, limit(room))
     if next != current(room) { PanelWidths.shared.set(id, next) }
