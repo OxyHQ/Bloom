@@ -126,7 +126,12 @@ public struct TVShell: View {
   public var rail: Bool = true
   /// The page in front.
   public let main: View
+  /// A whole-screen page over the shell (a sign-in): the page and the rail stay drawn under it, out of the way and out of the focus's
+  /// reach, so when it goes the focus returns to the view of the page it left (the page's section remembers it), as a TV app's do.
+  public var cover: View? = none
   @State private var open = false
+  /// The page holds the focus: asked for when the cover goes, the page's section then giving it to the view it left.
+  @State private var pageFocused = false
 
   public var body: some View {
     ZStack {
@@ -135,6 +140,8 @@ public struct TVShell: View {
         .frame(width: .full, height: .full)
         .focusSection()
         .defaultFocus()
+        .focused($pageFocused)
+        .hidden(cover != none)
         // Past the closed rail, outside the page's section: the section's box starts where the page does, so a move right from the
         // rail (open over the page, or closed) finds it.
         .padding(.leading, rail ? TV_RAIL_BAR : 0.0)
@@ -146,11 +153,22 @@ public struct TVShell: View {
       TVRail(account: account, items: items, footer: footer, selected: selected, open: open, onNavigate: onNavigate, onFocus: { focused in
         open = focused
       })
-      .hidden(!rail)
+      .hidden(!rail || cover != none)
+      if let cover {
+        VStack(alignment: .leading, spacing: .none) { cover }
+          .frame(width: .full, height: .full)
+          .focusSection()
+          .defaultFocus()
+      }
     }
     .alignment(.topLeading)
     .frame(width: .full, height: .full)
     .background(.page)
     .focusSection()
+    // The cover gone: the focus back in the page, on the view it left. A task, after the frame that took the cover (and the focus it
+    // held) away, so that loss does not undo the request.
+    .task(id: cover == none) {
+      if cover == none { pageFocused = true }
+    }
   }
 }
