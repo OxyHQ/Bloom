@@ -554,6 +554,25 @@
         "default": "./lib/commonjs/fab/index.js"
       }
     },
+    "./get-the-app": {
+      "react-native": {
+        "types": "./lib/typescript/module/get-the-app/index.d.ts",
+        "default": "./src/get-the-app/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/get-the-app/index.web.d.ts",
+        "import": "./lib/module/get-the-app/index.web.js",
+        "require": "./lib/commonjs/get-the-app/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/get-the-app/index.d.ts",
+        "default": "./lib/module/get-the-app/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/get-the-app/index.d.ts",
+        "default": "./lib/commonjs/get-the-app/index.js"
+      }
+    },
     "./divider": {
       "react-native": {
         "types": "./lib/typescript/module/divider/index.d.ts",
@@ -4409,6 +4428,7 @@
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.23",
     "emoji-regex": "10.6.0",
+    "qrcode": "^1.5.4",
     "react-remove-scroll-bar": "^2.3.8"
   },
   "overrides": {
@@ -4543,6 +4563,9 @@
       ],
       "fab": [
         "./lib/typescript/module/fab/index.d.ts"
+      ],
+      "get-the-app": [
+        "./lib/typescript/module/get-the-app/index.d.ts"
       ],
       "divider": [
         "./lib/typescript/module/divider/index.d.ts"
