@@ -70,6 +70,11 @@ Each reserves 5 px around the photo, including the gap. A read story keeps that 
 uses a 1 px border. Numeric values preserve the existing chat layout. Set `own.canAdd`
 to `false` for a read-only viewer. The own tile keeps its caption and loses the add action.
 
+Pass `onOwnPress` to open the current story and `onOwnAddPress` to start a new one.
+When the viewer has a story, the ring and plus badge are separately focusable buttons.
+With no story yet, the whole tile opens creation. Without `onOwnAddPress` the original
+single action remains available.
+
 ```tsx
 <StoriesRow
   stories={stories}

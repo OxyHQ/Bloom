@@ -1,7 +1,7 @@
 import { useSurfaceFill } from '../styles/surface-levels';
 import { ScrollArea } from '../layout/ScrollArea';
 import { memo, useEffect, useMemo } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { Avatar } from '../avatar';
 import { webDataSet } from '../styles/web-data';
@@ -44,6 +44,7 @@ function StoriesRowComponent({
   own,
   onStoryPress,
   onOwnPress,
+  onOwnAddPress,
   size: sizing = 60,
   seenLast = true,
   gap = 12,
@@ -86,6 +87,26 @@ function StoriesRowComponent({
   // overflows the footprint by half a gap on each side, so the rings keep their
   // spacing exactly.
   const captionWidth = footprint + gap;
+  const hasStory = own?.state != null && own.state !== 'none';
+  const addAction = canAdd && hasStory ? onOwnAddPress : undefined;
+  const badge =
+    own && canAdd ? (
+      <View
+        pointerEvents="none"
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: paint.accent,
+          borderWidth: 2,
+          borderColor: paint.background,
+        }}
+      >
+        <RiAddFill width={14} height={14} fill={paint.onAccent} />
+      </View>
+    ) : null;
 
   const caption = (text: string, lines: number, seen: boolean, captionTestID?: string) => (
     <View
@@ -132,33 +153,39 @@ function StoriesRowComponent({
       >
         {own !== undefined ? (
           <View style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
-            <StoryRing
-              state={own.state ?? 'none'}
-              {...ringLayout(own.state)}
-              onPress={onOwnPress}
-              accessibilityLabel={canAdd ? addLabel : ownCaption}
-              badge={
-                canAdd ? (
-                  <View
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 11,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: paint.accent,
-                      borderWidth: 2,
-                      borderColor: paint.background,
-                    }}
-                  >
-                    <RiAddFill width={14} height={14} fill={paint.onAccent} />
-                  </View>
-                ) : null
-              }
-              testID={testID ? `${testID}-own` : undefined}
-            >
-              <Avatar source={own.avatar ?? null} name={own.name} size={size} />
-            </StoryRing>
+            <View>
+              <StoryRing
+                state={own.state ?? 'none'}
+                {...ringLayout(own.state)}
+                onPress={!hasStory && canAdd ? (onOwnAddPress ?? onOwnPress) : onOwnPress}
+                accessibilityLabel={canAdd && !addAction ? addLabel : ownCaption}
+                badge={addAction ? null : badge}
+                testID={testID ? `${testID}-own` : undefined}
+              >
+                <Avatar source={own.avatar ?? null} name={own.name} size={size} />
+              </StoryRing>
+              {addAction ? (
+                // Sibling targets keep the add action out of the avatar's button.
+                // Leave its centre available to view the current story in both directions.
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={addLabel}
+                  onPress={addAction}
+                  testID={testID ? `${testID}-own-add` : undefined}
+                  style={{
+                    position: 'absolute',
+                    insetInlineEnd: 0,
+                    bottom: 0,
+                    width: '48%',
+                    aspectRatio: 1,
+                    alignItems: 'flex-end',
+                    justifyContent: 'flex-end',
+                  }}
+                >
+                  {badge}
+                </Pressable>
+              ) : null}
+            </View>
             {caption(
               ownCaption,
               2,
