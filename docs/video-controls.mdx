@@ -77,7 +77,10 @@ The sleep timer, cancelled Up Next prompt and remaining countdown then
 survive opening the dialog and going back.
 
 `VideoFullscreen` uses Bloom's full-screen Dialog and restores the system bars
-when dismissed. Pass the real picture ratio when the track metadata arrives.
+when dismissed. Keep it mounted and toggle `open` so a video opened in
+portrait can cover the landscape layout until the device rotates back.
+Omitting `open` presents the dialog immediately. Pass the real picture
+ratio when the track metadata arrives.
 If the app supports rotation, it can supply its `expo-screen-orientation`
 module as `orientation`. A wide picture requests landscape until dismissal
 and restores the original lock. Square and portrait videos follow the host.
@@ -90,9 +93,13 @@ For the web use the browser fullscreen API on the existing container.
   onFullscreenChange={setExpanded}
   renderSurface={(overlay) => {
     const surface = <View style={{ flex: 1 }}>{picture}{overlay}</View>;
-    if (!expanded) return surface;
     return (
-      <VideoFullscreen aspectRatio={ratio} orientation={orientation} onClose={() => setExpanded(false)}>
+      <VideoFullscreen
+        open={expanded}
+        aspectRatio={ratio}
+        orientation={orientation}
+        onClose={() => setExpanded(false)}
+      >
         {surface}
       </VideoFullscreen>
     );

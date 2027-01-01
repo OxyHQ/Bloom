@@ -1,6 +1,7 @@
 import React from 'react';
 import * as ReactNative from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { useRetainViewport } from '../app-shell/context';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -57,6 +58,14 @@ function renderIn(ui: React.ReactElement, options?: Parameters<typeof render>[1]
     </BloomThemeProvider>,
     options,
   );
+}
+
+function CoveredPage({ retain }: { retain: boolean }) {
+  const retainViewport = useRetainViewport();
+  React.useLayoutEffect(() => {
+    if (retain) return retainViewport?.();
+  }, [retain, retainViewport]);
+  return null;
 }
 
 function setWidth(width: number) {
@@ -118,6 +127,40 @@ describe('AppShell', () => {
     expect(resolvedStyle(narrow.getByTestId('sidebar-item-home').props.style).minHeight).not.toBe(
       64,
     );
+  });
+
+  it('keeps the measured page and its original safe area beneath a temporary landscape presentation', () => {
+    const portrait = { top: 40, right: 0, bottom: 20, left: 0 };
+    const landscape = { top: 0, right: 0, bottom: 20, left: 40 };
+    const view = (insets: typeof portrait, retain: boolean) => (
+      <BloomThemeProvider mode="light" colorPreset="teal">
+        <SafeAreaInsetsContext.Provider value={insets}>
+          <AppShell testID="shell" safeArea title="Home" sidebar={{ items: NAV }}>
+            <CoveredPage retain={retain} />
+          </AppShell>
+        </SafeAreaInsetsContext.Provider>
+      </BloomThemeProvider>
+    );
+    mockWindowSize({ width: 411, height: 914 });
+    const screen = render(view(portrait, false));
+    const frame = () => resolvedStyle(screen.getByTestId('shell').props.style);
+    const safe = () => resolvedStyle(screen.getByTestId('shell-safe-area').props.style);
+    fireEvent(screen.getByTestId('shell'), 'layout', {
+      nativeEvent: { layout: { width: 411, height: 854 } },
+    });
+    screen.rerender(view(portrait, true));
+    mockWindowSize({ width: 914, height: 411 });
+    screen.rerender(view(landscape, true));
+    expect(frame()).toMatchObject({ width: 411, height: 854 });
+    expect(safe()).toMatchObject({ paddingTop: 40, paddingInlineStart: 0 });
+    expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
+    screen.rerender(view(landscape, false));
+    expect(frame().width).not.toBe(411);
+    expect(safe()).toMatchObject({ paddingTop: 0, paddingInlineStart: 40 });
+    fireEvent(screen.getByTestId('shell'), 'layout', {
+      nativeEvent: { layout: { width: 874, height: 391 } },
+    });
+    expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
   });
 
   it('drops the landscape sidebar before the first portrait layout event', () => {

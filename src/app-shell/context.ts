@@ -76,12 +76,18 @@ export const NO_DOCK: AppShellDockState = {
 const AppShellContext = createContext<
   | (AppShellContextValue & {
       /** Internal: compositor-owned first-paint visibility. */ drawerDisplay?: string;
+      /** Keep the covered native shell at its measured size during a presentation. */
+      retainViewport?: () => (() => void) | undefined;
     })
   | null
 >(null);
 AppShellContext.displayName = 'BloomAppShellContext';
 
 export const AppShellProvider = AppShellContext.Provider;
+
+export function useRetainViewport() {
+  return useContext(AppShellContext)?.retainViewport;
+}
 
 /** The enclosing `AppShell`'s drawer. Throws outside one. */
 export function useAppShell(): AppShellContextValue {
