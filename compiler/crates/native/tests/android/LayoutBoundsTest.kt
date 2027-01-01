@@ -45,8 +45,15 @@ import so.oxy.bloom.ui.ControlSize
 import so.oxy.bloom.ui.Edge
 import so.oxy.bloom.ui.HStack
 import so.oxy.bloom.ui.Justify
+import so.oxy.bloom.ui.Align
+import so.oxy.bloom.ui.BloomOverlay
+import so.oxy.bloom.ui.ZStack
+import so.oxy.bloom.ui.bloomAspectRatio
+import so.oxy.bloom.ui.Grid
 import so.oxy.bloom.ui.Length
 import so.oxy.bloom.ui.VStack
+import so.oxy.bloom.ui.bloomGrow
+import so.oxy.bloom.ui.flexShrink
 import so.oxy.bloom.ui.bloomFrame
 import so.oxy.bloom.ui.bloomPadding
 import so.oxy.bloom.ui.Icon
@@ -265,6 +272,72 @@ class LayoutBoundsTest {
   }
 
   private fun boundsOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+  // ListingCard in a catalog grid. The photo has a definite height while details grow and shrink.
+  // Grid measures each cell without a vertical bound. The next row must clear both sets of details.
+  @Test fun growingCardDetailsKeepTheirNaturalHeightInAScrollingGrid() {
+    show {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        Grid(columns = 2, minCellWidth = 140.dp, spacing = 12.dp, modifier = Modifier.width(312.dp)) {
+          for (index in 0..2) {
+            VStack(spacing = 8.dp, modifier = Modifier.testTag("card$index")) {
+              Box(Modifier.height(116.dp).width(148.dp).testTag("photo$index"))
+              VStack(spacing = 4.dp, modifier = Modifier.flexShrink(1f).bloomGrow().testTag("details$index")) {
+                Box(Modifier.height(20.dp).width(80.dp).testTag("title$index"))
+                Box(Modifier.height(if (index == 1) 36.dp else 16.dp).width(80.dp).testTag("price$index"))
+              }
+            }
+          }
+        }
+      }
+    }
+    val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+    assertEquals(boundsOf("card0").top, boundsOf("card1").top, 1f)
+    assertTrue(boundsOf("card1").left > boundsOf("card0").right)
+    for (index in 0..2) {
+      val details = boundsOf("details$index")
+      assertEquals(if (index == 1) 60f * density else 40f * density, details.height, 1f)
+      assertEquals(8f * density, details.top - boundsOf("photo$index").bottom, 1f)
+      assertEquals(4f * density, boundsOf("price$index").top - boundsOf("title$index").bottom, 1f)
+      assertEquals(boundsOf("card$index").bottom, details.bottom, 1f)
+    }
+    assertEquals(12f * density, boundsOf("card2").top - boundsOf("card1").bottom, 1f)
+  }
+
+  @Test fun anEmptyControlLayerFillsThePhotoThatSetsItsAspectRatio() {
+    show {
+      Box {
+        Box(Modifier.width(200.dp).bloomAspectRatio(20.0 / 19.0).testTag("photo")) {
+          BloomOverlay(Align.topTrailing, overlay = { Box(Modifier.size(40.dp).testTag("heart")) }) {
+            ZStack(modifier = Modifier.bloomFrame(width = Length.full, height = Length.full).testTag("controls")) {}
+          }
+        }
+      }
+    }
+    val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+    val photo = boundsOf("photo")
+    assertEquals(190f * density, photo.height, 1f)
+    assertEquals(photo, boundsOf("controls"))
+    assertEquals(photo.top, boundsOf("heart").top, 1f)
+    assertEquals(photo.right, boundsOf("heart").right, 1f)
+    assertEquals(40f * density, boundsOf("heart").width, 1f)
+  }
+
+  @Test fun growingChildrenStillDivideTheRemainingBoundedHeightByWeight() {
+    show {
+      Box {
+        VStack(spacing = 8.dp, modifier = Modifier.height(296.dp).testTag("bounded")) {
+          Box(Modifier.size(40.dp).testTag("header"))
+          Box(Modifier.width(60.dp).flexShrink(1f).bloomGrow(1f).testTag("one"))
+          Box(Modifier.width(60.dp).flexShrink(1f).bloomGrow(2f).testTag("two"))
+        }
+      }
+    }
+    val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+    assertEquals(80f * density, boundsOf("one").height, 1f)
+    assertEquals(160f * density, boundsOf("two").height, 1f)
+    assertEquals(boundsOf("bounded").bottom, boundsOf("two").bottom, 1f)
+  }
 
   /**
    * `.justify(.end)` beside `.frame(minHeight:)` in a page that scrolls, as CSS's `justify-content: flex-end` beside `min-height`: the

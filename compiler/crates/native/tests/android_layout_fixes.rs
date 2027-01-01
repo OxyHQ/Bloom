@@ -97,3 +97,16 @@ fn an_image_with_no_address_loads_nothing() {
         "BloomImage loads nothing without an address"
     );
 }
+
+/// A column in a scroll measures both shrinking and growing items naturally. Bounded columns still
+/// distribute the surplus by weight (Compose measures a two-column grid in LayoutBoundsTest).
+#[test]
+fn a_column_grows_or_shrinks_only_with_a_bounded_height() {
+    let column = ui("FlexColumn.kt");
+    assert!(column.contains("fun weight(i: Int): Float = if (!boundedH) 0f else"), "{column}");
+    assert!(column.contains("if (it.weight > 0f) it.weight else if (it.shrink > 0f) 1f else 0f"), "{column}");
+    assert!(
+        column.contains("val share = if (k == growing.lastIndex) left else (room * weight(i) / sum).toInt()"),
+        "{column}"
+    );
+}

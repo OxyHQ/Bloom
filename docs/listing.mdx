@@ -56,6 +56,10 @@ ListingCard(
 | `label` | composed | The card's name for a screen reader; by default every line it shows, in order (`listingCardName`). |
 | `labels` | Bloom's words | `ListingCardLabels`: the arrows', the heart's, the statuses' and the location notice's words, each a key (`listingCard.*`) an app's catalogs can translate. |
 
+A local path in `href` opens its route in the active navigation stack on Android and iOS.
+Leave `onPress` empty to follow the link. Supply a handler for an alternative action.
+An optional handler whose value is `none` also follows the link.
+
 The card is a link and its controls are its siblings: the photo and the words are one link, and the heart, the arrows and the dots are a layer over the photo laid from outside it, so the heart is its own press and its own tab stop. The layer repeats the photo's geometry, so it is right from the first frame. The photos are a `Pager`: only the one in front and its neighbours are drawn, and the dots (at most 5, a sliding window) are BloomUI's `PageDots` on the picture. On the web the previous and next buttons show under the pointer while there is a photo that way.
 
 `ListingFavoriteButton(favorite:onFavoriteChange:size:labels:)` is the heart on its own: a white outline around a dark body at half, the body red once saved, a toggle whose name says what a press does, at least 32 square.

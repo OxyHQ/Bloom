@@ -69,8 +69,11 @@ fun FlexColumn(
     // A shrink a row's factor carries (`.flexShrink`, written where no stack scope is: a helper's root, a slot, or a row's child
     // when the row turns vertical) gives way in a column as the column's own shrink does: measured after the rigid children, in
     // a share of the room left, no taller than its content (`weight(1f, fill = false)`). Only
-    // where the column is bounded: in a scroll there is no room to give way in, and the child keeps its height.
-    fun weight(i: Int): Float = items[i]?.let { if (it.weight > 0f) it.weight else if (it.shrink > 0f && boundedH) 1f else 0f } ?: 0f
+    // when height is bounded. A scroll has no surplus to distribute or deficit to shrink away. Measure
+    // growing children in order at their natural height there too, or a card's words collapse to zero.
+    fun weight(i: Int): Float = if (!boundedH) 0f else items[i]?.let {
+      if (it.weight > 0f) it.weight else if (it.shrink > 0f) 1f else 0f
+    } ?: 0f
     fun fills(i: Int): Boolean = items[i]?.let { it.weight > 0f && it.fill } ?: true
     val cross = Constraints(0, constraints.maxWidth, 0, maxH)
     var used = if (n > 1) gap * (n - 1) else 0
