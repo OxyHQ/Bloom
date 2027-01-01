@@ -12,9 +12,8 @@
 //     )
 //
 //   from lg    the list at its width, the separator (`ResizeHandle`, the grip) in the 8 between them, the detail taking the rest down to its least. A narrow
-//              window shrinks the list before the detail goes under its least (the list's width is its basis, down to its own least), with no arithmetic.
-//   below lg   one panel at a time, the one `show` names (the kit's `collapseBelow="lg"`), full width, and no separator. The window decides in the stylesheet
-//              (`.when(.lg)`), nothing is measured, so the first paint is right.
+//              container temporarily narrows the list before the detail loses room. Hosts can choose one pane when even the minima do not fit.
+//   below lg   one panel at a time, the one `show` names (the kit's `collapseBelow="lg"`), full width, and no separator.
 //   resizing   a drag moves the list's width from where it started, within `minWidth`…`maxWidth`; the arrow keys nudge it 16. The width is the person's: it is
 //              written while the drag runs and kept (`PanelWidths`, `KeyValueStore("bloom.panels")`) when it ends.
 
@@ -76,6 +75,11 @@ public struct PanelResize {
   public var detailMinWidth: Double = 344.0
   public let resizeLabel: String
 
+  /// Before the first measurement the window class determines the layout.
+  public func fits(_ room: Double) -> Bool {
+    room <= 0.0 || room >= minWidth + detailMinWidth + 8.0
+  }
+
   /// Room in the two-column row, after navigation and exterior insets.
   /// The eight-point separator takes the place of the usual panel gap.
   public func limit(_ room: Double) -> Double {
@@ -123,12 +127,19 @@ public struct AppShellPanels: View {
   public var maxWidth: Double = 520.0
   /// The least the detail is given beside the list.
   public var detailMinWidth: Double = 420.0
-  /// Which panel shows below `lg`.
+  /// When the shell leaves too little room for both minima, show one pane.
+  public var collapseWhenTight: Bool = false
+  /// Tell a host whether to show the action that switches between the panes.
+  public var onSplitChange: ((Bool) -> Void)? = none
+  /// Which panel shows below `lg` or when the row is too small to split.
   public var show: AppShellPanelShown = .list
   /// What the separator is called (the kit's `resizePanes`).
   public var resizeLabel: String = "Resize panes"
   public let list: () -> View
   public let detail: () -> View
+  @State private var room = 0.0
+  private let viewport = Viewport.shared
+
   public var body: some View {
     let resize = PanelResize(
       id: id,
@@ -138,31 +149,35 @@ public struct AppShellPanels: View {
       detailMinWidth: detailMinWidth,
       resizeLabel: resizeLabel,
     )
-    let listWidth = resize.current(0.0)
+    let split = viewport.wide && (!collapseWhenTight || resize.fits(room))
+    let listWidth = resize.current(room)
     HStack(alignment: .top, spacing: .none) {
       VStack(alignment: .leading, spacing: .none) { list() }
-        .frame(width: .full)
         .id("app-shell-collection")
-        .hidden(show == .detail)
-        .when(.lg) { v in v.hidden(false).frame(width: listWidth, minWidth: minWidth) }
+        .hidden(!split && show == .detail)
+        .alignSelf(.stretch)
         .shrink(.normal)
-      // The separator in the room between the two, from `lg` (below it one panel shows, and nothing is resized).
-      HStack(alignment: .top, spacing: .none) {
-        PanelGrip(resize: resize)
+        .frame(width: split ? listWidth : .full, minWidth: split ? minWidth : 0.0)
+      if split {
+        PanelGrip(resize: resize, room: room)
+          .id("app-shell-resize")
+          .alignSelf(.stretch)
       }
-      .id("app-shell-resize")
-      .alignSelf(.stretch)
-      .hidden()
-      .when(.lg) { v in v.hidden(false) }
       VStack(alignment: .leading, spacing: .none) { detail() }
         .id("app-shell-detail")
-        .hidden(show == .list)
-        .when(.lg) { v in v.hidden(false).frame(minWidth: detailMinWidth) }
+        .hidden(!split && show == .list)
+        .alignSelf(.stretch)
         .grow()
         .shrink(.normal)
+        .frame(minWidth: split ? detailMinWidth : 0.0)
     }
     .id("app-shell-split")
     .frame(width: .full)
     .grow()
+    .onLayout { event in
+      let width = event.nativeEvent.layout.width
+      if width > 0.0 && width != room { room = width }
+    }
+    .task(id: split) { onSplitChange?(split) }
   }
 }

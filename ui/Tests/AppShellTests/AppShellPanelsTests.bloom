@@ -50,3 +50,16 @@ test("an inspector can change subjects even when both share one toolbar title") 
   #expect(first.scrollID == "")
   #expect(second.scrollID == "person/2")
 }
+
+test("a split reserves its grip and both minima inside the shell, without changing a dragged width") {
+  let panel = PanelResize(id: "homes", width: 900.0, minWidth: 520.0, maxWidth: 1200.0, detailMinWidth: 380.0, resizeLabel: "Resize")
+  #expect(panel.fits(0.0))
+  #expect(!panel.fits(907.0))
+  #expect(panel.fits(908.0))
+  #expect(panel.limit(908.0) == 520.0)
+  #expect(panel.limit(1084.0) == 696.0)
+  let widths = PanelWidths()
+  widths.set(panel.id, 990.0)
+  #expect(widths.width(panel.id, 900.0, panel.minWidth, panel.limit(1084.0)) == 696.0)
+  #expect(widths.width(panel.id, 900.0, panel.minWidth, panel.limit(1380.0)) == 990.0)
+}

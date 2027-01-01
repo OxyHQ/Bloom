@@ -2290,6 +2290,9 @@ test('a decoration is inert, inside the original control and beneath its label',
   const control = m$onPress(m$decoration(Button(Text('Ask Alia')), Text('Light')), onPress);
   const light = control.firstElementChild as HTMLElement;
   expect(light.className).toBe('bl-button-decoration');
+  expect(STYLESHEET).toMatch(
+    /:where\(\.bl-button:has\(>\s*\.bl-button-decoration\)\)\s*\{\s*position:\s*relative/,
+  );
   expect(light.inert).toBe(true);
   expect(light.getAttribute('aria-hidden')).toBe('true');
   expect(light.nextElementSibling?.textContent).toBe('Ask Alia');

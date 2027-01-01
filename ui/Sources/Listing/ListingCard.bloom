@@ -413,17 +413,16 @@ struct ListingPriceLines: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .none) {
       for (index, line) in lines.enumerated() {
-        HStack(alignment: .center, spacing: .none) {
+        HStack(alignment: .center, spacing: .xs) {
           if let was = line.originalPrice, !was.isEmpty {
             ListingStruckPrice(text: was, small: small)
-            Text(" ").font(small ? "body-2" : "body")
           }
           Text(line.price).font(small ? "body-2" : "body").weight(.semibold).foreground(.foreground).lines(1).shrink(.never)
           if let unit = line.unit, !unit.isEmpty {
-            Text(" \(unit)").font(small ? "body-2" : "body").foreground(.foreground).lines(1).shrink(.normal)
+            Text(unit).font(small ? "body-2" : "body").foreground(.foreground).lines(1).shrink(.normal)
           }
           if let note = line.secondary, !note.isEmpty {
-            Text(" · \(note)").font(small ? "body-2" : "body").foreground(.muted).lines(1).shrink(.normal)
+            Text("· \(note)").font(small ? "body-2" : "body").foreground(.muted).lines(1).shrink(.normal)
           }
         }
         .clipped()

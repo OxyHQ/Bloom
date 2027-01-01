@@ -26,8 +26,8 @@ AppShellPanels(
 
 - **From `lg`** the list is at its width, the separator (the grip) in the 8 between the two, and the detail takes the rest down to `detailMinWidth`. A narrow
   window shrinks the list before the detail goes under its least: the list's width is its basis, down to `minWidth`.
-- **Below `lg`** one panel shows at a time, the one `show` names (`.list` or `.detail`, the kit's `collapseBelow="lg"`), at the full width, with no separator. The
-  window decides in the stylesheet (`.when(.lg)`): nothing is measured, so the first paint is right.
+- **Below `lg`** one panel shows at a time, the one `show` names (`.list` or `.detail`), at the full width, with no separator.
+- **A wide window with a narrow workspace** can also show one panel. Pass `collapseWhenTight: true` to fit the split inside its parent after navigation and other rails take their space. The row needs both minimum widths plus eight points for the grip. Set `onSplitChange: { split in … }` to hide a list or map switch while both panes are visible. A temporary reduction in room preserves the width the person chose.
 - **Resizing**: a drag moves the list's width from where it started, within `minWidth`…`maxWidth`, and the arrow keys nudge it 16 (assistive technology's two
   actions on Android). The width is drawn while the drag runs and kept when it ends: `PanelWidths.shared` holds it by `id`, in `KeyValueStore("bloom.panels")`,
   so the next visit opens at the person's width.

@@ -36,8 +36,20 @@ fn the_split_is_a_list_a_resize_handle_and_a_detail_in_flow() {
         .unwrap();
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("export function AppShellPanels("), "{}", out.code);
-    for drawn in ["ResizeHandle(", "m$onResizeStart(", "m$onResizeEnd(", "m$onNudge(", "m$when(", "m$hidden("]
-    {
+    // The width class and the measured workspace both govern the split. Keep the
+    // responsive branches in the emitted code alongside the in-flow resize handle.
+    for drawn in [
+        "ResizeHandle(",
+        "m$onResizeStart(",
+        "m$onResizeEnd(",
+        "m$onNudge(",
+        "m$hidden(",
+        "m$onLayout(",
+        ".wide",
+        "PanelResize$fits(",
+        "PanelResize$current(resize(), room())",
+        "props.onSplitChange?.(split())",
+    ] {
         assert!(out.code.contains(drawn), "{drawn}: {}", out.code);
     }
     for out_of_flow in ["m$offset", "m$position", "m$zIndex", "m$margin"] {
