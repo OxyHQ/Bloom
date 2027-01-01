@@ -138,6 +138,7 @@ pub(crate) const NODES: &[&str] = &[
     "Image",
     "Video",
     // A Lottie animation (`lottie.ts`): Oxy's stickers.
+    "PeerVideo",
     "Lottie",
     // Bloom's map markers (`map-markers.ts`): a price pill and a cluster's count, `MapView`'s.
     "MapPriceMarker",

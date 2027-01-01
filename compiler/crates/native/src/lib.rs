@@ -986,6 +986,8 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Audio", &["Documents", "Permissions"]),
     ("AudioStream", &["Concurrency", "Permissions"]),
     ("LiveAudio", &["Concurrency", "Permissions"]),
+    ("PeerMedia", &["Concurrency", "Permissions"]),
+    ("GroupMedia", &["PeerMedia"]),
     ("Geolocation", &["Permissions"]),
     ("Map", &["Geography"]),
     ("DeviceContacts", &["Permissions"]),

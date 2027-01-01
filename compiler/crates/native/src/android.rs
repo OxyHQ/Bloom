@@ -634,6 +634,10 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/BloomAudio.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomAudio.kt"),
     ),
+    (
+        "so/oxy/bloom/ui/PeerVideo.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PeerVideo.kt"),
+    ),
     ("so/oxy/bloom/ui/Lottie.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Lottie.kt")),
     // Bloom's map markers (`MapPriceMarker`, `MapClusterMarker`): what `MapView` draws for its markers, and an app on its own.
     (
@@ -902,8 +906,17 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioStreamExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioStreamExterns.kt"),
     ),
-    // LiveAudio.bloom's room: no LiveKit client is linked on Android yet, so a room says so and ends (`LiveAudioExterns.kt`). Its
-    // microphone's permission is `Permissions`' (a module it depends on).
+    // The real-time media adapters are linked only if the app asks for their module.
+    (
+        "GroupMedia",
+        "so/oxy/bloom/std/GroupMediaExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/GroupMediaExterns.kt"),
+    ),
+    (
+        "PeerMedia",
+        "so/oxy/bloom/std/PeerMediaExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/PeerMediaExterns.kt"),
+    ),
     (
         "LiveAudio",
         "so/oxy/bloom/std/LiveAudioExterns.kt",
@@ -1472,7 +1485,7 @@ const FIREBASE_MESSAGING: &str = "26.0.2";
 /// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
 const CAMERAX: &str = "1.4.2";
 const EXIFINTERFACE: &str = "1.3.7";
-/// LiveKit's Android SDK, which `LiveAudioRoom` joins its rooms through (`LiveAudioExterns.kt`): in an app that compiles `LiveAudio` only.
+/// LiveKit's Android SDK and its WebRTC bindings. Apps without rooms or calls do not link it.
 /// Its audio routing (`com.github.davidliu:audioswitch`) is published on JitPack only, so that app's build also reads JitPack, for that
 /// group alone.
 const LIVEKIT: &str = "2.31.0";
@@ -1788,6 +1801,14 @@ const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &[
     // Coordinates and raster projections do not require a MapLibre surface or a location grant.
     "Geography",
 ];
+
+fn uses_livekit(program: &Program) -> bool {
+    compiles_std(program, "LiveAudio") || uses_call_media(program)
+}
+
+fn uses_call_media(program: &Program) -> bool {
+    compiles_std(program, "PeerMedia") || compiles_std(program, "GroupMedia")
+}
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {
@@ -2236,8 +2257,13 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
         std_dependencies.push_str(&format!("  implementation(\"org.maplibre.gl:android-sdk:{MAPLIBRE}\")\n"));
     }
     let mut std_repositories = String::new();
-    if compiles_std(program, "LiveAudio") {
+    if uses_livekit(program) {
         std_dependencies.push_str(&format!("  implementation(\"io.livekit:livekit-android:{LIVEKIT}\")\n"));
+        // The group adapter checks each publication's LiveKit encryption type. Its
+        // generated enum implements protobuf-lite, otherwise a runtime-only dependency.
+        if compiles_std(program, "GroupMedia") {
+            std_dependencies.push_str("  implementation(\"com.google.protobuf:protobuf-javalite:3.25.9\")\n");
+        }
         std_repositories.push_str(
             "    maven(\"https://jitpack.io\") {\n      content { includeGroup(\"com.github.davidliu\") }\n    }\n",
         );
@@ -2399,14 +2425,14 @@ dependencies {{
     // the apps of its signer, and the packages and providers it can see.
     let declared = app.android_declared_permissions();
     // An app that uses the camera declares it (and that a device without one still installs it).
-    let camera = compiles_std(program, "Camera");
+    let camera = compiles_std(program, "Camera") || uses_call_media(program);
     let mut base = vec!["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"];
     if camera {
         base.push("android.permission.CAMERA");
     }
     // An app that records the microphone, streams it, or speaks in a live audio room, declares it, and that a device without one still
     // installs it.
-    let live_audio = compiles_std(program, "LiveAudio");
+    let live_audio = uses_livekit(program);
     let audio_stream = compiles_std(program, "AudioStream");
     let microphone = compiles_std(program, "Audio") || live_audio || audio_stream;
     if microphone {
@@ -2502,10 +2528,10 @@ dependencies {{
     )?;
     // R8 renames and merges classes: an error's class name is what `JSError` reads as its name (`error.name`), so every throwable
     // keeps its own, and a route's class is its case (`sameCase`), so no two cases become one.
-    // A live audio room's WebRTC (LiveKit's prefixed build) loads `livekit.org.jni_zero.JniInit` by name from `JNI_OnLoad`, and neither its AAR nor
+    // LiveKit’s WebRTC (LiveKit's prefixed build) loads `livekit.org.jni_zero.JniInit` by name from `JNI_OnLoad`, and neither its AAR nor
     // LiveKit's keeps it: stripped, the release app aborts as it starts (Mention's Expo app kept it the same way).
-    let live_audio_rules = if compiles_std(program, "LiveAudio") {
-        "# A live audio room's WebRTC loads its JNI glue by name (LiveAudioExterns.kt): R8 keeps it. Its JniZero names a class the AAR\n# does not ship (JniZeroJni, generated for apps that register natives by hand), which nothing here loads.\n-keep class livekit.org.jni_zero.** { *; }\n-dontwarn livekit.org.jni_zero.JniZeroJni\n"
+    let live_audio_rules = if uses_livekit(program) {
+        "# LiveKit’s WebRTC loads its JNI glue by name (LiveAudioExterns.kt): R8 keeps it. Its JniZero names a class the AAR\n# does not ship (JniZeroJni, generated for apps that register natives by hand), which nothing here loads.\n-keep class livekit.org.jni_zero.** { *; }\n-dontwarn livekit.org.jni_zero.JniZeroJni\n"
     } else {
         ""
     };

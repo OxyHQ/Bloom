@@ -10,6 +10,18 @@ Import `CallUI` to display a call that your app manages. The app supplies the pa
 media, elapsed time and control states. BloomUI draws the screen and passes each action back
 to the app. Keep the session alive outside the view so a person can minimise it and return.
 
+## Presentation and incoming calls
+
+Wrap the existing screen in `CallPresentation(content: screen, presented: full, onBack: minimise, stage: { … })`.
+The presentation keeps the route mounted and temporarily hides it from touch and accessibility while
+the call is expanded. Put the active controls in `stage` so minimising releases their video sinks.
+Keep the session with the signed-in account. Stop it when the account leaves.
+
+Use `IncomingCallScreen(name: title, subtitle: kind, poster: portrait, onAnswer: answer, onDecline: decline)`
+after checking the invitation. Both the slide gesture and a tap invoke `onAnswer`. Accept the first
+answer only. Pass translated `answerLabel`, `declineLabel` and `slideLabel`. The poster can be a
+portrait or a full image. It requires no camera access.
+
 ## CallScreen
 
 Use `CallScreen` for a voice call. This example takes the microphone state, output level and
@@ -111,6 +123,36 @@ displayed state when the app applies the change. Set `cameraLabel` to describe t
 action and use `labels` to translate the other controls. The app manages permission,
 camera capture and the lifetime of the preview. Setting `cameraOn` alone changes the
 button state.
+
+When a camera transition is pending, pass `cameraDisabled: true`. For groups, pass a
+`GroupCallGrid(participants: participants, local: preview)` as the tiled stage. Each `GroupCallParticipant`
+needs a stable participant ID, a name and a closure that draws a track or a portrait.
+The grid reserves space for the local preview and pages remote video in groups of five or eight
+depending on the available room. Translate `previousLabel` and `nextLabel`.
+
+## Media sessions
+
+[PeerMedia](bloom-stdlib.mdx#peermedia) connects two peers over WebRTC.
+[GroupMedia](bloom-stdlib.mdx#groupmedia) connects participants through a LiveKit room.
+These opt-in sessions run on Android and supported web browsers. Check the relevant
+`supported` property before showing actions. Both report unavailable on iOS.
+
+1. Keep a single handle from `open(onState:onVideo:)`. Capture starts only when the app
+   calls `capture(video:)` after a person starts or accepts a call. Handle refusal and cancellation.
+2. Fetch fresh ICE configuration from your service. Pass a JSON array with a `urls` array
+   per entry and TURN credentials when applicable. `relayOnly: true` requires TURN.
+3. For a direct call, run `connect` on each end. Send the caller's `offer()` over your authenticated
+   signalling channel, pass it to `answer` on the recipient and deliver the result to `accept`
+   on the caller. The descriptions include the gathered ICE candidates.
+4. For a group, obtain the room URL and token for the current participant from your service.
+   Use the authenticated device identity and a fresh per-sender key. Deliver secrets only to
+   authorised participants over the app's encrypted channel. Use `allow` with the verified
+   sender's exact identity, and `deny` when they leave. Close the room if membership can
+   no longer be verified. Keep keys, tokens and session descriptions out of logs and storage.
+5. The video callback gives the local or remote participant and an ephemeral track token.
+   Render `PeerVideo(token)` where that tile is visible. An empty token removes the video.
+   The session owns audio across view changes. Always call `close()` on hang-up, failure or
+   retirement of the account. Discard callbacks from previous attempts.
 
 ## Return to an app-owned call
 

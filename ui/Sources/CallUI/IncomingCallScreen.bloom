@@ -1,0 +1,74 @@
+/// A complete incoming call. A tap and an intentional slide perform the
+/// same action. The host owns the portrait and all permission requests.
+public struct IncomingCallScreen: View {
+  let name: String
+  let subtitle: String
+  let poster: View
+  let onAnswer: () -> Void
+  let onDecline: () -> Void
+  var declineLabel: String = "Decline"
+  var answerLabel: String = "Answer call"
+  var slideLabel: String = "Slide to answer"
+  @State private var progress = 0.0
+  public var body: some View {
+    let wide = Viewport.shared.fits(540.0)
+    let track = wide ? 332.0 : 272.0
+    ZStack {
+      poster
+      .frame(width: .full, height: .full)
+      .clipped()
+      LinearGradient(
+        colors: [.black.opacity(0.75), .clear, .clear, .black.opacity(0.8)],
+        startPoint: .top,
+        endPoint: .bottom,
+      )
+      .frame(width: .full, height: .full)
+      VStack(alignment: .center, spacing: .md) {
+        Text(subtitle).font(.headline).weight(.medium)
+        Text(name).font(.largeTitle).weight(.bold).textAlign(.center).lineLimit(2)
+        Spacer()
+        Button(Icon(.phone).size(.lg).rotation("135"), Text(declineLabel))
+        .style(.solid)
+        .shape(.pill)
+        .tint(.danger)
+        .size(.xl)
+        .onPress { onDecline() }
+        ZStack {
+          Text(slideLabel)
+          .lineLimit(1)
+          .font(.body)
+          .hidden(progress > 0.13)
+          .frame(maxWidth: track - 86.0)
+          .layerAlignment(x: 0.81, y: 0.5)
+          Button(Icon(.phone))
+          .iconOnly()
+          .shape(.circle)
+          .size(.xl)
+          .style(.solid)
+          .tint(.success)
+          .label(answerLabel)
+          .onPress { onAnswer() }
+          .layerAlignment(x: progress, y: 0.5)
+        }
+        .padding(.xs)
+        .frame(width: track, height: "64")
+        .background(.card)
+        .corner(.full)
+        .glass()
+        .drag(.horizontal) { d in progress = min(1.0, max(0.0, d.x / (track - 64.0))) }
+        .onDragEnded {
+          d in
+          if d.x > (track - 64.0) * 0.76 { onAnswer() } else { progress = 0.0 }
+        }
+        .testID("call-answer")
+      }
+      .padding(.horizontal, .lg)
+      .padding(.vertical, .xxl)
+      .frame(width: .full, height: .full)
+      .safeAreaPadding(.top)
+      .safeAreaPadding(.bottom)
+    }
+    .frame(width: .full, height: .full)
+    .background(.black)
+  }
+}

@@ -3396,6 +3396,7 @@
       "constructors": ["ActionGroup"],
       "modifiers": []
     },
+    "peerVideo": { "constructors": ["PeerVideo"], "modifiers": [] },
     "lottie": {
       "constructors": ["Lottie"],
       "modifiers": ["loop", "speed", "autoplay", "paused", "fallback", "decorative"]
@@ -5685,6 +5686,7 @@
     "DeckHandle": [],
     "ActionBar": ["...children"],
     "ActionGroup": ["...children"],
+    "PeerVideo": ["string"],
     "Lottie": ["string"],
     "Card": ["...children"],
     "CardHeader": ["...children"],

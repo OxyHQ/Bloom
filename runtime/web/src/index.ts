@@ -108,6 +108,19 @@ export {
   type LiveAudioSession,
   setLiveKitLoader,
 } from './live-audio';
+export {
+  groupAllow,
+  groupAvailable,
+  groupCamera,
+  groupCapture,
+  groupClose,
+  groupConnect,
+  groupDeny,
+  groupMuted,
+  groupOpen,
+  groupOutputMuted,
+  groupSpeaker,
+} from './group-media';
 // Map.bloom's `MapView` (`stdlib/Bloom/map-view.ts` hands its externs here): maplibre-gl, loaded when a map is drawn.
 export {
   mapAnchor,
@@ -148,6 +161,21 @@ export { SocialButton } from './social-button';
 export { FollowButton, type FollowButtonOptions } from './follow-button';
 export { SVGIcon } from './svg-icon';
 export { Video } from './video';
+export {
+  peerAccept,
+  peerAnswer,
+  peerAvailable,
+  peerCamera,
+  peerCapture,
+  peerClose,
+  peerConnect,
+  peerMuted,
+  peerOffer,
+  peerOpen,
+  peerOutputMuted,
+  peerSpeaker,
+  PeerVideo,
+} from './peer-media';
 export { Lottie } from './lottie';
 // Bloom's map markers: a price pill and a cluster's count (`map-markers.ts`), what `MapView` draws for its markers.
 export { MapClusterMarker, MapPriceMarker } from './map-markers';

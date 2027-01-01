@@ -314,6 +314,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("LocationPuck", "@oxy.so/bloom-language/map-chrome"),
     ("Lockup", "@oxy.so/bloom-language/lockup"),
     ("LockupSkeleton", "@oxy.so/bloom-language/lockup"),
+    ("PeerVideo", "@oxy.so/bloom-language/core"),
     ("Lottie", "@oxy.so/bloom-language/core"),
     ("MailMessage", "@oxy.so/bloom-language/mail"),
     ("MailRow", "@oxy.so/bloom-language/list"),

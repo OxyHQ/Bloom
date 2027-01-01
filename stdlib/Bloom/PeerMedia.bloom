@@ -1,0 +1,86 @@
+// Real-time audio and video. Signalling, authorization and call ownership stay
+// with the application. A media session never reads a conversation or an account.
+extern module "./peer-session" {
+  private func peerAvailable() -> Bool
+  private func peerOpen(
+    _ onState: (String) -> Void,
+    _ onVideo: (String, String) -> Void,
+  ) -> PeerHandle
+  private func peerCapture(_ peer: PeerHandle, _ video: Bool) async throws -> Void
+  private func peerConnect(_ peer: PeerHandle, _ servers: String, _ relayOnly: Bool) async throws -> Void
+  private func peerOffer(_ peer: PeerHandle) async throws -> String
+  private func peerAnswer(_ peer: PeerHandle, _ offer: String) async throws -> String
+  private func peerAccept(_ peer: PeerHandle, _ answer: String) async throws -> Void
+  private func peerMuted(_ peer: PeerHandle, _ muted: Bool)
+  private func peerCamera(_ peer: PeerHandle, _ enabled: Bool) async throws -> Void
+  private func peerOutputMuted(_ peer: PeerHandle, _ muted: Bool)
+  private func peerSpeaker(_ peer: PeerHandle, _ enabled: Bool) -> Bool
+  private func peerClose(_ peer: PeerHandle)
+}
+
+/// A platform handle owned by one media session.
+public typealias PeerHandle = Foreign<"any">
+
+/// Network state of the media. Opening a microphone is not a connection.
+public enum PeerState: String {
+  case connecting
+  case connected
+  case disconnected
+  case failed
+  case closed
+}
+
+/// One WebRTC connection. See `PeerVideo(track)` for a local preview or a remote video.
+/// An application's signalling channel carries the resulting session descriptions.
+/// Do not store or log them. Close the session when the user ends a call, changes
+/// account or leaves the host. A close also discards a pending capture.
+public struct PeerMedia {
+  public let handle: PeerHandle
+}
+
+extension PeerMedia {
+  /// Whether this host supports real-time calls. This check does not request permissions.
+  public static var supported: Bool { peerAvailable() }
+
+  /// Receive a track identifier for `local` or `remote`. An empty identifier clears
+  /// that view. No device opens before an explicit `capture`.
+  public static func open(
+    onState: (PeerState) -> Void,
+    onVideo: (String, String) -> Void,
+  ) -> PeerMedia {
+    PeerMedia(handle: peerOpen({ raw in onState(PeerState(rawValue: raw) ?? .failed) }, onVideo))
+  }
+
+  /// Request the microphone, and the camera only for a video call, in response to a user action.
+  public func capture(video: Bool) async throws { try await peerCapture(self.handle, video) }
+
+  /// Configure the connection before exchanging descriptions. `servers` is a JSON array
+  /// of RTCIceServer entries. Relay-only connections require TURN and never fall back to direct.
+  public func connect(servers: String, relayOnly: Bool) async throws {
+    try await peerConnect(self.handle, servers, relayOnly)
+  }
+
+  /// Create the caller's offer, including its ICE candidates.
+  public func offer() async throws -> String { try await peerOffer(self.handle) }
+
+  /// Answer an authenticated offer and return the answer with its ICE candidates.
+  public func answer(_ offer: String) async throws -> String { try await peerAnswer(self.handle, offer) }
+
+  /// Complete the caller's side with the authenticated answer.
+  public func accept(_ answer: String) async throws { try await peerAccept(self.handle, answer) }
+
+  /// Mute or unmute the local microphone.
+  public func setMuted(_ muted: Bool) { peerMuted(self.handle, muted) }
+
+  /// Suspend or resume the camera in a video call.
+  public func setCamera(_ enabled: Bool) async throws { try await peerCamera(self.handle, enabled) }
+
+  /// Silence the other side on this device only.
+  public func setOutputMuted(_ muted: Bool) { peerOutputMuted(self.handle, muted) }
+
+  /// Select the speaker on a host with selectable audio routes.
+  public func setSpeaker(_ enabled: Bool) -> Bool { peerSpeaker(self.handle, enabled) }
+
+  /// Stop all tracks and release the connection, including after a cancelled permission request.
+  public func close() { peerClose(self.handle) }
+}

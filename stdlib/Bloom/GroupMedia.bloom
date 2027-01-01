@@ -1,0 +1,95 @@
+// Encrypted real-time media through a group room. The application authenticates
+// each sender, distributes fresh keys and owns room membership.
+extern module "./group-session" {
+  private func groupAvailable() -> Bool
+  private func groupOpen(
+    _ onState: (String) -> Void,
+    _ onVideo: (String, String) -> Void,
+  ) -> GroupMediaHandle
+  private func groupCapture(_ session: GroupMediaHandle, _ video: Bool) async throws -> Void
+  private func groupConnect(
+    _ session: GroupMediaHandle,
+    _ url: String,
+    _ token: String,
+    _ identity: String,
+    _ key: String,
+    _ servers: String,
+    _ relayOnly: Bool,
+  ) async throws -> Void
+  private func groupAllow(_ session: GroupMediaHandle, _ identity: String, _ key: String) async throws -> Void
+  private func groupDeny(_ session: GroupMediaHandle, _ identity: String)
+  private func groupMuted(_ session: GroupMediaHandle, _ muted: Bool)
+  private func groupCamera(_ session: GroupMediaHandle, _ enabled: Bool) async throws -> Void
+  private func groupOutputMuted(_ session: GroupMediaHandle, _ muted: Bool)
+  private func groupSpeaker(_ session: GroupMediaHandle, _ enabled: Bool) -> Bool
+  private func groupClose(_ session: GroupMediaHandle)
+}
+
+public typealias GroupMediaHandle = Foreign<"any">
+
+/// A LiveKit room with end-to-end encryption and a different key per sender.
+/// A session belongs to one membership epoch. Authenticate the room and
+/// each sender in the application, including their device identity. Close
+/// the session before a change of epoch, account, room or local identity.
+/// Do not persist or log the token, keys or server credentials.
+public struct GroupMedia {
+  public let handle: GroupMediaHandle
+}
+
+extension GroupMedia {
+  /// No permission prompt. Hosts without frame encryption cannot join.
+  public static var supported: Bool { groupAvailable() }
+
+  /// The first video argument is "local" or the remote sender's exact identity.
+  /// The second is a PeerVideo feed, or the empty string to remove a tile.
+  /// Disconnected is temporary while the room reconnects. Failed and closed
+  /// are terminal states. Opening the session does not prompt for permission.
+  public static func open(
+    onState: (PeerState) -> Void,
+    onVideo: (String, String) -> Void,
+  ) -> GroupMedia {
+    GroupMedia(handle: groupOpen({ raw in onState(PeerState(rawValue: raw) ?? .failed) }, onVideo))
+  }
+
+  /// Request the microphone and optionally the camera before connecting.
+  public func capture(video: Bool) async throws { try await groupCapture(self.handle, video) }
+
+  /// After capture, join the secure WebSocket room as identity. The token must
+  /// be issued for that exact identity. The key is a fresh random 32-byte sender key encoded
+  /// as 64 lowercase hexadecimal characters. Servers is an RTCIceServer JSON
+  /// array. Relay-only connections require TURN. There is no plaintext mode.
+  public func connect(
+    url: String,
+    token: String,
+    identity: String,
+    key: String,
+    servers: String,
+    relayOnly: Bool,
+  ) async throws {
+    try await groupConnect(self.handle, url, token, identity, key, servers, relayOnly)
+  }
+
+  /// Install a verified remote sender's own key before receiving their media.
+  /// Use the same key encoding as connect. The session only subscribes to
+  /// encrypted microphones and cameras, never screen shares or other sources.
+  /// May be called before or after connect. "local" is reserved for the preview.
+  public func allow(_ identity: String, key: String) async throws {
+    try await groupAllow(self.handle, identity, key)
+  }
+
+  /// Stop and unsubscribe this identity, including any pending authorization.
+  /// A departure from the room also revokes the grant. Install a new grant
+  /// on rejoin only after authenticating the returning participant.
+  public func deny(_ identity: String) { groupDeny(self.handle, identity) }
+
+  /// Mute or unmute this device's microphone.
+  public func setMuted(_ muted: Bool) { groupMuted(self.handle, muted) }
+  /// Start or stop the camera once connected.
+  public func setCamera(_ enabled: Bool) async throws { try await groupCamera(self.handle, enabled) }
+  /// Silence all remote audio on this device only.
+  public func setOutputMuted(_ muted: Bool) { groupOutputMuted(self.handle, muted) }
+  /// Select a built-in audio route where supported. Browsers own their route.
+  public func setSpeaker(_ enabled: Bool) -> Bool { groupSpeaker(self.handle, enabled) }
+  /// Stop capture and playback, disconnect the room and release the provider.
+  public func close() { groupClose(self.handle) }
+}

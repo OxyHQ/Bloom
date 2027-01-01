@@ -1023,3 +1023,36 @@ fn an_ongoing_call_links_only_local_notification_controls() {
     assert!(!plain.manifest.contains("POST_NOTIFICATIONS"));
     assert!(!plain.files.iter().any(|f| f.ends_with("std/CallNotificationExterns.kt")));
 }
+
+#[test]
+fn the_media_modules_only_link_capture_and_the_sdk_for_apps_that_call() {
+    let source = r#"public struct App: View {
+  public var body: some View {
+    if PeerMedia.supported {
+      PeerVideo("")
+    }
+  }
+}
+"#;
+    let direct = project("peer-media", source, &["PeerMedia"]);
+    let group =
+        project("group-media", &source.replace("PeerMedia", "GroupMedia"), &["PeerMedia", "GroupMedia"]);
+    let plain = project("no-media", PLAIN, &[]);
+    for app in [&direct, &group] {
+        assert!(app.gradle.contains("livekit-android"));
+        for permission in ["RECORD_AUDIO", "CAMERA", "MODIFY_AUDIO_SETTINGS"] {
+            assert_eq!(app.manifest.matches(&format!("android.permission.{permission}\"")).count(), 1);
+            assert!(!plain.manifest.contains(permission));
+        }
+        for file in ["PeerMediaExterns.kt", "PeerVideo.kt", "PermissionsExterns.kt"] {
+            assert!(app.files.iter().any(|name| name.ends_with(file)), "{file} in {:?}", app.files);
+        }
+        assert!(!app.manifest.contains("CALL_PHONE"));
+        assert!(!app.files.iter().any(|file| file.ends_with("LiveAudioExterns.kt")));
+    }
+    assert!(group.gradle.contains("protobuf-javalite"));
+    assert!(group.files.iter().any(|file| file.ends_with("GroupMediaExterns.kt")));
+    assert!(!direct.files.iter().any(|file| file.ends_with("GroupMediaExterns.kt")));
+    assert!(!plain.gradle.contains("livekit"));
+    assert!(!plain.files.iter().any(|file| file.ends_with("MediaExterns.kt")));
+}

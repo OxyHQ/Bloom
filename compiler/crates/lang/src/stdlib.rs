@@ -95,6 +95,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // The microphone and the speaker as live PCM16 streams, for a voice call over the app's own socket (`AudioStream`).
     ("AudioStream.bloom", include_str!("../../../../stdlib/Bloom/AudioStream.bloom")),
     // A live audio room over WebRTC on a LiveKit server (`LiveAudioRoom`).
+    ("PeerMedia.bloom", include_str!("../../../../stdlib/Bloom/PeerMedia.bloom")),
+    ("GroupMedia.bloom", include_str!("../../../../stdlib/Bloom/GroupMedia.bloom")),
     ("LiveAudio.bloom", include_str!("../../../../stdlib/Bloom/LiveAudio.bloom")),
     // Where the device is now, once (`Geolocation.current`).
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
@@ -154,6 +156,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("audio-stream.ts", include_str!("../../../../stdlib/Bloom/audio-stream.ts")),
     // `LiveAudioRoom` on the web: the DOM runtime's room, which loads livekit-client when a room is joined (not `live-audio.ts`,
     // which a case-blind file system reads as `LiveAudio.ts`).
+    ("peer-session.ts", include_str!("../../../../stdlib/Bloom/peer-session.ts")),
+    ("group-session.ts", include_str!("../../../../stdlib/Bloom/group-session.ts")),
     ("live-audio-room.ts", include_str!("../../../../stdlib/Bloom/live-audio-room.ts")),
     // `Geolocation` on the web: `navigator.geolocation` (not `geolocation.ts`: a case-blind file system reads it as
     // `Geolocation.ts`).

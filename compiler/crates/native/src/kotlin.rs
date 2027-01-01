@@ -1023,6 +1023,7 @@ const NODES: &[&str] = &[
     "TabItem",
     "Video",
     // A Lottie animation (`Lottie.kt`): Oxy's stickers.
+    "PeerVideo",
     "Lottie",
     // Bloom's map markers (`MapMarkers.kt`): a price pill and a cluster's count, `MapView`'s.
     "MapPriceMarker",
