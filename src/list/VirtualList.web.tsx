@@ -378,7 +378,15 @@ function VirtualListWebInner<T>(
     const scrollOwner = (top: number, animated?: boolean) => {
       if (typeof window === 'undefined') return;
       const owner = scroller ? (scroller.current as HTMLElement | null) : window;
-      owner?.scrollTo({ top, behavior: animated === false ? 'auto' : 'smooth' });
+      if (!owner) return;
+      // A raw smooth scroll looks like an idle list while rows are measuring.
+      // Let the owner of the measurements protect the destination until the
+      // browser lands or the reader takes over with a gesture.
+      if (animated !== false && virtualizer.scrollElement === owner) {
+        virtualizer.scrollToOffset(top, { behavior: 'smooth' });
+        return;
+      }
+      owner.scrollTo({ top, behavior: animated === false ? 'auto' : 'smooth' });
     };
     return {
       scrollToOffset: (params) => scrollOwner(params?.offset ?? 0, params?.animated),

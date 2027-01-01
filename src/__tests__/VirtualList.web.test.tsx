@@ -649,6 +649,46 @@ describe('VirtualList retained row geometry', () => {
     restoreGeometry();
     ResizeObserverStub.instances.clear();
   });
+  it.each(['scrollToOffset', 'scrollTo'] as const)(
+    'keeps the smooth %s destination while earlier rows resize',
+    (method) => {
+      const ref = React.createRef<VirtualListHandle>();
+      const data = Array.from({ length: 40 }, (_, index) => ({ id: String(index), height: 76 }));
+      jest.useFakeTimers();
+      try {
+        mount(
+          <VirtualList
+            ref={ref}
+            data={data}
+            estimatedItemSize={76}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <div data-height={item.height}>{item.id}</div>}
+          />,
+        );
+        act(() => ResizeObserverStub.deliverRows());
+        scrollWindowAndSettle(550);
+        const scroll = jest.mocked(window.scrollTo);
+        // The browser has accepted the smooth command but has not landed yet.
+        scroll.mockClear().mockImplementationOnce(() => {});
+        act(() => {
+          if (method === 'scrollToOffset') ref.current!.scrollToOffset({ offset: 0 });
+          else ref.current!.scrollTo({ y: 0, animated: true });
+        });
+        expect(scroll).toHaveBeenCalledWith(
+          expect.objectContaining({ top: 0, behavior: 'smooth' }),
+        );
+        container
+          .querySelector('[data-index="0"] [data-height]')!
+          .setAttribute('data-height', '102');
+        act(() => ResizeObserverStub.deliverRows());
+        expect(scroll).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+        Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+      }
+    },
+  );
+
   it('preserves row sizes through zero-width and moving panels, then measures real settled content', async () => {
     const data = Array.from({ length: 40 }, (_, index) => ({ id: String(index), height: 76 }));
     jest.useFakeTimers();
