@@ -63,6 +63,13 @@ screens of a covered scene are inactive (as a pager's hidden pages are): their
 videos stop and their reselect, status bar and floating action yield to the
 screen on top, without each route passing `active` to its `Screen`.
 
+`useScreenEntered()` reads the enclosing stack when a scene mounts. A direct
+link with no previous screen shows its content on the first render. A route
+pushed over another screen waits for the opening `transitionEnd` event before
+mounting deferred content. Returning to that screen does not restart the wait.
+Older Expo Router versions without `expo-router/react-navigation` determine
+entry in a layout effect before the first paint.
+
 ```tsx
 import { Stack } from 'expo-router';
 import { stackSceneLayout } from '@oxy.so/bloom/panel-routing/expo-router';
