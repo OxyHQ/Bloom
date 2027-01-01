@@ -8,6 +8,7 @@ import { render } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { shellLayoutCss } from '../app-shell/shell-layout-css';
+import { PANEL_LAYOUT_MS } from '../app-shell/panel-motion';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useSidebarMetrics } from '../sidebar/metrics';
 
@@ -46,6 +47,13 @@ function compile(
 }
 
 describe('the CSS layout of a shell with a panel region', () => {
+  it('uses the panel duration for the sidebar column and the frame that aligns it', () => {
+    const css = compile('plain');
+    expect(css).toContain(`transition:width ${PANEL_LAYOUT_MS}ms`);
+    expect(css).toContain(`transition:padding-inline-start ${PANEL_LAYOUT_MS}ms`);
+    expect(css).toMatch(/prefers-reduced-motion:reduce.*transition:none/);
+  });
+
   it('runs a plain sidebar flush: no frame padding at its start, top or bottom, the gutter on the body', () => {
     const css = compile('plain');
     // Wide enough for the sidebar to be in flow (lg): the range's variables.

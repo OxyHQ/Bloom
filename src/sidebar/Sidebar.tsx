@@ -64,7 +64,7 @@ import { useSurfaceFillRecipe } from '../styles/surface-levels';
 import {
   Collapsible,
   CollapseProvider,
-  MORPH_MS,
+  SidebarMorphDuration,
   useMorphPresence,
   useSidebarWebCss,
 } from './parts';
@@ -354,13 +354,14 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   const searchHover = useInteractionState();
 
   // ---- morph -------------------------------------------------------------
+  const morphDuration = React.useContext(SidebarMorphDuration);
   const progress = useSharedValue(collapsed ? 1 : 0);
   useEffect(() => {
     const target = collapsed ? 1 : 0;
     progress.value = reducedMotion
       ? target
-      : withTiming(target, { duration: MORPH_MS, easing: EASE_IN_OUT });
-  }, [collapsed, reducedMotion, progress]);
+      : withTiming(target, { duration: morphDuration, easing: EASE_IN_OUT });
+  }, [collapsed, reducedMotion, progress, morphDuration]);
 
   const searchGapStyle = useAnimatedStyle(() => ({ gap: 8 * (1 - progress.value) }), [progress]);
 
