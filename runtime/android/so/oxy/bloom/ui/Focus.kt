@@ -73,15 +73,36 @@ fun Modifier.bloomFocusable(enabled: Boolean = true): Modifier =
 /**
  * `.focusSection()`: a group the D-pad enters as one (a row of cards, a rail, a control bar). Coming back into it returns to the view
  * that had the focus when it left; the first time, to its `.defaultFocus()` view, else to the nearest in the move's direction.
+ * `.focusSection(false)` enters at its `.defaultFocus()` view every time (a TV's rail, on the destination in front), else where the
+ * move reaches.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-fun Modifier.bloomFocusSection(): Modifier = composed {
+fun Modifier.bloomFocusSection(remembers: Boolean = true): Modifier = composed {
   val section = remember { FocusSection() }
   // On a TV, a section only partly inside the page's scroll is dimmed ([PartlyShownNode]).
   val page = LocalPageViewport.current
+  val entry = if (remembers) {
+    Modifier.focusRestorer(section.preferred ?: FocusRequester.Default)
+  } else {
+    // The entry sent on to the default view, as the restorer sends it to the one left; the request that does so enters the section
+    // again, and is let through.
+    Modifier.focusProperties {
+      onEnter = {
+        val start = section.preferred
+        if (!section.sending && start != null) {
+          section.sending = true
+          try {
+            if (start.requestFocus()) cancelFocusChange()
+          } finally {
+            section.sending = false
+          }
+        }
+      }
+    }
+  }
   this.then(FocusSectionElement(section))
     .then(if (page != null) PartlyShownElement(page) else Modifier)
-    .focusRestorer(section.preferred ?: FocusRequester.Default)
+    .then(entry)
     .focusGroup()
 }
 
@@ -233,6 +254,14 @@ internal class ScreenFocusState {
   fun join() {
     joined += 1
   }
+
+  /**
+   * Gives the focus back to the view of the screen that had it last (a card, a Button), true once it has it; set by the view as it
+   * takes the focus. A screen that a full-screen one covers (a player) stops being placed before the one over it has taken the focus:
+   * its view then loses the focus without it leaving, none of the screen's sections' restorers saves where it was, and when the screen
+   * comes back the system has already put the focus on the view nearest where it was, in another row.
+   */
+  var last: (() -> Boolean)? = null
 }
 
 /** The screen of a stack a view is drawn in; none outside a stack. */
@@ -240,7 +269,7 @@ internal val LocalScreenFocus = androidx.compose.runtime.staticCompositionLocalO
 
 /**
  * A screen of a navigation stack as one focus section (the stack's layers): when it comes back in front (Back took the screen over it
- * away) while keys drive the app, the focus goes back to the view in it that had it, as it left. A screen in front always has the focus:
+ * away) while keys drive the app, the focus goes back to the view in it that had it, as it left (the view itself, [ScreenFocusState.last]). A screen in front always has the focus:
  * where its `.defaultFocus()` says, else its first view, as soon as it has one. [state] is what its views read of it ([LocalScreenFocus]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -262,6 +291,8 @@ internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState, key
     // A frame later the screen is placed again (a covered layer is not), so its views can take the focus.
     withFrameNanos {}
     if (back) {
+      // The view it left, if it is still drawn ([ScreenFocusState.last]); else the screen's own restorer.
+      if (runCatching { state.last?.invoke() == true }.getOrDefault(false)) return@LaunchedEffect
       runCatching { requester.requestFocus() }
       return@LaunchedEffect
     }
@@ -396,6 +427,8 @@ fun Modifier.bloomFocusLook(corner: Dp = 0.dp, cornerSide: CornerSide = CornerSi
 /** A section's state: the `.defaultFocus()` view inside it, its first entry's target. */
 internal class FocusSection {
   var preferred: FocusRequester? by mutableStateOf(null)
+  /** A section that does not remember is sending its entry on to [preferred] (`bloomFocusSection(false)`). */
+  var sending = false
 }
 
 /**
@@ -547,6 +580,7 @@ internal class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var rin
     if (on == focused) return
     focused = on
     row?.let { if (on) it.focused = this else if (it.focused === this) it.focused = null }
+    if (on) currentValueOf(LocalScreenFocus)?.last = { isAttached && requestFocus() }
     coroutineScope.launch {
       shown.animateTo(if (on) 1f else 0f, spring(dampingRatio = FocusLook.dampingRatio, stiffness = FocusLook.stiffness))
     }

@@ -2,8 +2,8 @@
 // The rail is the account at its top (the person's picture; its press is the app's, where sign-out lives), the destinations in the
 // middle of the screen's height and the app's own at its foot (settings), glyphs alone. While the D-pad's focus is in it, it opens over
 // the page as a drawer with their names, on its own surface, the page nearly hidden under it and left where it is. The rail and the
-// page are each a focus section: leaving the rail returns to the view of the page the focus left, and coming into it, the first time,
-// lands on the destination in front. Back from the page's leading edge comes into the rail, and from the rail asks before the app
+// page are each a focus section: leaving the rail returns to the view of the page the focus left, and coming into it lands on the
+// destination in front, every time. Back from the page's leading edge comes into the rail, and from the rail asks before the app
 // closes (the TV host's Back, §2). The destinations are the sidebar's (`SidebarNavItem`), one model for every shell of an app.
 
 import Sidebar
@@ -97,7 +97,7 @@ public struct TVRail: View {
       }
       VStack(alignment: .leading, spacing: .xs) {
         for item in items {
-          // Coming into the rail the first time, the focus lands on the destination in front.
+          // Coming into the rail, the focus lands on the destination in front.
           TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) }, named: named || open)
             .defaultFocus(item.id == selected)
             .id(item.id)
@@ -118,7 +118,9 @@ public struct TVRail: View {
     .clipped()
     .background(open ? .surfaceFill : .page)
     .animation(.slide, open)
-    .focusSection()
+    // Coming into the rail, the focus lands on the destination in front every time, as a TV app's does: never on where it was last (the
+    // account it opened, a destination left by Back).
+    .focusSection(false)
     .onFocusChange { focused in onFocus(focused) }
     // Opened, the names at once (the rail's edge reveals them as it widens); closed, once the rail's motion has played.
     .task(id: open) {

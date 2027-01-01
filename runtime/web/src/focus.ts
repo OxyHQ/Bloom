@@ -54,9 +54,10 @@ const lastFocused = new WeakMap<Element, HTMLElement>();
 
 /**
  * `.focusSection()`: a group the focus enters as one. Coming back into it from outside returns to the view that had the focus when it
- * left; the first time, to its `.defaultFocus()` view. A focus from a pointer is where it is.
+ * left; the first time, to its `.defaultFocus()` view. `.focusSection(false)` enters at its `.defaultFocus()` view every time (a TV's
+ * rail, on the destination in front). A focus from a pointer is where it is.
  */
-export function m$focusSection(node: Node): BloomElement {
+export function m$focusSection(node: Node, remembers?: Value<boolean | undefined>): BloomElement {
   const e = element(node);
   e.dataset.focusSection = '';
   const onFocusIn = (event: FocusEvent) => {
@@ -64,7 +65,8 @@ export function m$focusSection(node: Node): BloomElement {
     const from = event.relatedTarget as globalThis.Node | null;
     const entering = !from || !e.contains(from);
     if (entering && keyFocus(target)) {
-      const back = lastFocused.get(e) ?? e.querySelector<HTMLElement>('[data-default-focus]');
+      const left = $v(remembers ?? true) === false ? undefined : lastFocused.get(e);
+      const back = left ?? e.querySelector<HTMLElement>('[data-default-focus]');
       if (back && back !== target && back.isConnected && e.contains(back)) {
         back.focus({ preventScroll: false });
         return;

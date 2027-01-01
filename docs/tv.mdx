@@ -67,7 +67,7 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 | Bloom | Meaning | Compose | DOM |
 | --- | --- | --- | --- |
 | `.focusable()` | a stop for the D-pad that is not a press (a card that only shows); `false` takes a press out of the order | `focusable()`; `false`, `canFocus = false` | `tabindex` `0`, `-1` |
-| `.focusSection()` | a group the D-pad enters as one: a row, the rail, a toolbar. Entering it again returns to the view that had the focus | `focusRestorer()` + `focusGroup()` | the view it left, on a key's focus |
+| `.focusSection()` | a group the D-pad enters as one: a row, the rail, a toolbar. Entering it again returns to the view that had the focus; `.focusSection(false)` enters at its `.defaultFocus()` every time (the rail, on the destination in front) | `focusRestorer()` + `focusGroup()`; `false`, `onEnter` sent on to the default view | the view it left, on a key's focus; `false`, the default view |
 | `.defaultFocus()` | where the focus starts: a section's first entry; alone, a screen's first stop, taken once while keys drive the app. One that is every section's start out to the outermost (a TV's first card: its row's, the row its page's, the page its shell's) takes the focus while it is not the person's yet: before the keys first move it, or while the screen in front holds none | the section's restorer fallback; else a `FocusRequester`, once (saved state); the start: `starts()` and `BloomFocusStart` | the section's first entry; else focused on a page no pointer drives |
 | `.focused($bool)` / `.when(.focused)` | on any view, whether the focus is on it, both ways: setting it true moves the focus there (Back to a page's first card, the card a person came from); or style the focused state | `bloomFocused`: a `FocusRequester`, `onFocusChanged` | `focusin`/`focusout`, `focus()`; `:focus-visible` |
 | `.onFocusChange { focused in }` | whether the focus is in the view, on it or inside it (a rail that widens while the D-pad is in it) | `onFocusChanged`, `hasFocus` | `focusin`, `focusout` |
@@ -80,7 +80,9 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   `Scale.generated.kt`). A Button inverts its fill instead (the foreground colour as its fill, the background as its label, in its own
   shape), on Android; the web's Button follows with the spatial navigation.
 - **Restoration on Back:** each screen of the navigation stack is a focus section (`screenFocus`, the stack's layers), so Back gives the
-  focus to the view that pushed the screen (the stack keeps the screens under the top one composed).
+  focus to the view that pushed the screen (the stack keeps the screens under the top one composed): the view itself, which the screen
+  keeps as it takes the focus, even when a full-screen screen over it (a player) hid it before it had taken the focus; else the screen's
+  restorer.
 - **Moving between rows:** up and down go to the geometrically nearest card of the next row. Coming back into a row returns to the card
   the focus left; the first time, to the nearest card, unless the row names a `.defaultFocus()` (an app names one only where it starts:
   Home's first shelf's first card).
