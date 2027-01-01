@@ -59,6 +59,7 @@ export {
   type BottomToolbarModeValue,
 } from './bottom-toolbar-mode';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
+export { HoldPicker, HoldOption } from './hold-picker';
 export {
   MessageContextMenu,
   type MessageMenuItem,

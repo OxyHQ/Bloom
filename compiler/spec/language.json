@@ -4708,6 +4708,8 @@
       "size": "iconSize",
       "tint": "color"
     },
+    "holdPicker": { "constructors": ["HoldPicker"], "modifiers": [] },
+    "holdOption": { "constructors": ["HoldOption"], "modifiers": [] },
     "contextMenu": {
       "constructors": ["ContextMenu"],
       "modifiers": ["actions", "presentedAt", "disabled"]
@@ -5806,6 +5808,8 @@
     "AnimatedCheck": ["value?"],
     "SpinnerIcon": [],
     "ContextMenu": ["view", "...children"],
+    "HoldPicker": ["view", "string", "value", "value"],
+    "HoldOption": ["view", "string", "value"],
     "Collapsible": ["boolean", "...children"],
     "DropZone": ["value", "value", "...children"],
     "MediaInsetBorder": ["...children"],

@@ -79,7 +79,7 @@ fn every_floating_panel_is_overlay_glass_over_its_scrim() {
     for (file, call) in [
         ("Sheets.kt", "bloomSheetGlass(presenter, cornerRadius, detached, backdropProgress)"),
         ("DialogHost.kt", "bloomSheetGlass(presenter, CARD_RADIUS, true, wash)"),
-        ("MessageContextMenu.kt", "bloomSheetGlass(view, radius, true, { progress() * MESSAGE_WASH })"),
+        ("HoldPresentation.kt", "bloomSheetGlass(view, radius, true, { progress() * HOLD_WASH })"),
         ("Popover.kt", "bloomSheetGlass(presenter, POPOVER_CORNER, true)"),
         ("AnchoredMenu.kt", "bloomSheetGlass(presenter, corner, true)"),
     ] {

@@ -11,6 +11,7 @@ import { ToolbarGroup } from './bottom-toolbar';
 import { bind, el, insert, type Child } from './core';
 import { adaptiveControlQuery } from './environment';
 import { glass } from './glass';
+import { followAnchor, followHold, holdViewport } from './follow-hold';
 import { color, m$label, m$onLongPress, m$onPress, m$shape, m$style, m$tint } from './modifiers';
 import { Button, Divider, Icon, Text, type BloomElement } from './nodes';
 import {
@@ -126,62 +127,6 @@ function reactionOutline(width: number, height: number, inset: number, moreEdge:
     dot(width - TAIL - 3, height + moreEdge - 1, 5),
     dot(width - 3, height + moreEdge + TAIL - 2, 2.5),
   ].join('');
-}
-
-/** Follow an already recognized hold while its original pointer is down.
- * The browser still targets the source message, so resolve the reaction at
- * the current screen point. A normal scroll never installs these listeners. */
-function followHold(strip: HTMLElement): () => void {
-  const doc = strip.ownerDocument;
-  const controller = new AbortController();
-  const listen = { capture: true, signal: controller.signal };
-  let aimed: HTMLButtonElement | undefined;
-  const stop = () => {
-    controller.abort();
-    aimed?.removeAttribute('data-aimed');
-    aimed = undefined;
-  };
-  const hit = (point: { clientX: number; clientY: number }) => {
-    const el = doc.elementFromPoint(point.clientX, point.clientY);
-    const button = el?.closest<HTMLButtonElement>('button[aria-pressed]');
-    return button && strip.contains(button) ? button : undefined;
-  };
-  doc.addEventListener(
-    'pointermove',
-    (e) => {
-      if (!e.isPrimary || !(e.buttons & 1)) return;
-      const next = hit(e);
-      if (next === aimed) return;
-      aimed?.removeAttribute('data-aimed');
-      aimed = next;
-      aimed?.setAttribute('data-aimed', '');
-    },
-    listen,
-  );
-  doc.addEventListener(
-    'pointerup',
-    (e) => {
-      if (!e.isPrimary) return;
-      const target = aimed && hit(e);
-      stop();
-      target?.click();
-    },
-    listen,
-  );
-  // A pinch, a second press, a cancelled touch or switching windows hands
-  // control straight back to the ordinary modal and its scrolling regions.
-  doc.addEventListener('pointerdown', stop, listen);
-  doc.addEventListener('pointercancel', stop, listen);
-  doc.defaultView?.addEventListener('blur', stop, { signal: controller.signal });
-  doc.addEventListener(
-    'touchmove',
-    (e) => {
-      if (e.touches.length !== 1) stop();
-      else if (e.cancelable) e.preventDefault();
-    },
-    { ...listen, passive: false },
-  );
-  return stop;
 }
 
 // Keep interactive and virtualized views mounted. A preview is presentation
@@ -396,13 +341,8 @@ function presentMessage(
   let lastPickerEdge = 0;
   const targetSize = view.matchMedia?.(adaptiveControlQuery);
   const place = () => {
-    const rect = anchor.getBoundingClientRect();
+    const { rect, width: w, height: h, left, top } = holdViewport(anchor);
     from = rect;
-    const vv = view.visualViewport;
-    const w = vv?.width ?? view.innerWidth;
-    const h = vv?.height ?? view.innerHeight;
-    const left = vv?.offsetLeft ?? 0;
-    const top = vv?.offsetTop ?? 0;
     // A short landscape window can fit the picker or actions beside a
     // message. Use the full bubble width where possible and let very wide
     // text wrap in the remaining column instead of clipping the commands.
@@ -516,31 +456,7 @@ function presentMessage(
     strip.querySelector('button') ??
     menu.querySelector('button');
   focusOnOpen(panel, initial);
-  // The keyboard, the virtual list and the visible viewport may all change
-  // together. Measure only once in the next frame and only while open.
-  let pending: number | undefined;
-  const schedule = () => {
-    if (pending !== undefined) return;
-    pending = view.requestAnimationFrame(() => {
-      pending = undefined;
-      place();
-    });
-  };
-  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
-  // The list can change width or restore its end offset without changing
-  // the size of a short message. Follow that layout for the open menu only.
-  const scroller = anchor.closest('.bl-vlist, .bl-scroll');
-  if (scroller) {
-    resize?.observe(scroller);
-    scroller.addEventListener('scroll', schedule, { passive: true });
-  }
-  resize?.observe(anchor);
-  if (speaker) resize?.observe(speaker);
-  resize?.observe(panel);
-  const viewport = view.visualViewport ?? view;
-  targetSize?.addEventListener?.('change', schedule);
-  viewport.addEventListener('resize', schedule);
-  viewport.addEventListener('scroll', schedule, { passive: true });
+  const unfollow = followAnchor(anchor, panel, place, speaker, targetSize);
   const floating = [strip, actionRow].filter((e) => e.isConnected);
   const motion = { duration: 200, easing: 'cubic-bezier(.22,.8,.24,1)' };
   if (!reduced && typeof preview.animate === 'function') {
@@ -565,12 +481,7 @@ function presentMessage(
     close(immediate = false) {
       if (leaving) return;
       leaving = true;
-      resize?.disconnect();
-      scroller?.removeEventListener('scroll', schedule);
-      targetSize?.removeEventListener?.('change', schedule);
-      viewport.removeEventListener('resize', schedule);
-      viewport.removeEventListener('scroll', schedule);
-      if (pending !== undefined) view.cancelAnimationFrame(pending);
+      unfollow();
       closeLayer(layer);
       anchor.removeAttribute('data-selecting');
       speaker?.removeAttribute('data-selecting');

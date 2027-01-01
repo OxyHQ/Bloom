@@ -140,11 +140,19 @@ export const LAYOUT_JS_ALLOWED: Record<string, LayoutJsEntry> = {
     read: 6,
     why: "a submenu is placed beside its row and the pointer's aim toward it keeps it open (a moving triangle)",
   },
-  'message-context-menu.ts': {
+  'follow-hold.ts': {
     scroll: 2,
     resize: 2,
-    read: 12,
-    why: 'Only an open selection measures the source bubble, speaker and preview. Its modal lives outside the virtual list. The lift and return need both boxes, and a keyboard or zoom can pan the visual viewport independently of the list. CSS anchors cannot follow both in all hosts. Changes share one animation frame.',
+    read: 5,
+    why: 'Open hold menus live outside the virtual list. Measure the trigger and visible viewport once per frame to follow list movement, keyboard and zoom, and reuse the bounds to decide whether a lift stays on the trigger.',
+  },
+  'hold-picker.ts': {
+    read: 2,
+    why: 'The mounted tray can change from skeletons to one or more options. Its intrinsic width and height decide which edge of the held control fits and where its first touch target lands.',
+  },
+  'message-context-menu.ts': {
+    read: 7,
+    why: 'Only an open selection measures the speaker and preview. The lift and return need both boxes. The shared hold presentation follows the viewport and virtual list.',
   },
   'modifiers.ts': {
     resize: 1,
