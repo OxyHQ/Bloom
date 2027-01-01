@@ -624,7 +624,6 @@ const SidebarPanel: React.FC<SidebarProps> = ({
             borderWidth: 1,
             borderColor: palette.panelBorder,
             backgroundColor: 'transparent',
-            boxShadow: palette.panelShadow,
           };
 
   const searchRing = `inset 0 0 0 2px ${palette.searchRing}`;
@@ -1155,6 +1154,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
               <SurfacePaint
                 testID={testID ? `${testID}-paint` : undefined}
                 fill={surfaceFill}
+                rim={false}
                 paintFill={materialRecipe.paint.paintFill}
                 shape={{ curve: panelShape.curve }}
                 radius={customSurface?.borderRadius ?? (surface === 'card' ? panelShape.radius : 0)}

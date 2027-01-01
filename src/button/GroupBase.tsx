@@ -19,7 +19,6 @@ import { useThemeRecipe } from '../theme/use-theme-paint';
 import { hairlineOn, useSurfaceFillRecipe } from '../styles/surface-levels';
 import {
   BUTTON_RADIUS,
-  BUTTON_SHADOW,
   floatingControlSize,
   buttonTouchVisualInset,
   resolveButtonGeometry,
@@ -45,7 +44,6 @@ const TOUCH_PAINT_CSS = `
 [data-bloom-surface][data-bloom-button-group-touch-paint]::after {
   inset-block: var(--bloom-button-group-visual-inset);
 }
-[data-bloom-surface][data-bloom-button-group-touch-paint]::before { box-shadow: var(--bloom-button-group-shadow, none); }
 `;
 
 /** Separators resolve against the material actually published by the group. */
@@ -102,7 +100,6 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
     const recipe = useThemeRecipe(
       (theme) => ({
         selection: resolveCanonicalButtonPalette('outline', theme, 'neutral'),
-        shadow: BUTTON_SHADOW[theme.isDark ? 'dark' : 'light'],
       }),
       [],
     );
@@ -127,8 +124,6 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
     const paintStyle: WebCssStyle | undefined = visualInset
       ? {
           '--bloom-button-group-visual-inset': `${visualInset}px`,
-          boxShadow: 'none',
-          '--bloom-button-group-shadow': recipe.paint.shadow,
         }
       : undefined;
     const { registry, layout, disabled: selectionDisabled } = useGroupSelection();
@@ -208,7 +203,6 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
             style={[
               {
                 alignSelf: 'flex-start',
-                boxShadow: recipe.paint.shadow,
               },
               paintStyle,
               style,
@@ -225,7 +219,7 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
           {recipe.sheet}
           {IS_WEB && <ServerStyleSheet id="bloom-button-group-touch-paint" css={TOUCH_PAINT_CSS} />}
           <BloomScope size={size}>
-            {/* One pill: the group's own Surface paints the rim and shadow once, around the
+            {/* One pill: the group's own Surface paints the outline once, around the
                 whole, and clips the first segment's start and the last one's end. The segments
                 are flat tints with a hairline of the surface between them. */}
             {frame(
@@ -286,7 +280,6 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
                       visualInset
                         ? ({
                             '--bloom-button-group-visual-inset': `${visualInset}px`,
-                            '--bloom-button-group-shadow': 'none',
                           } as WebCssStyle)
                         : undefined,
                     ]}

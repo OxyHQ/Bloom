@@ -12,7 +12,6 @@ import type { SidebarAvatarColor } from './types';
 export interface SidebarPalette {
   panel: string;
   panelBorder: string;
-  panelShadow: string;
   /** Docked panels have no shadow, so their single edge uses the shared hairline resolver. */
   dockedEdge: string;
   flat: string;
@@ -64,7 +63,6 @@ export function resolveSidebarPalette(theme: Theme): SidebarPalette {
   return {
     panel: chrome.surface,
     panelBorder: chrome.border,
-    panelShadow: chrome.shadow,
     dockedEdge: hairlineOn(theme, chrome.surface),
     flat: c.background,
     rowHover: c.backgroundTertiary,

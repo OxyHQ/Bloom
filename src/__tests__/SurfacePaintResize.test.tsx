@@ -4,7 +4,7 @@ import { SurfacePaint } from '../surface/SurfacePaint';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { resolvedStyle } from './support/rendered-style';
 
-// Native paint is one View whose tint, sheen and rim are style, not geometry:
+// Native paint is one View whose tint and rim are independent of its dimensions:
 // nothing in it measures the host, so a resize cannot leave stale dimensions.
 describe('native surface paint', () => {
   it('has no layout-dependent state: one view, no SVG, no onLayout', () => {
@@ -19,7 +19,7 @@ describe('native surface paint', () => {
     expect(paint.children).toHaveLength(0);
   });
 
-  it('keeps explicit alpha and optional sheen independent of geometry', () => {
+  it('keeps explicit alpha and the outline independent of geometry', () => {
     const view = render(
       <BloomThemeProvider mode="light">
         <SurfacePaint testID="paint" fill="rgba(10, 20, 30, 0.4)" sheen={false} />
@@ -27,6 +27,7 @@ describe('native surface paint', () => {
     );
     const style = resolvedStyle(view.getByTestId('paint').props.style);
     expect(style.backgroundColor).toBe('rgba(10, 20, 30, 0.4)');
+    expect(style.borderWidth).toBe(1);
     expect(style.experimental_backgroundImage).toBeUndefined();
   });
 });

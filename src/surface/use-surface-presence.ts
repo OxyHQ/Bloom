@@ -401,7 +401,7 @@ const withHost = (selectors: string, suffix: string) =>
  * CSS for material controls revealed on hover or focus (a card's photo arrows, a
  * tile's controls). The revealing box never fades: it publishes a presence of 0
  * (or 1 where `shown` matches), the controls' layers follow it, and their
- * content and shadow fade on their own. A revealing box at `opacity: 0` would be
+ * contents fade independently. A revealing box at `opacity: 0` would be
  * a backdrop root: every reveal would fade in flat and pop its blur in at the end.
  *
  * `scope` matches the revealing box at rest, `shown` where it is revealed, and
@@ -423,9 +423,6 @@ export function surfaceRevealCss({
 }): string {
   const hide = (selectors: string) => `${selectors} {
   --bloom-surface-presence: 0;
-}
-${withHost(selectors, REVEALED_HOST)} {
-  box-shadow: none;
 }`;
   return `${scope} {
   --bloom-surface-presence-ms: ${duration}ms;
@@ -437,9 +434,6 @@ ${withHost(scope, `${REVEALED_HOST} > *`)} {
 ${hide(scope)}
 ${shown} {
   --bloom-surface-presence: 1;
-}
-${withHost(shown, REVEALED_HOST)} {
-  box-shadow: var(--bloom-btn-shadow, none);
 }
 ${rehide ? hide(rehide) : ''}`;
 }

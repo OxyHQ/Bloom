@@ -300,7 +300,7 @@ export function DockHost({ axis, dock, size, origin, chrome, children, testID }:
                 backgroundColor: backing.surface ?? chrome.surface,
                 borderWidth: backing.borderWidth ?? 1,
                 borderColor: backing.border ?? chrome.border,
-                boxShadow: backing.shadow ?? chrome.shadow,
+                boxShadow: backing.shadow,
               } as WebCssStyle
             }
           />

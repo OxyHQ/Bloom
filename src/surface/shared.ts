@@ -3,67 +3,41 @@ import { parseRgba, withAlpha } from '../theme/color-utils';
 import { quietText } from '../styles/color-contrast';
 
 import {
+  RIM_FILTER,
+  RIM_LOOK,
   SURFACE_BLUR_PX,
   SURFACE_LOOKS,
-  edgeGlowMask,
-  edgeLightFilter,
   materialFilter,
+  rimMask,
 } from './optics';
-import { NATIVE_RIM_LINE, type GlowStop, glowStops, nativeGlowShadow } from './native-edge';
-
-const white = (opacity: number) => `rgba(255, 255, 255, ${opacity})`;
-
-/**
- * Native has no backdrop to brighten, so it paints the same edge as white light:
- * top and bottom lines that thin out around each corner, over a short glow.
- *
- * The glow is two inset shadows, one from each edge, never a gradient: a
- * gradient can only place a stop at a fixed depth in `px`, which React Native
- * draws past the end of a short host, and the Android emulator's renderer
- * crashes on such gradients (a SIGSEGV in its render thread, on the first
- * frame). An inset shadow keeps to the host at any height, follows its corners,
- * and fades out along the sides as the measured edge light does.
- */
-function nativeGlow(stops: readonly GlowStop[]): string {
-  const { reach, blur, gain } = nativeGlowShadow(stops);
-  const edge = (sign: string) => `inset 0 ${sign}${reach}px ${blur}px -${blur}px ${white(gain)}`;
-  return `${edge('')}, ${edge('-')}`;
-}
-
-function nativeRim(line: number): string {
-  return [`inset 0 1px 0 ${white(line)}`, `inset 0 -1px 0 ${white(line)}`].join(', ');
-}
+import { filterColor } from './filter-color';
 
 export const SURFACE_FILTER = materialFilter(SURFACE_LOOKS.light);
-export const SURFACE_HIGHLIGHT_FILTER = edgeLightFilter(SURFACE_LOOKS.light);
-export const SURFACE_EDGE_GLOW = edgeGlowMask(SURFACE_LOOKS.light.rim);
-export const SURFACE_SHEEN_SHADOW = nativeGlow(glowStops(SURFACE_LOOKS.light));
-export const SURFACE_RIM = nativeRim(NATIVE_RIM_LINE.light);
+export const SURFACE_HIGHLIGHT_FILTER = RIM_FILTER;
+export const SURFACE_RIM_MASK = rimMask(SURFACE_LOOKS.light);
 
 export interface SurfaceOptics {
   filter: string;
-  highlightFilter: string;
-  glow: string;
-  /** Native only: the edge glow, as inset shadows. */
-  sheenShadow: string;
-  /** Native only. */
-  rim: string;
+  rimMask: string;
 }
 
 const LIGHT_OPTICS: SurfaceOptics = {
   filter: SURFACE_FILTER,
-  highlightFilter: SURFACE_HIGHLIGHT_FILTER,
-  glow: SURFACE_EDGE_GLOW,
-  sheenShadow: SURFACE_SHEEN_SHADOW,
-  rim: SURFACE_RIM,
+  rimMask: SURFACE_RIM_MASK,
 };
 const DARK_OPTICS: SurfaceOptics = {
   filter: materialFilter(SURFACE_LOOKS.dark),
-  highlightFilter: edgeLightFilter(SURFACE_LOOKS.dark),
-  glow: edgeGlowMask(SURFACE_LOOKS.dark.rim),
-  sheenShadow: nativeGlow(glowStops(SURFACE_LOOKS.dark)),
-  rim: nativeRim(NATIVE_RIM_LINE.dark),
+  rimMask: rimMask(SURFACE_LOOKS.dark),
 };
+
+/** Native has no CSS backdrop filter. Resolve the same stroke against the visible tint. */
+export function surfaceRimColor(fill: string, backing: string, isDark: boolean): string {
+  const body = parseRgba(resolveSurfaceFill(fill, backing));
+  if (!body) return 'rgba(255, 255, 255, 0.15)';
+  const [r, g, b] = filterColor([body.r / 255, body.g / 255, body.b / 255], RIM_LOOK);
+  const alpha = isDark ? SURFACE_LOOKS.dark.rimAlpha : SURFACE_LOOKS.light.rimAlpha;
+  return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${alpha})`;
+}
 
 const FROSTED_OPTICS = new Map<string, SurfaceOptics>();
 
@@ -87,43 +61,12 @@ export function resolveSurfaceOptics(isDark: boolean, frost?: number): SurfaceOp
   return frosted;
 }
 
-/** Radii above this are capsules, whose real corner is half the shorter side. */
-const CAPSULE_FROM = 64;
-/** The corner assumed when a host's radius comes from a class and cannot be read. */
-const DEFAULT_CORNER = 16;
-
-/**
- * How far down each corner reaches, for the edge light's falloff; the shape itself
- * is always the host's own border radius. A capsule's corner reaches half its
- * height, which CSS knows as `50%` of the box, so its radius need not be measured.
- */
-function cornerReach(radius: unknown): string {
-  if (radius === undefined) return `${DEFAULT_CORNER}px`;
-  if (
-    typeof radius === 'number' &&
-    Number.isFinite(radius) &&
-    radius >= 0 &&
-    radius <= CAPSULE_FROM
-  )
-    return `${radius}px`;
-  return '50%';
-}
-
-/**
- * The CSS variables the web material reads, set on every painting host so none
- * inherits an enclosing surface's values. `edge: false` turns the edge light off
- * for hosts that draw their own border.
- */
-export function surfaceOpticsVars(
-  optics: SurfaceOptics,
-  radius?: unknown,
-  edge = true,
-): Record<string, string> {
+// Each host resets these variables so it cannot inherit a parent's material.
+export function surfaceOpticsVars(optics: SurfaceOptics, edge = true): Record<string, string> {
   return {
     '--bloom-surface-filter': optics.filter,
-    '--bloom-surface-highlight-filter': edge ? optics.highlightFilter : 'none',
-    '--bloom-surface-edge-glow': optics.glow,
-    '--bloom-surface-corner-y': cornerReach(radius),
+    '--bloom-surface-highlight-filter': edge ? SURFACE_HIGHLIGHT_FILTER : 'none',
+    '--bloom-surface-rim-mask': optics.rimMask,
   };
 }
 

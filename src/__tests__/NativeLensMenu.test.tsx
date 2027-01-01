@@ -438,7 +438,7 @@ describe('a Surface with the lens material', () => {
   });
 
   it('draws no emulated edge on the lens: a paint inside it keeps its fill, a lens button its shade off', () => {
-    // A selection painted on the glass (a bar's highlight): its fill only, no rim or sheen.
+    // A selection painted on the glass (a bar's highlight): its fill only, no extra outline.
     const screen = wrap(
       <Surface material="lens">
         <SurfacePaint fill="#ff0000" testID="selection" />
@@ -446,11 +446,12 @@ describe('a Surface with the lens material', () => {
     );
     const selection = StyleSheet.flatten(screen.getByTestId('selection').props.style);
     expect(selection.backgroundColor).toBe('#ff0000');
+    expect(selection.borderWidth).toBeUndefined();
     expect(selection.boxShadow).toBeUndefined();
     screen.unmount();
     // Off the lens the same paint keeps its edge.
     const off = wrap(<SurfacePaint fill="#ff0000" testID="selection" />);
-    expect(StyleSheet.flatten(off.getByTestId('selection').props.style).boxShadow).toBeTruthy();
+    expect(StyleSheet.flatten(off.getByTestId('selection').props.style).borderWidth).toBe(1);
     off.unmount();
     // A lens button: the engine draws its shadow, the button none of its own.
     const alone = wrap(

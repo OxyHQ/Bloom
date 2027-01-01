@@ -4,8 +4,8 @@ import type React from 'react';
 import { Platform, Text } from 'react-native';
 import { render } from '@testing-library/react-native';
 
+import { buildTheme } from '../theme/build-theme';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { PANEL_SHADOW } from '../styles/panel-chrome';
 import { ContentPanel } from '../content-panel/ContentPanel.web';
 import { findHost, resolvedStyle } from './support/rendered-style';
 
@@ -104,7 +104,7 @@ describe('ContentPanel.web overlaySizing="panel"', () => {
     expect(styleOf(tree, 'content-panel-content').overflow).toBe('clip');
     expect(styleOf(tree, 'content-panel-border-frame')).toMatchObject({
       borderWidth: 1,
-      borderColor: 'transparent',
+      borderColor: buildTheme('teal', 'light').colors.borderLight,
     });
   });
 
@@ -215,15 +215,17 @@ describe('ContentPanel.web overlayInset', () => {
 });
 
 describe('chrome', () => {
-  it('elevated (the default) puts the panel shadow on the same element as the hairline', () => {
+  it('frames the default panel with a single flat hairline', () => {
     const { toJSON } = renderPanel(
       <ContentPanel framed>
         <Text>content</Text>
       </ContentPanel>,
     );
     const frame = findHost(toJSON(), 'content-panel-border-frame');
-    expect(styleOf(toJSON(), 'content-panel-border-frame').borderColor).toBe('transparent');
-    expect(resolvedStyle(frame?.props.style).boxShadow).toBe(PANEL_SHADOW.light);
+    const frameStyle = resolvedStyle(frame?.props.style);
+    expect(frameStyle.boxShadow).toBeUndefined();
+    expect(frameStyle.borderWidth).toBe(1);
+    expect(frameStyle.borderColor).toBe(buildTheme('teal', 'light').colors.borderLight);
   });
 
   it('border keeps the hairline and drops the shadow; none drops the frame entirely', () => {

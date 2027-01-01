@@ -20,7 +20,7 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
       children,
       fill,
       rim = true,
-      sheen = true,
+      sheen: _sheen,
       // The web's backdrop frost: native draws no backdrop filter.
       frost: _frost,
       material: materialProp = 'surface',
@@ -90,7 +90,6 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
         {material.painted && !frame.lens ? (
           <SurfacePaint
             rim={rim}
-            sheen={sheen}
             fill={material.paintFill}
             radius={geometry.radius}
             shape={geometry.shape}

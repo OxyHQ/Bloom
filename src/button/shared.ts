@@ -215,8 +215,6 @@ export interface ButtonPalette {
   disabled: ButtonStatePaint;
   /** Border width at every state — 1 for the bordered variants, 0 otherwise. */
   borderWidth: number;
-  /** Whether the enabled states carry the xs drop shadow. */
-  shadow: boolean;
   /** The keyboard focus ring colour (accent-500). */
   ring: string;
   /** Opacity of the whole control when disabled (`icon`: 0.6). */
@@ -415,7 +413,6 @@ export function resolveCanonicalButtonPalette(
         surface: false,
       },
       borderWidth: 0,
-      shadow: false,
     };
   }
   const c = theme.colors;
@@ -446,7 +443,6 @@ export function resolveCanonicalButtonPalette(
       },
       disabledOpacity: 1,
       borderWidth: appearance === 'outline' ? 1 : 0,
-      shadow: false,
       ring: tone === 'support' ? c.secondary : tone === 'action' ? c.tertiary : c.primary,
     };
   }
@@ -502,7 +498,6 @@ export function resolveCanonicalButtonPalette(
     },
     disabledOpacity: 1,
     borderWidth: 0,
-    shadow: surface,
     ring: tone === 'support' ? c.secondary : tone === 'action' ? c.tertiary : c.primary,
   };
 }

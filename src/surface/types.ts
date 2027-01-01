@@ -8,7 +8,7 @@ export interface SurfaceProps extends Omit<ViewProps, 'style' | 'children'> {
   fill?: string;
   /** Disable the material edge when a control owns its own outline. Defaults to true. */
   rim?: boolean;
-  /** Native material sheen. Defaults to true. */
+  /** @deprecated Surface uses one flat outline. Use `rim` to opt out when drawing a border. */
   sheen?: boolean;
   /**
    * Web: how much the backdrop is frosted, a CSS blur in px (24 by default). The language's regular

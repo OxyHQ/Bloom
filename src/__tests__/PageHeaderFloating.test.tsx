@@ -10,7 +10,7 @@ import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { TopEdgeProvider, useTopEdgeInset } from '../layout';
 import { PageHeader } from '../page-header';
 import type { PageHeaderProps } from '../page-header';
-import { hostNodes, resolvedStyle, surfaceSheens } from './support/rendered-style';
+import { hostNodes, resolvedStyle, surfacePanes } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 
 function renderHeader(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
@@ -25,7 +25,7 @@ function setWidth(width: number) {
   mockWindowSize({ width, height: 900, scale: 1, fontScale: 1 });
 }
 
-const materialCount = (tree: unknown) => surfaceSheens(tree).length;
+const materialCount = (tree: unknown) => surfacePanes(tree).length;
 const opacity = (node: { props: Record<string, unknown> }) =>
   resolvedStyle(node.props.style).opacity;
 

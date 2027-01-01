@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import {
   SURFACE_FILTER,
-  SURFACE_EDGE_GLOW,
+  SURFACE_RIM_MASK,
   SURFACE_HIGHLIGHT_FILTER,
   resolveSurfaceTint,
   resolveSurfaceFill,
@@ -96,8 +96,11 @@ it('shares one glass material across Surface and disabled Button', () => {
     expect(edge).toContain(
       `backdrop-filter: var(--bloom-surface-highlight-filter, ${SURFACE_HIGHLIGHT_FILTER})`,
     );
-    expect(edge).toContain('mask-composite: add, intersect, exclude');
-    expect(edge).toContain(`mask-image: var(--bloom-surface-edge-glow, ${SURFACE_EDGE_GLOW})`);
+    expect(edge).toContain('padding: 1px');
+    expect(edge).toContain('mask-clip: border-box, content-box');
+    expect(edge).toContain('mask-composite: subtract');
+    expect(edge).not.toContain('box-shadow');
+    expect(edge).toContain(`mask-image: var(--bloom-surface-rim-mask, ${SURFACE_RIM_MASK})`);
     expect(css).not.toContain('feDisplacementMap');
     expect(css).not.toMatch(/filter:\s*url\(/);
   }

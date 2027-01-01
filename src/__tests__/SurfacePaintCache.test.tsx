@@ -7,7 +7,7 @@ const original = Platform.OS;
 afterEach(() => {
   Platform.OS = original;
 });
-it('caches only Android decorative material and delivers changed paint and geometry to the same native view', () => {
+it('updates the same Android view without allocating a texture for its outline', () => {
   Platform.OS = 'android';
   const fixture = (mode: 'light' | 'dark', fill: string, radius: number, material = true) => (
     <BloomThemeProvider mode={mode} fonts={false}>
@@ -17,7 +17,7 @@ it('caches only Android decorative material and delivers changed paint and geome
   const tree = render(fixture('light', '#eeeeee', 12));
   const originalView = tree.getByTestId('paint');
   const before = resolvedStyle(originalView.props.style);
-  expect(originalView.props.renderToHardwareTextureAndroid).toBe(true);
+  expect(originalView.props.renderToHardwareTextureAndroid).toBeUndefined();
   expect(originalView.children).toHaveLength(0);
   tree.rerender(fixture('dark', '#202020', 24));
   const updated = tree.getByTestId('paint');
@@ -25,9 +25,13 @@ it('caches only Android decorative material and delivers changed paint and geome
   const after = resolvedStyle(updated.props.style);
   expect(after.backgroundColor).toBe('#202020');
   expect(after.borderRadius).toBe(24);
-  expect(after.boxShadow).not.toBe(before.boxShadow);
+  expect(before.boxShadow).toBeUndefined();
+  expect(after.boxShadow).toBeUndefined();
+  expect(after.borderWidth).toBe(1);
+  expect(after.borderColor).not.toBe(before.borderColor);
   tree.rerender(fixture('dark', '#202020', 24, false));
-  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBe(false);
+  expect(resolvedStyle(originalView.props.style).borderWidth).toBeUndefined();
+  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBeUndefined();
 });
 it('does not request Android texture allocation for iOS paint', () => {
   Platform.OS = 'ios';
@@ -36,5 +40,5 @@ it('does not request Android texture allocation for iOS paint', () => {
       <SurfacePaint testID="paint" fill="#fff" />
     </BloomThemeProvider>,
   );
-  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBe(false);
+  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBeUndefined();
 });
