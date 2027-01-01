@@ -71,6 +71,20 @@ describe('TrustBadge', () => {
     expect(mark()?.getAttribute('aria-label')).toBe('Trust level 72 of 100');
   });
 
+  it.each([
+    ['light', '#9b6b00'],
+    ['dark', '#e5b544'],
+  ] as const)('shows the eligible full-score seal in %s mode', (mode, gold) => {
+    const fill = () => mark()?.querySelector('path')?.getAttribute('fill');
+    mount(<TrustBadge score={100} variant="gold" testID="trust" onPress={() => {}} />, mode);
+    expect(fill()).toBe(gold);
+    expect(mark()?.getAttribute('role')).toBe('button');
+    for (const score of [99, 101]) {
+      mount(<TrustBadge score={score} variant="gold" testID="trust" />, mode);
+      expect(fill()).toBe(trustBadgeColor(score, theme));
+    }
+  });
+
   it('lets accessibilityLabel replace the name', () => {
     mount(<TrustBadge score={60} accessibilityLabel="Reliable" testID="trust" />);
     expect(mark()?.getAttribute('aria-label')).toBe('Reliable');
