@@ -2033,6 +2033,18 @@
     "verification": "Native renderer and DOM web verify the default xl disc/glyph (64/28px), explicit lg geometry (52/24px), and stable geometry under xs, lg and nested BloomScope. Native type-level fixtures use BloomIconComponent directly. Physical-device proportions remain unverified.",
     "parts": ["src/icon-circle/IconCircle.tsx#IconCircle"]
   },
+  "audio-player-composition": {
+    "status": "delegated",
+    "reason": "MiniPlayer delegates bar actions to PlayButton and Button and expansion to Card. Inline previews use one PressableScale target and a decorative small PlayButton. Artwork sizes follow the row layout.",
+    "evidence": [
+      "src/audio-player/MiniPlayer.tsx",
+      "src/__tests__/AudioPlayer.test.tsx",
+      "src/__tests__/AudioPlayer.web.test.tsx",
+      "docs/audio-player.mdx"
+    ],
+    "verification": "Native renderer and web DOM tests exercise accessible actions, ownership transfer and preview cancellation.",
+    "parts": ["src/audio-player/MiniPlayer.tsx#MiniPlayer"]
+  },
   "compact-composer": {
     "status": "delegated",
     "reason": "Controlled composed editor delegates surface, field, scroll, expansion, meter and controls to their existing owners. Its compact recipe explicitly sets attachment targets to sm (32), expand glyph to 32, field to sm and submit to md; these are role-specific dimensions, not inherited application scale. Caller slots preserve their own scope.",

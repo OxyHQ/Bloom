@@ -267,6 +267,7 @@ const SUBPATHS = /** @type {const} */ ([
   // Which video plays now: one audible player, visibility-driven, paused off a
   // visible screen. Links no package (the player is a structural slice).
   ['./video-playback', 'video-playback/index.ts'],
+  ['./audio-player', 'audio-player/index.ts'],
   // The viewer's preferences Bloom's components honour (haptics, media
   // autoplay), persisted with the theme, plus their ready-made settings rows.
   ['./preferences', 'preferences/index.ts'],
