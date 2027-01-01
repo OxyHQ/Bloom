@@ -47,7 +47,6 @@ import {
   BUTTON_RADIUS,
   BUTTON_TOUCH_TARGET,
   buttonTouchVisualInset,
-  BUTTON_SHADOW,
   BUTTON_TRANSITION_MS,
   floatingControlSize,
   ICON_BUTTON_ICON_SIZE,
@@ -148,12 +147,11 @@ export const BLOOM_BUTTON_CSS = `@layer base {\n${interactiveWebCss({
     border-color: var(--bloom-btn-border, transparent);
     background-color: var(--bloom-btn-bg, transparent);
     background-image: var(--bloom-btn-bg-image, none);
-    box-shadow: var(--bloom-btn-shadow, none);
     color: var(--bloom-btn-fg, inherit);
     font-family: var(--bloom-font-sans, inherit);
     text-decoration: none;
   `,
-  transition: `background-color ${T} ease, border-color ${T} ease, box-shadow ${T} ease, color ${T} ease`,
+  transition: `background-color ${T} ease, border-color ${T} ease, color ${T} ease`,
   hover: {
     declarations: `
       background-color: var(--bloom-btn-bg-hover);
@@ -192,7 +190,6 @@ ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-c
 .bloom-btn--surface${NOT_DISABLED}:active::after { background-color: var(--bloom-btn-bg-active); }
 .bloom-btn--surface:disabled:not([data-bloom-button-loading])::after,
 .bloom-btn--surface[aria-disabled="true"]:not([data-bloom-button-loading])::after { background-color: var(--bloom-btn-bg-disabled); }
-.bloom-btn--surface:disabled, .bloom-btn--surface[aria-disabled="true"] { box-shadow: var(--bloom-btn-shadow); }
 /* The interactive box keeps its 44px floor. Its existing paint layers stay
    at the requested visual size; no hit region extends over another control. */
 .bloom-btn[data-bloom-button-touch-paint],
@@ -230,7 +227,6 @@ ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-c
   pointer-events: none;
   box-sizing: border-box;
   border: var(--bloom-btn-border-width, 0px) solid var(--bloom-btn-border, transparent);
-  box-shadow: var(--bloom-btn-shadow, none);
 }
 .bloom-btn[data-bloom-button-touch-paint]:not(.bloom-btn--surface)::before {
   background-color: var(--bloom-btn-bg, transparent);
@@ -496,7 +492,6 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
           palette,
           backing: layer.fill,
           optics: resolveSurfaceOptics(modeTheme.isDark),
-          shadow: palette.shadow ? BUTTON_SHADOW[modeTheme.isDark ? 'dark' : 'light'] : 'none',
         };
       },
       [
@@ -539,7 +534,6 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     const underlineMode = resolveButtonUnderline(isLink, underline);
 
     const containerStyle = useMemo((): CSSProperties => {
-      const shadow = paintRecipe.paint.shadow;
       // The material's body is painted from `--bloom-btn-bg` (`::before`), never
       // from the host's background, so the disabled paint has to arrive through
       // it — as native's `paint` does. The disabled rule's own `background-color`
@@ -570,15 +564,11 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
           ? `${geometry.letterSpacing}px`
           : 'normal',
         // CSS custom props consumed by the static stylesheet — see its header.
-        ...surfaceOpticsVars(
-          paintRecipe.paint.optics,
-          isLink ? 4 : Math.min(BUTTON_RADIUS, geometry.height / 2),
-        ),
+        ...surfaceOpticsVars(paintRecipe.paint.optics),
         ['--bloom-btn-gap' as string]: `${geometry.gap}px`,
         ['--bloom-btn-ring' as string]: palette.ring,
         // No press scale — the pressed state is the active paint alone.
         ['--bloom-btn-press-scale' as string]: 1,
-        ['--bloom-btn-shadow' as string]: shadow,
         ['--bloom-btn-border-width' as string]: `${palette.borderWidth}px`,
         ['--bloom-btn-fg' as string]: (togglePressed && !loading ? palette.selected : palette.rest)
           .foreground,

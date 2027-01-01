@@ -172,7 +172,7 @@ Explicit style backgrounds (including resolved class utilities) take precedence.
 `appearance="plain"` adds neither material nor a hierarchy step. Its transparent background preserves the inherited fill. An explicit background on a plain card updates the published fill at the current level.
 
 
-Backgrounds resolved by the styled adapter into `style` participate in this contract. CSS-only paint that never reaches those resolved styles cannot be inferred without reading the DOM; use an explicit `style.backgroundColor` when descendants must follow a custom web fill. The hierarchy publishes the base fill, not sheen, images, gradients or disabled-opacity composites. No runtime style observer is installed.
+Backgrounds resolved by the styled adapter into `style` participate in this contract. CSS-only paint that never reaches those resolved styles cannot be inferred without reading the DOM; use an explicit `style.backgroundColor` when descendants must follow a custom web fill. The hierarchy publishes the base fill, not outlines, images, gradients or disabled-opacity composites. No runtime style observer is installed.
 
 
 `ref` and `onLayout` address the outer card host in both passive and pressable forms. Responsive card families reuse that measurement rather than adding a layout wrapper. Dashboard, chart, booking, tenancy and specialized cards compose this base; their custom content retains its geometry and semantic colours while neutral fills derive from the surrounding surface.

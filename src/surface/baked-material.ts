@@ -26,7 +26,7 @@ import {
  * paints that body as a plain colour (`data-bloom-material="baked"`,
  * `--bloom-surface-baked-body`):
  * the same pixels, with no backdrop filter for the compositor to run every frame.
- * The edge light becomes a `filter: brightness()` of the host's own layer, which
+ * The edge light becomes a colour filter of the host's own layer, which
  * reads no backdrop either.
  *
  * "Known" is decided from the document, per instance, after the host mounts:

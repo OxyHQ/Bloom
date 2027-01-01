@@ -17,12 +17,7 @@ import {
 } from '../button/shared';
 import { TYPE_SCALE } from '../typography/scale';
 import { pressHost } from './support/press-host';
-import {
-  renderedChildren,
-  resolvedStyle,
-  sheenGlow,
-  surfaceSheens,
-} from './support/rendered-style';
+import { renderedChildren, resolvedStyle, surfacePanes } from './support/rendered-style';
 
 function renderWithTheme(ui: React.ReactElement) {
   return render(
@@ -182,7 +177,7 @@ describe('Button', () => {
     expect(palette.rest.background).toBe('rgba(18,52,86,.5)');
     expect(palette.hover.background).toMatch(/, 0.5\)$/);
     expect(palette.active.foreground).toBe('#ffffff');
-    expect(palette.shadow).toBe(false);
+    expect(palette).not.toHaveProperty('shadow');
   });
 
   it('renders children as text', () => {
@@ -857,15 +852,16 @@ describe('button details', () => {
 
 describe('filled button material', () => {
   it.each(['accent', 'danger', 'success', 'warning', 'info'] as const)(
-    'paints the shared edge glow on one view for %s',
+    'paints a single flat outline on one view for %s',
     (tone) => {
       const screen = renderWithTheme(<Button tone={tone}>Save</Button>);
-      const sheens = surfaceSheens(screen.toJSON());
-      expect(sheens).toHaveLength(1);
-      // One glow down from the top edge and one up from the bottom, never a gradient.
-      const glow = sheenGlow(sheens[0]!.props.style).split(', inset');
-      expect(glow).toHaveLength(2);
-      expect(resolvedStyle(sheens[0]!.props.style).experimental_backgroundImage).toBeUndefined();
+      const panes = surfacePanes(screen.toJSON());
+      expect(panes).toHaveLength(1);
+      const paint = resolvedStyle(panes[0]!.props.style);
+      expect(paint.borderWidth).toBe(1);
+      expect(paint.borderColor).toMatch(/^rgba\(/);
+      expect(paint.boxShadow).toBeUndefined();
+      expect(paint.experimental_backgroundImage).toBeUndefined();
       expect(screen.UNSAFE_queryAllByType(Stop)).toHaveLength(0);
     },
   );

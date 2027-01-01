@@ -186,10 +186,7 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
   };
   const chromeRecipe = useThemeRecipe(resolvePanelChrome, []);
   const panelChrome = chromeRecipe?.paint;
-  const opticsRecipe = useThemeRecipe(
-    (theme, documentMode, documentPreset) => resolveSurfaceOptics(theme.isDark),
-    [],
-  );
+  const opticsRecipe = useThemeRecipe((theme) => resolveSurfaceOptics(theme.isDark), []);
   // What the panel tells its subtree it is painted in (`./shared.ts`).
   const rawFill = usePanelSurfaceFill(surfaceStyle, surfaceColor);
   const parentRecipe = useSurfaceFillRecipe();
@@ -237,8 +234,7 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
     true,
     materialRecipe?.paint.paintFill,
     opticsRecipe?.paint,
-    framed === false ? undefined : radius,
-    framed === undefined ? 'responsive' : 'always',
+    false,
   );
 
   // The panel is the page's canvas for the cards on it: baked, they bake on it.
@@ -248,11 +244,11 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
     opticsRecipe?.paint,
   ]);
 
-  // A painted panel's edge is the material's own light; a hairline over it would hide it.
+  // Keep the single hairline on the fixed frame as the panel contents scroll.
   const frameBorder: ViewStyle = {
     borderStyle: 'solid',
     borderWidth: 1,
-    borderColor: paintsSurface ? 'transparent' : tokens.border,
+    borderColor: panelChrome?.border ?? tokens.border,
   };
 
   // Tri-state: `undefined` → responsive (framed from `framedFrom` up), `true` →
@@ -266,7 +262,6 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
 
   const surfaceBase: WebCssStyle | null = responsive
     ? {
-        '--bloom-surface-highlight-filter': wide ? 'var(--bloom-framed-highlight-filter)' : 'none',
         ...(wide ? { borderRadius: PANEL_RADIUS } : null),
       }
     : framed
@@ -427,18 +422,13 @@ ${surfaceMaterialCss('[data-bloom-panel-material]', 'var(--bloom-surface-fill)')
             testID="content-panel-border-frame"
             {...{ dataSet: { bloomPanelBorder: 'true' } }}
             pointerEvents="none"
-            // The shadow rides the SAME element as the hairline, so the lift and
-            // the edge can never disagree about where the panel ends. It paints
-            // outward, into the gutter the page background shows.
             style={[
               overlayBox(120),
               frameBorder,
               overlayHidden,
               panelStyle,
               insetStyle,
-              chrome === 'elevated' && (shadow || panelChrome)
-                ? { boxShadow: shadow ?? panelChrome?.shadow }
-                : null,
+              chrome === 'elevated' && shadow ? { boxShadow: shadow } : null,
             ]}
           />
         )}

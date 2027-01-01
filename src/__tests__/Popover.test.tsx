@@ -93,14 +93,9 @@ describe('resolvePopoverSurfaceStyle', () => {
       paddingLeft: POPOVER_PADDING,
       paddingRight: POPOVER_PADDING,
       borderRadius: POPOVER_RADIUS,
-      borderWidth: 1,
-      borderColor: 'transparent',
       backgroundColor: palette.surface,
       overflow: 'hidden',
     });
-    const flat = resolvePopoverSurfaceStyle(palette, 1000, POPOVER_PADDING, true);
-    expect(flat.borderColor).toBe(palette.border);
-    expect(flat.boxShadow).toBeUndefined();
     expect([POPOVER_WIDTH, POPOVER_RADIUS, POPOVER_PADDING, POPOVER_SIDE_OFFSET]).toEqual([
       266, 16, 10, 8,
     ]);
@@ -128,7 +123,7 @@ describe('PopoverContent (web)', () => {
     expect(props.sideOffset).toBe(8);
     expect(props.align).toBe('center');
     const [chrome, caller] = props.style as [Record<string, unknown>, unknown];
-    expect(chrome).toMatchObject({ width: 266, borderRadius: 16, borderWidth: 1, paddingTop: 8 });
+    expect(chrome).toMatchObject({ width: 266, borderRadius: 16, paddingTop: 8 });
     expect(caller).toBe(callerStyle);
     expect(resolvedStyle(props.style).width).toBe(302);
   });

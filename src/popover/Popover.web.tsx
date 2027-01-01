@@ -127,9 +127,8 @@ export function PopoverContent({
         palette,
         maxWidth === undefined ? viewportWidth : undefined,
         density.panelPadding,
-        material === 'flat',
       ),
-    [palette, maxWidth, viewportWidth, density.panelPadding, material],
+    [palette, maxWidth, viewportWidth, density.panelPadding],
   );
 
   return (

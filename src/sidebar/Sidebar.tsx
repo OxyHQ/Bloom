@@ -64,7 +64,7 @@ import { useSurfaceFillRecipe } from '../styles/surface-levels';
 import {
   Collapsible,
   CollapseProvider,
-  MORPH_MS,
+  SidebarMorphDuration,
   useMorphPresence,
   useSidebarWebCss,
 } from './parts';
@@ -354,13 +354,14 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   const searchHover = useInteractionState();
 
   // ---- morph -------------------------------------------------------------
+  const morphDuration = React.useContext(SidebarMorphDuration);
   const progress = useSharedValue(collapsed ? 1 : 0);
   useEffect(() => {
     const target = collapsed ? 1 : 0;
     progress.value = reducedMotion
       ? target
-      : withTiming(target, { duration: MORPH_MS, easing: EASE_IN_OUT });
-  }, [collapsed, reducedMotion, progress]);
+      : withTiming(target, { duration: morphDuration, easing: EASE_IN_OUT });
+  }, [collapsed, reducedMotion, progress, morphDuration]);
 
   const searchGapStyle = useAnimatedStyle(() => ({ gap: 8 * (1 - progress.value) }), [progress]);
 
@@ -623,7 +624,6 @@ const SidebarPanel: React.FC<SidebarProps> = ({
             borderWidth: 1,
             borderColor: palette.panelBorder,
             backgroundColor: 'transparent',
-            boxShadow: palette.panelShadow,
           };
 
   const searchRing = `inset 0 0 0 2px ${palette.searchRing}`;
@@ -1154,6 +1154,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
               <SurfacePaint
                 testID={testID ? `${testID}-paint` : undefined}
                 fill={surfaceFill}
+                rim={false}
                 paintFill={materialRecipe.paint.paintFill}
                 shape={{ curve: panelShape.curve }}
                 radius={customSurface?.borderRadius ?? (surface === 'card' ? panelShape.radius : 0)}

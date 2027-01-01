@@ -1,6 +1,7 @@
 import { ScrollArea } from '../layout/ScrollArea.web';
 import { useMenuDensity } from './use-menu-density';
 import { MOTION_RECIPES } from '../motion/recipes';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
@@ -149,16 +150,13 @@ const MENU_MOTION = {
  * The menu and listbox panel chrome: a 16px corner and a 1px border, clipped
  * (`overflow: clip` with a 1px margin, so the border's antialiased edge is not
  * cut), and never wider than the viewport less 16px a side. Density supplies the
- * padding; colours come from `menu-palette.ts`. `popover` carries NO chrome of
- * its own here, because `popover/surface.ts` resolves the whole panel and hands
- * it over as `style`.
+ * padding. Popovers pass their own shape and padding through `style`.
+ * Every panel reserves the same single edge, including popovers.
  */
 const MENU_PANEL_CHROME: WebCssStyle & { overflowClipMargin: string } = {
   overflow: WEB_OVERFLOW_CLIP,
   overflowClipMargin: '1px',
   borderRadius: 16,
-  borderStyle: 'solid',
-  borderWidth: 1,
   maxWidth: 'calc(100vw - 32px)' as WebCssStyle['maxWidth'],
 };
 
@@ -262,7 +260,8 @@ export function FloatingPanel({
   );
   const isMenuSurface = surface !== 'popover';
   const palette = useMenuPalette();
-  const ownFill = StyleSheet.flatten(style)?.backgroundColor ?? palette.surface;
+  const ownFill = callerStyle?.backgroundColor ?? palette.surface;
+  const hostBorder = surfaceMaterial === 'flat' || hasOverlayBorder(callerStyle);
   const parsedFill = typeof ownFill === 'string' ? parseRgba(ownFill) : null;
   const publishedFill =
     typeof ownFill === 'string'
@@ -279,12 +278,7 @@ export function FloatingPanel({
     surfaceMaterial !== 'flat',
     undefined,
     undefined,
-    StyleSheet.flatten(style)?.borderRadius ??
-      (surface === 'popover'
-        ? undefined
-        : density.desktop
-          ? density.panelRadius
-          : SURFACE_SHAPES.menu.radius),
+    !hostBorder,
   );
   const transparentFill = ownFill === 'transparent' || parsedFill?.a === 0;
   // The mounted panel as STATE, not a bare ref: placement has to measure it,
@@ -648,13 +642,11 @@ export function FloatingPanel({
                   ...(minWidth === undefined ? { minWidth: density.minWidth } : null),
                 }
               : null,
-            isMenuSurface
-              ? {
-                  backgroundColor: palette.surface,
-                  borderColor: surfaceMaterial === 'flat' ? palette.border : 'transparent',
-                }
-              : null,
             {
+              backgroundColor: palette.surface,
+              borderStyle: 'solid',
+              borderWidth: 1,
+              borderColor: hostBorder ? palette.border : 'transparent',
               // Before the first measurement the panel sits at the anchor, on
               // the side it will end up on — so the box it is measured in is
               // already the shape it will be laid out at. It is invisible until

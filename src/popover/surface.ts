@@ -10,7 +10,7 @@
  *   transition duration-150 ease-out, entering/exiting opacity-0 scale-95 blur-[2px]
  *   origin at the placement side, offset 8 (4 on the select / date pickers)
  *
- * The motion is `FloatingPanel`'s; everything else is resolved here.
+ * FloatingPanel owns motion and the outline. This function sizes and fills it.
  *
  * ── WHY INLINE ───────────────────────────────────────────────────────────────
  *
@@ -41,7 +41,6 @@ export function resolvePopoverSurfaceStyle(
   palette: MenuPalette,
   viewportWidth?: number,
   padding = POPOVER_PADDING,
-  flat = false,
 ): WebCssStyle {
   // Longhands, one side at a time: a caller's `style` override of one side must
   // not lose to a shorthand react-native-web ranks above it (AGENTS.md,
@@ -59,8 +58,6 @@ export function resolvePopoverSurfaceStyle(
     paddingLeft: padding,
     paddingRight: padding,
     borderRadius: POPOVER_RADIUS,
-    borderWidth: 1,
-    borderColor: flat ? palette.border : 'transparent',
     backgroundColor: palette.surface,
     overflow: 'hidden',
   };

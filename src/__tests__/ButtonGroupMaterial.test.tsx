@@ -5,7 +5,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Button } from '../button';
 import { BloomScope } from '../appearance';
-import { hostNodes, resolvedStyle, surfaceSheens } from './support/rendered-style';
+import { hostNodes, resolvedStyle, surfacePanes } from './support/rendered-style';
 
 function renderWithTheme(ui: React.ReactElement) {
   return render(
@@ -15,7 +15,7 @@ function renderWithTheme(ui: React.ReactElement) {
   );
 }
 
-const materialCount = (tree: unknown) => surfaceSheens(tree).length;
+const materialCount = (tree: unknown) => surfacePanes(tree).length;
 
 /** A divider is the only 1px-wide box a group renders. */
 const hairlineCount = (tree: unknown) =>

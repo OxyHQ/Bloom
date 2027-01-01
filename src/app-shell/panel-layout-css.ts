@@ -207,7 +207,7 @@ ${root} [data-bloom-deck-trailing="${scope}"]{position:fixed;inset-inline-end:0;
 }
 @media(prefers-reduced-motion:reduce){${root} [data-bloom-deck-trailing="${scope}"]>*,${trailing} .bloom-btn--surface>*{transition:none}${trailing}{--bloom-surface-presence-ms:0ms}}
 
-${root} [data-bloom-shell-nav="${scope}"]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--bloom-nav-overlay-surface);border-inline-end:1px solid var(--bloom-nav-overlay-border);box-shadow:var(--bloom-nav-overlay-shadow);opacity:0}
+${root} [data-bloom-shell-nav="${scope}"]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--bloom-nav-overlay-surface);border-inline-end:1px solid var(--bloom-nav-overlay-border);opacity:0}
 @supports(animation-timeline:scroll(root inline)){
 @keyframes ${scope}-nav-overlap{from{opacity:0}to{opacity:1}}
 @container bloom-document-scroll (scroll-state(scrollable:inline-start) or scroll-state(scrollable:inline-end)){

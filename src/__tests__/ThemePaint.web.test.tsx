@@ -50,14 +50,11 @@ function Probe({ id }: { id: string }) {
         style={{
           backgroundColor: colors.background,
           color: colors.text,
-          boxShadow: recipe.paint.sidebar.panelShadow,
+          borderColor: recipe.paint.sidebar.panelBorder,
         }}
       >
         <span data-raw-mode={raw.mode}>Stable contents</span>
-        <div
-          data-testid={`${id}-material`}
-          style={{ boxShadow: recipe.paint.optics.sheenShadow }}
-        />
+        <div data-testid={`${id}-material`} style={{ maskImage: recipe.paint.optics.rimMask }} />
       </section>
     </>
   );
@@ -95,8 +92,8 @@ it('ships ordinary mode rules for semantic colours, shadows, gradients and fixed
   const styles = [...host.querySelectorAll('style')].map((node) => node.textContent).join('');
   expect(styles).toContain(':root[data-bloom-theme-mode="dark"]');
   expect(styles).toContain('@media(prefers-color-scheme:dark)');
-  expect(styles).toContain(resolveSurfaceOptics(true).sheenShadow);
-  expect(styles).toContain(resolveSurfaceOptics(false).rim);
+  expect(styles).toContain(resolveSurfaceOptics(true).rimMask);
+  expect(styles).toContain(resolveSurfaceOptics(false).rimMask);
   expect(styles).not.toContain('--bloom-theme-light');
   expect(html).toContain('var(--bloom-paint-background)');
   const lightScope = host.querySelector('[data-testid="light"]')?.parentElement;

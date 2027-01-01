@@ -119,7 +119,7 @@ export function AdmonitionRoot({ children, type = 'info', size, style }: Admonit
       <AdmonitionContext.Provider value={{ type }}>
         <View style={[styles.outer, { padding: geometry.padding }, style]}>
           {StyleSheet.flatten(style)?.backgroundColor === undefined ? (
-            <SurfacePaint fill={colors.background} radius={16} composite />
+            <SurfacePaint fill={colors.background} radius={16} composite rim={false} />
           ) : null}
           {/* Separate opacity preserves the token's native colour syntax and
               keeps the content fully opaque on both native and web. */}

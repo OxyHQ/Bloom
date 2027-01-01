@@ -46,7 +46,6 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
      "type": "View",
      "props": {
       "ref": null,
-      "renderToHardwareTextureAndroid": false,
       "style": [
        [
         {
@@ -62,8 +61,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         },
         {
          "overflow": "hidden",
-         "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "backgroundColor": "rgb(179 236 247)"
         }
        ],
        {
@@ -326,7 +324,6 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
      "type": "View",
      "props": {
       "ref": null,
-      "renderToHardwareTextureAndroid": false,
       "style": [
        [
         {
@@ -342,8 +339,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         },
         {
          "overflow": "hidden",
-         "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "backgroundColor": "rgb(179 236 247)"
         }
        ],
        {
@@ -784,7 +780,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
                      "backgroundColor": "rgba(199, 246, 255, 0.72)"
                     },
                     {
-                     "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+                     "borderWidth": 1,
+                     "borderColor": "rgba(209, 255, 255, 0.55)"
                     }
                    ],
                    {
@@ -1097,7 +1094,6 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
      "type": "View",
      "props": {
       "ref": null,
-      "renderToHardwareTextureAndroid": false,
       "style": [
        [
         {
@@ -1113,8 +1109,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         },
         {
          "overflow": "hidden",
-         "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "backgroundColor": "rgb(179 236 247)"
         }
        ],
        {
@@ -1488,7 +1483,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
                      "backgroundColor": "rgba(199, 246, 255, 0.72)"
                     },
                     {
-                     "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+                     "borderWidth": 1,
+                     "borderColor": "rgba(209, 255, 255, 0.55)"
                     }
                    ],
                    {
@@ -2159,7 +2155,6 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
      "type": "View",
      "props": {
       "ref": null,
-      "renderToHardwareTextureAndroid": false,
       "style": [
        [
         {
@@ -2175,8 +2170,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         },
         {
          "overflow": "hidden",
-         "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "backgroundColor": "rgb(179 236 247)"
         }
        ],
        {
@@ -2684,7 +2678,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
                      "backgroundColor": "rgba(199, 246, 255, 0.72)"
                     },
                     {
-                     "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+                     "borderWidth": 1,
+                     "borderColor": "rgba(209, 255, 255, 0.55)"
                     }
                    ],
                    {

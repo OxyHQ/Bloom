@@ -137,14 +137,9 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
   // and never frame. A framed surface draws a hairline; its content clips.
   const surfaceFrame = !isPlain && chrome !== 'none' && isFramed ? themed.framed : null;
   const surfaceFill = isPlain || paintsSurface ? themed.clear : themed.card;
-  // Native has no overlays: the surface itself carries the edge. `none` drops
-  // both, `border` keeps the class-drawn hairline, `elevated` adds the lift.
+  // A caller can opt into elevation explicitly. The frame owns the only edge.
   const chromeStyle =
-    !isFramed || isPlain || chrome === 'none' || chrome === 'border'
-      ? null
-      : shadow || panelChrome
-        ? { boxShadow: shadow ?? panelChrome?.shadow }
-        : null;
+    surfaceFrame && chrome === 'elevated' && shadow ? { boxShadow: shadow } : null;
   // `fill` is the panel's own height contract, and on native it is already
   // met: both boxes are `flex: 1`, so in a bounded parent the panel reaches the
   // bottom and a list inside it scrolls within it. What the prop adds here is
@@ -157,6 +152,7 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
         style={[
           styles.fill,
           surfaceFrame,
+          surfaceFrame && panelChrome ? { borderColor: panelChrome.border } : null,
           fill ? styles.bounded : null,
           surfaceFill,
           // The surface variable rides the element that carries the fill, so
@@ -172,6 +168,7 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
         {paintsSurface ? (
           <SurfacePaint
             fill={defaultFill!}
+            rim={false}
             radius={radius}
             shape={{ curve: panelShape.curve }}
             {...(ownCorners ? { geometryStyle: ownCorners } : null)}
