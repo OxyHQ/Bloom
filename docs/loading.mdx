@@ -152,3 +152,29 @@ in idle, and the outer layout stays transparent in every state.
 This is controlled presentation. The host decides when success is authoritative,
 whether to restore the artwork, and when to close its surface; the ring owns no
 completion timers or payment logic.
+
+## Drawing a brand mark during refresh
+
+Use `TraceMark` from `@oxy.so/bloom/loading` inside a labelled control, for example the home button that refreshes a feed. It keeps the same bounds while a drag reveals the stroke, loading moves it back and forth, and completion fills the silhouette. Reduced motion keeps the drawing still.
+
+```tsx
+import { TraceMark, type TraceDrawing } from '@oxy.so/bloom/loading';
+
+const mark: TraceDrawing = {
+  viewBox: '0 0 24 24',
+  outline: 'M2 4 H22 V8 H2 Z',
+  strokeWidth: 4,
+  strokes: [{ path: 'M4 6 H20', length: 16 }],
+};
+
+<TraceMark
+  drawing={mark}
+  size={28}
+  color={theme.colors.text}
+  accentColor={theme.colors.primary}
+  progress={pullProgress}
+  refreshing={isRefreshing}
+/>
+```
+
+Measure each stroke once in the view box's coordinates. Put separate pen strokes in drawing order so the dash crosses gaps without drawing a connecting line. The optional `progress` is a Reanimated shared value from zero to one. Leave it out for a startup screen. Drive `refreshing` from the request that owns the indicator, and keep background pagination independent.
