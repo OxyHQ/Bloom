@@ -319,23 +319,29 @@ function PageHeaderComponent({
     screenOnBack === null || history
       ? undefined
       : (screenOnBack ?? (positionedByScreen ? resolveScreenBack(host) : undefined));
-  const barEmpty =
-    title == null &&
-    subtitle == null &&
-    titleVisual == null &&
-    leading == null &&
-    onBack == null &&
-    history == null &&
-    screenActions == null &&
-    hostActions == null &&
-    search == null &&
-    searchActions == null;
+  const centered = titleAlign === 'center';
+  const hasSideControls =
+    leading != null ||
+    onBack != null ||
+    history != null ||
+    screenActions != null ||
+    hostActions != null ||
+    search != null ||
+    searchActions != null;
+  const barEmpty = !hasSideControls && title == null && subtitle == null && titleVisual == null;
   const windowToolbar =
     positionedByScreen && windowChrome && platformWindow && !barEmpty
       ? windowToolbarHeight(platformWindow.metrics)
       : 0;
   const windowRoom = positionedByScreen && windowChrome ? windowChrome.leading : 0;
   const padTop = windowToolbar > 0 ? 0 : safeTop;
+  const sideInset = embedded ? 0 : OUTER_INSET - controlInset;
+  // A centred title takes the controls out of flow. Keep their footprint
+  // even when the title disappears (for example a single photo in a viewer).
+  const rowHeight =
+    floating && centered && hasSideControls && !embedded && titleLayout !== 'stacked'
+      ? Math.max(BAR_HEIGHT, controlHeight + sideInset + (accessory ? ROW_GAP : sideInset))
+      : BAR_HEIGHT;
   const height =
     measuredHeight ||
     padTop +
@@ -347,8 +353,7 @@ function PageHeaderComponent({
             ? NAVIGATION_HEIGHT
             : compact
               ? 32
-              : BAR_HEIGHT);
-  const sideInset = embedded ? 0 : OUTER_INSET - controlInset;
+              : rowHeight);
   const barStart = Math.max(sideInset, windowRoom);
 
   const updateActionBudget = () => {
@@ -660,7 +665,6 @@ function PageHeaderComponent({
   // header that loses its actions would otherwise keep centring around them.
   const [startMeasure, setStartMeasure] = useState(0);
   const [endMeasure, setEndMeasure] = useState(0);
-  const centered = titleAlign === 'center';
   const stacked = titleLayout === 'stacked';
   const stackedVisual = stacked && titleVisual != null;
   const stackedCapsule = centered && stackedVisual && titleAppearance === 'capsule';
@@ -1198,7 +1202,7 @@ function PageHeaderComponent({
                     ? styles.barFlush
                     : compact
                       ? styles.barCompact
-                      : styles.barTall,
+                      : { minHeight: rowHeight },
                   styles.bar,
                   stacked && { alignItems: 'flex-start' },
                   !compact &&
@@ -1389,7 +1393,6 @@ const styles = StyleSheet.create({
   },
   barFlush: { paddingBlock: 0 },
   barCompact: { minHeight: 32, paddingBlock: 0 },
-  barTall: { minHeight: 56 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',

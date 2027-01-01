@@ -52,6 +52,10 @@ For `tone="onImage"`, the default scrim is a dark translucent gradient so the
 white title and subtitle remain readable in both themes. An explicit
 `scrimColor` still overrides that recipe; `scrim="none"` remains available.
 
+A modal or sheet with its own `ScreenScope` follows its own sticky sections. The position of tabs in the presenting screen does not affect the header above it.
+
+A centred floating header reserves the full height of its side controls, even with an empty title. Changing from a titled screen to a single photo keeps the actions at the same distance from the safe area. Text can still increase the row height.
+
 ## Navigation presentation
 
 `presentation="navigation"` uses the same header renderer and Screen clearance

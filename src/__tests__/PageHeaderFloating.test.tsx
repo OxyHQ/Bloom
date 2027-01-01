@@ -42,6 +42,26 @@ describe('PageHeader, floating', () => {
     expect(screen.getByTestId('h-scrim')).toBeTruthy();
   });
 
+  it.each([
+    { touch: true, height: 68 },
+    { touch: false, height: 60 },
+  ])(
+    'reserves the full centred controls with or without a title (touch=$touch)',
+    ({ touch, height }) => {
+      jest.spyOn(pointer, 'useTouchInput').mockReturnValue(touch);
+      for (const title of [undefined, 'Photo']) {
+        const screen = renderHeader({ title, titleAlign: 'center', onBack: () => {} });
+        expect(resolvedStyle(screen.getByTestId('h-bar').props.style).minHeight).toBe(height);
+        screen.unmount();
+      }
+    },
+  );
+
+  it('keeps a title-only row at its normal minimum when it has no controls', () => {
+    const screen = renderHeader({ title: 'Photos', titleAlign: 'center' });
+    expect(resolvedStyle(screen.getByTestId('h-bar').props.style).minHeight).toBe(56);
+  });
+
   it('puts the back control in an island of its own, and names it', () => {
     const onBack = jest.fn();
     const screen = renderHeader({ title: 'Inbox', onBack, backLabel: 'Go back' });

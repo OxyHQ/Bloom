@@ -53,11 +53,21 @@ describe('overlay gallery backdrop', () => {
     expect(props.dimOpacity).toBeUndefined();
   });
 
-  it('uses an opaque adaptive canvas when transparency is reduced or blur is unavailable', () => {
-    for (const props of [backdropOn('android', true), backdropOn('ios', true, true)]) {
+  it('keeps the source visible through a dark adaptive wash without sampling the Android portal', () => {
+    const adaptive = backdropOn('android', true);
+    expect(adaptive.blurIntensity).toBe(0);
+    expect(adaptive.dimOpacity).toBe(0.82);
+    expect(adaptive.dimColor).toBeUndefined();
+  });
+
+  it('honours reduced transparency for the adaptive viewer even without blur support', () => {
+    for (const props of [backdropOn('android', true, true), backdropOn('ios', true, true)]) {
       expect(props.blurIntensity).toBe(0);
       expect(props.dimOpacity).toBe(1);
     }
+  });
+
+  it('uses the shared backdrop when adaptive blur is available', () => {
     const blurred = backdropOn('ios', true);
     expect(blurred.blurIntensity).toBeUndefined();
     expect(blurred.dimOpacity).toBeUndefined();

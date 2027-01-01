@@ -81,10 +81,12 @@ describe('ZoomableMediaGallery', () => {
         role: 'toolbar',
         collapsable: false,
       });
+      expect(api.getByTestId('bloom-media-gallery-header-scrim')).toBeTruthy();
       expect(api.getByText('First')).toBeTruthy();
       expect(api.getByText('1 / 2')).toBeTruthy();
       fireEvent.press(api.getByLabelText('Hide controls'));
       expect(api.queryByLabelText('Close media viewer')).toBeNull();
+      expect(api.queryByTestId('bloom-media-gallery-header-scrim')).toBeNull();
       expect(onOpenChange.mock.calls).toEqual([[true]]);
       fireEvent.press(api.getByLabelText('Show controls'));
       const pager = api.getByTestId('bloom-media-gallery-pager');
