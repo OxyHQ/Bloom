@@ -18,15 +18,15 @@ import { ZoomableMediaGallery, type ZoomableMediaGalleryHandle } from '../zoomab
 
 const BackdropComponent = (Backdrop as unknown as { type: React.ComponentType }).type;
 
-function backdropOn(os: 'ios' | 'android') {
+function backdropOn(os: 'ios' | 'android', adaptive = false, reduceTransparency = false) {
   const previous = Platform.OS;
   (Platform as { OS: string }).OS = os;
   try {
     const ref = createRef<ZoomableMediaGalleryHandle>();
     const screen = render(
-      <BloomThemeProvider mode="light" colorPreset="oxy">
+      <BloomThemeProvider mode="light" colorPreset="oxy" reduceTransparency={reduceTransparency}>
         <PortalProvider>
-          <ZoomableMediaGallery ref={ref} />
+          <ZoomableMediaGallery ref={ref} appearance={adaptive ? 'adaptive' : 'overlay'} />
           <PortalOutlet />
         </PortalProvider>
       </BloomThemeProvider>,
@@ -51,5 +51,15 @@ describe('overlay gallery backdrop', () => {
     const props = backdropOn('ios');
     expect(props.blurIntensity).toBeUndefined();
     expect(props.dimOpacity).toBeUndefined();
+  });
+
+  it('uses an opaque adaptive canvas when transparency is reduced or blur is unavailable', () => {
+    for (const props of [backdropOn('android', true), backdropOn('ios', true, true)]) {
+      expect(props.blurIntensity).toBe(0);
+      expect(props.dimOpacity).toBe(1);
+    }
+    const blurred = backdropOn('ios', true);
+    expect(blurred.blurIntensity).toBeUndefined();
+    expect(blurred.dimOpacity).toBeUndefined();
   });
 });

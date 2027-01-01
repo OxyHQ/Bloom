@@ -104,7 +104,8 @@ import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 type BarContextValue = {
   scrollable: boolean;
   collapseActive: boolean;
-  expand: () => void;
+  folded: boolean;
+  expandIfFolded: () => boolean;
   /** Live highlight position, in tab units. Fractional while scrubbing. */
   progress: SharedValue<number>;
   slideIndex: SharedValue<number>;
@@ -241,12 +242,27 @@ function TabBarBody({
     IS_WEB ? [reducedMotion, sourceProgress] : undefined,
   );
   const progress = collapseActive ? foldedProgress : sourceProgress;
-  const expand = useCallback(() => {
+  // Only the threshold crossing needs to reach React. One reaction serves
+  // every button, including when a bar mounts on an already folded screen.
+  const [folded, setFolded] = useState(false);
+  useAnimatedReaction(
+    () => collapseActive && progress.value > 0.5,
+    (next, previous) => {
+      if (next !== (previous ?? false)) runOnJS(setFolded)(next);
+    },
+    IS_WEB ? [collapseActive, progress, setFolded] : undefined,
+  );
+  // Sample the current frame at activation time, even if the reaction above
+  // is still on its way to JS. A shared value read inside a button's JSX
+  // callback can become a render-time cache key under React Compiler.
+  const expandIfFolded = useCallback(() => {
+    if (!collapseActive || progress.value <= 0.5) return false;
     setMinimized(minimized, 0);
     if (sourceTarget) sourceTarget.value = 0;
     if (sourceProgress !== minimized.progress)
       sourceProgress.value = reducedMotion ? 0 : withSpring(0, MINIMIZE_SPRING);
-  }, [minimized, sourceProgress, sourceTarget, reducedMotion]);
+    return true;
+  }, [collapseActive, minimized, progress, sourceProgress, sourceTarget, reducedMotion]);
 
   // Is a tab selected at all?
   //
@@ -504,14 +520,17 @@ function TabBarBody({
       .maxDistance(16)
       .maxDuration(400);
     // Touch-down, before the race is decided: the one place every real finger
-    // on this bar is seen first. Added only for a bar that asked for it.
+    // on this bar is seen first. The conditional breaks the chained Gesture.Tap
+    // expression that the Worklets plugin recognizes. Mark both callbacks.
     const tap = (
       hasPressIn
         ? tapBase.onBegin((event) => {
+            'worklet';
             runOnJS(pressInIndex)(Math.round(indexAtX(event.x, progress.value)));
           })
         : tapBase
     ).onEnd((event, success) => {
+      'worklet';
       if (!success) {
         return;
       }
@@ -734,7 +753,8 @@ function TabBarBody({
     () => ({
       scrollable: scrollable || collapseActive,
       collapseActive,
-      expand,
+      folded,
+      expandIfFolded,
       progress,
       slideIndex,
       highlightOpacity,
@@ -750,7 +770,8 @@ function TabBarBody({
     [
       scrollable,
       collapseActive,
-      expand,
+      folded,
+      expandIfFolded,
       progress,
       slideIndex,
       highlightOpacity,
@@ -931,14 +952,7 @@ function TabBarButtonBody({
   const focused = isFocused ?? bar?.activeIndex === index;
   const collapseActive = bar?.collapseActive ?? false;
   const buttonRef = useRef<React.ComponentRef<typeof Pressable>>(null);
-  const [folded, setFolded] = useState(() => collapseActive && !focused && progress.value > 0.5);
-  useAnimatedReaction(
-    () => collapseActive && !focused && progress.value > 0.5,
-    (next, previous) => {
-      if (next !== previous) runOnJS(setFolded)(next);
-    },
-    IS_WEB ? [collapseActive, focused, progress, setFolded] : undefined,
-  );
+  const folded = collapseActive && !focused && Boolean(bar?.folded);
   useEffect(() => {
     if (!IS_WEB || !buttonRef.current) return;
     const button = buttonRef.current as unknown as HTMLElement;
@@ -1072,17 +1086,11 @@ function TabBarButtonBody({
       accessibilityActions={ACTIVATE_ACTIONS}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName !== 'activate') return;
-        if (collapseActive && progress.value > 0.5) {
-          bar?.expand();
-          return;
-        }
+        if (bar?.expandIfFolded()) return;
         if (isFocused === undefined) bar?.selectIndex(index);
       }}
       onPress={(event) => {
-        if (collapseActive && progress.value > 0.5) {
-          bar?.expand();
-          return;
-        }
+        if (bar?.expandIfFolded()) return;
         // Fires for keyboard and assistive-technology activation, and on
         // Android and web also for the pointer taps the gesture reports.
         if (bar) {

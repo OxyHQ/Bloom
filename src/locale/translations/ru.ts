@@ -1937,6 +1937,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'Просмотр медиа',
+  showControls: 'Показать элементы управления',
+  hideControls: 'Скрыть элементы управления',
   close: 'Закрыть просмотр',
   previous: 'Предыдущий элемент',
   next: 'Следующий элемент',

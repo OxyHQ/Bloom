@@ -138,6 +138,7 @@ export {
   formatCompactNumber,
   formatCurrency,
   formatDurationText,
+  formatGregorian,
   formatInteger,
   formatMultiplier,
   formatNumber,

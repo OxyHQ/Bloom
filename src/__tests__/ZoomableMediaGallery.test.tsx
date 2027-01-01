@@ -69,6 +69,74 @@ function renderGallery(props: ZoomableMediaGalleryProps = {}, mode: 'light' | 'd
 }
 
 describe('ZoomableMediaGallery', () => {
+  it('toggles the adaptive toolbar without closing and updates controls for the active photo', async () => {
+    jest.useFakeTimers();
+    const onOpenChange = jest.fn();
+    const measureThumb = jest.fn(async () => ({ x: 60, y: 90, width: 44, height: 44 }));
+    const api = renderGallery({ appearance: 'adaptive', onOpenChange, measureThumb });
+    try {
+      act(() => api.ref.current?.open([IMAGES[0]!, { ...IMAGES[1]!, shareUrl: null }], 0));
+      act(() => jest.advanceTimersByTime(1000));
+      expect(api.getByLabelText('Media viewer').props).toMatchObject({
+        role: 'toolbar',
+        collapsable: false,
+      });
+      expect(api.getByText('First')).toBeTruthy();
+      expect(api.getByText('1 / 2')).toBeTruthy();
+      fireEvent.press(api.getByLabelText('Hide controls'));
+      expect(api.queryByLabelText('Close media viewer')).toBeNull();
+      expect(onOpenChange.mock.calls).toEqual([[true]]);
+      fireEvent.press(api.getByLabelText('Show controls'));
+      const pager = api.getByTestId('bloom-media-gallery-pager');
+      fireEvent(pager, 'momentumScrollEnd', {
+        nativeEvent: { contentOffset: { x: Dimensions.get('window').width, y: 0 } },
+      });
+      expect(api.getByText('Second')).toBeTruthy();
+      expect(api.getByText('2 / 2')).toBeTruthy();
+      expect(api.getByLabelText('Share media')).toBeDisabled();
+      await act(async () => fireEvent.press(api.getByLabelText('Close media viewer')));
+      act(() => jest.advanceTimersByTime(1000));
+      expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+      expect(api.queryByLabelText('Media viewer')).toBeNull();
+    } finally {
+      api.unmount();
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a single adaptive caption, localised actions and a fresh toolbar on reopen', () => {
+    jest.useFakeTimers();
+    const api = renderGallery({
+      appearance: 'adaptive',
+      labels: {
+        viewer: 'Visor multimedia',
+        close: 'Cerrar visor',
+        showControls: 'Mostrar controles',
+        hideControls: 'Ocultar controles',
+      },
+    });
+    try {
+      const open = () => {
+        act(() => api.ref.current?.open([IMAGES[0]!], 0));
+        act(() => jest.advanceTimersByTime(1000));
+      };
+      open();
+      expect(api.getByLabelText('Visor multimedia')).toBeTruthy();
+      expect(api.getByText('First')).toBeTruthy();
+      expect(api.queryByText('1 / 1')).toBeNull();
+      fireEvent.press(api.getByLabelText('Ocultar controles'));
+      expect(api.getByLabelText('Mostrar controles')).toBeTruthy();
+      act(() => api.ref.current?.close?.());
+      act(() => jest.advanceTimersByTime(1000));
+      open();
+      expect(api.getByLabelText('Cerrar visor')).toBeTruthy();
+      expect(api.getByLabelText('Ocultar controles')).toBeTruthy();
+    } finally {
+      api.unmount();
+      jest.useRealTimers();
+    }
+  });
+
   it('shares the explicit canonical URL and keeps the legacy URI fallback', async () => {
     jest.useFakeTimers();
     const share = jest

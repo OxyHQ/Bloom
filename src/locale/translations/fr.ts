@@ -1730,6 +1730,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'Visionneuse multimédia',
+  showControls: 'Afficher les commandes',
+  hideControls: 'Masquer les commandes',
   close: 'Fermer la visionneuse',
   previous: 'Élément précédent',
   next: 'Élément suivant',

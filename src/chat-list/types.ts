@@ -234,6 +234,8 @@ export interface StoriesRowProps {
   };
   onStoryPress?: (id: string) => void;
   onOwnPress?: () => void;
+  /** When the viewer already has a story, offer a separate add action on the plus badge. */
+  onOwnAddPress?: () => void;
   /** Avatar diameter. `normal` (56) and `xl` (64) share a 5px ring inset.
    * Numeric sizes keep the chat strip's original geometry and default of 60. */
   size?: number | 'normal' | 'xl';

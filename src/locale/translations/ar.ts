@@ -1948,6 +1948,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'عارض الوسائط',
+  showControls: 'إظهار عناصر التحكم',
+  hideControls: 'إخفاء عناصر التحكم',
   close: 'إغلاق عارض الوسائط',
   previous: 'العنصر السابق',
   next: 'العنصر التالي',
