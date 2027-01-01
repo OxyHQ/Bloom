@@ -58,6 +58,12 @@ Show Back for `.detail`, Close for a dismissible `.presentation` and neither
 for `.root`. Keep the route for each page during a transition, including when
 a person cancels a Back gesture.
 
+When a route changes the shell between document scrolling and bounded panels,
+the same navigation stack moves with it. Android keeps the composition of a
+view initialized in `@State` when its placement changes. A pushed route,
+its local state, and Back history therefore survive a change of scroll owner.
+For a deliberate reset, key the state owner by the new identity.
+
 ## A bounded row of panels
 
 Use `PanelRow` from `AppShell` when the app decides which panels are visible and how wide each one is.

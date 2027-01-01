@@ -5296,12 +5296,15 @@ impl<'a> Emitter<'a> {
                     {
                         self.value_states.insert(s.name.name.clone());
                     }
+                    // Remember a view's composition as well as its lambda. A shell can move the
+                    // same retained stack between a document and a bounded panel without discarding
+                    // its navigator, effects or scroll position. Ordinary views still compose in place.
                     // A state that holds a view (`@State var kept: View = VStack { main }`): the lambda that draws it.
                     let value = if matches!(self.ty_of(&s.value), Some(Ty::View(_)))
                         && !matches!(s.value.kind, ExprKind::Name(_) | ExprKind::Field(..))
                     {
                         let drawn = self.view_stmt(&s.value, 2, None);
-                        format!("{{\n{drawn}  }}")
+                        format!("androidx.compose.runtime.movableContentOf {{\n{drawn}  }}")
                     } else {
                         self.expr(&s.value)
                     };

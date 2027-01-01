@@ -62,3 +62,33 @@ fn the_navigator_keeps_the_screen_for_another_address_of_its_case() {
     // A replace with the same case: the same entry, its route changed.
     assert!(n.contains("if (!top.sheet && sameCase(top.route, route)) {\n      top.route = route"));
 }
+
+/// Changing a shell's scroll owner changes its enclosing key. A cached lambda
+/// alone forgets the navigator in that case, sending a pushed route home.
+#[test]
+fn the_retained_screen_keeps_its_navigator_when_its_shell_moves() {
+    let source = r#"
+public enum Page: Routable {
+  case home
+  case results(query: String?)
+}
+public struct App: View {
+  @State private var bounded = false
+  @State private var kept: View = VStack {
+    NavigationStack(root: Page.home) { page in
+      Text("Page")
+    }
+  }.grow()
+  var body: some View {
+    VStack { kept }.id(bounded ? "bounded" : "document")
+  }
+}
+"#;
+    let kt = emitted("retained", source);
+    let at = kt.find("androidx.compose.runtime.movableContentOf {").unwrap_or_else(|| panic!("{kt}"));
+    assert!(kt[..at].contains("var kept by remember { mutableStateOf<@Composable () -> Unit>("), "{kt}");
+    assert!(kt[at..].contains("NavigationStack<Page>(root = Page.Home)"), "{kt}");
+    assert!(kt.contains("key((if (bounded) \"bounded\" else \"document\"))"), "{kt}");
+    assert_eq!(kt.matches("movableContentOf").count(), 1, "{kt}");
+    assert!(kt.contains("var bounded by remember { mutableStateOf(false) }"), "{kt}");
+}
