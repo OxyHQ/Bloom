@@ -251,7 +251,7 @@ export function createScreen(
       measuredTop ??
       headerHeight ??
       56 + (Platform.OS === 'web' || safeTopConsumed ? 0 : (insets?.top ?? 0));
-    const bottom =
+    const localHeight =
       measuredBottom ?? bottomBarHeight ?? EXPANDED_HEIGHT + windowEdgeGap(insets?.bottom ?? 0);
     const keyboardVisible = useKeyboardVisible();
     // A desktop window's keys are physical: there is no on-screen keyboard for
@@ -261,9 +261,14 @@ export function createScreen(
       Platform.OS !== 'web' &&
       platformWindow == null &&
       bottomBarKeyboardBehavior === 'follow';
-    const hasBottom =
+    const hasLocalBar =
       (!keyboardVisible || bottomBarKeyboardBehavior !== 'hide') &&
       Boolean(bottomBar || primaryAction || host.bottomBar);
+    // An overlay owned by the panel stays still as routes move. Its height
+    // stacks below a route's controls, but never feeds their measurement.
+    const panelHeight = keyboardVisible ? 0 : (host.panelFooterHeight ?? 0);
+    const hasBottom = hasLocalBar || panelHeight > 0;
+    const bottom = (hasLocalBar ? localHeight : 0) + panelHeight;
     // The app's own bottom navigation (an `AppShell` bottom bar) already owns the
     // bottom edge. This screen's bar stacks ON it, never under it, and the content
     // clears both — unless this screen's bar replaces it: then the screen takes the
@@ -281,11 +286,12 @@ export function createScreen(
     // footer holding nothing but the floating action always floats: a FAB sits
     // over the content, whose scroller pads its end clear of it, never above a
     // band the content stops short of.
-    const actionOnly = primaryAction != null && bottomBar == null && host.bottomBar == null;
+    const actionOnly =
+      primaryAction != null && bottomBar == null && host.bottomBar == null && panelHeight === 0;
     // A panel footer belongs to the panel. A route with its own bar keeps
     // control of placement, and a non-scrolling page needs the inset.
     const hostOverlay =
-      host.bottomBar != null &&
+      (host.bottomBar != null || panelHeight > 0) &&
       host.bottomBarPlacement === 'overlay' &&
       bottomBar == null &&
       scroll !== 'none';
@@ -483,7 +489,7 @@ export function createScreen(
             paddingBottom: windowEdgeGap(insets?.bottom ?? 0),
             minHeight: host.bottomBar
               ? (bottomBarHeight ?? EXPANDED_HEIGHT + windowEdgeGap(insets?.bottom ?? 0))
-              : bottom,
+              : localHeight,
           }}
         >
           {primaryAction}
@@ -491,7 +497,7 @@ export function createScreen(
       ) : null);
     const Footer =
       keyboardFollow && getKeyboardComponents ? getKeyboardComponents().KeyboardStickyView : View;
-    const bottomNode = hasBottom ? (
+    const bottomNode = hasLocalBar ? (
       <Footer
         {...(keyboardFollow ? { enabled: active } : {})}
         testID={testID ? `${testID}-bottom` : undefined}
@@ -510,7 +516,7 @@ export function createScreen(
               }
             : {
                 position: 'absolute',
-                bottom: keyboardFollow ? 0 : navigationEdge,
+                bottom: (keyboardFollow ? 0 : navigationEdge) + panelHeight,
                 left: 0,
                 right: 0,
                 zIndex: Z_INDEX.floating,
