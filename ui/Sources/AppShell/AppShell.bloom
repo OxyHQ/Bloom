@@ -373,7 +373,9 @@ public struct AppShell: View {
       ShellPanel { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)
         .id("app-shell-main")
     } else if presentation == .framed && bounded() {
-      ShellPanel { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.grow()
+      // ShellPanel fills its host. As in the document variant, the bounded docked panel takes only the remainder
+      // of the row after the sidebar and context column, even when its content also requests the full width.
+      ShellPanel { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.flex("1")
         .id("app-shell-main")
     } else if presentation == .framed && style == .centered {
       Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)

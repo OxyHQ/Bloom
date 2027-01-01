@@ -53,8 +53,11 @@ public struct SidebarSegmentedModes: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: .xs) {
       for mode in modes {
-        HStack(alignment: .center, spacing: .none) {
-          mode.icon("18").frame(width: SIDEBAR_MODE_ROW, height: SIDEBAR_MODE_ROW)
+        HStack(alignment: .center, spacing: .xs) {
+          HStack(alignment: .center, spacing: .none) { mode.icon("18") }
+            .justify(.center)
+            .frame(width: SIDEBAR_MODE_ROW, height: SIDEBAR_MODE_ROW)
+            .shrink(.never)
           if !collapsed {
             Text(mode.label).font(.body2).weight(.medium).lines(1)
           }

@@ -1039,6 +1039,11 @@
   color: var(--bl-btn-dfg);
   cursor: default;
 }
+/* A plain button may be inside a positioned card or toolbar. Its decorative
+   layer belongs to the button itself. Keep explicit positions in control. */
+:where(.bl-button:has(> .bl-button-decoration)) {
+  position: relative;
+}
 .bl-button-decoration {
   position: absolute;
   inset: 0;
