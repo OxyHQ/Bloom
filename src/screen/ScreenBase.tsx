@@ -10,7 +10,15 @@ import type { ScrollBarProps } from '../layout/types';
 import type { BloomColorScopeProps } from '../theme/color-scope/ColorScope';
 import type { useScrollRestoration as UseScrollRestoration } from '../scroll/use-scroll-restoration';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Platform, View, StyleSheet } from 'react-native';
 import { useKeyboardVisible } from '../hooks/use-keyboard-visible';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
@@ -200,6 +208,12 @@ export function createScreen(
     useEffect(() => {
       if (active && color) return host.claimColor?.(color);
     }, [active, color, host.claimColor]);
+    // A shared overlay lives outside this Screen's SurfaceLevelProvider.
+    // Publish the resolved fill, including any explicit page background.
+    const pageFill = paintedSurface.current;
+    useLayoutEffect(() => {
+      if (active) return host.claimPanelFill?.(pageFill);
+    }, [active, host.claimPanelFill, pageFill]);
     // A dark screen in a light app (or the reverse) owns the status bar content
     // while it is the active one.
     useStatusBarClaim(active);

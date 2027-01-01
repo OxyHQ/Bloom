@@ -91,6 +91,8 @@ export interface ScreenHostValue {
   headerActions?: ReactNode;
   /** A native overlay is measured once by the panel, outside its navigator. */
   panelFooterHeight?: number;
+  /** Native panel overlays use the focused page's actual backing for their fade. */
+  claimPanelFill?: (fill: string) => () => void;
   /** Inset and web panel chrome is measured with the route Screen footer. */
   bottomBar?: ReactNode;
   bottomBarPlacement?: 'inset' | 'overlay';

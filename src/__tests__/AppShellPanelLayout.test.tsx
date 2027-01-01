@@ -11,6 +11,7 @@ import { ResizeHandle } from '../layout/ResizeHandle';
 import { resolvedStyle } from './support/rendered-style';
 import { Screen } from '../screen';
 import { useScreenInsets } from '../screen/context';
+import { useSurfaceFill } from '../styles/surface-levels';
 import * as keyboard from '../hooks/use-keyboard-visible';
 import { buildThemeFromSeed } from '../theme/build-theme-from-seed';
 import { mockWindowSize } from './support/window-size';
@@ -459,6 +460,59 @@ it('pins one native panel overlay while two pages are visible and stacks local c
   expect(tree.getByTestId('post-gap')).toHaveTextContent('44');
   expect(tree.getByTestId('home-gap')).toHaveTextContent(/^0$/);
   expect(routeMounted).toHaveBeenCalledTimes(2);
+});
+
+it('fades the shared native overlay into the active page surface without replacing its controls', () => {
+  const mounts = jest.fn();
+  function Fill({ id }: { id: string }) {
+    return <Native.View testID={id} style={{ backgroundColor: useSurfaceFill() }} />;
+  }
+  function Footer() {
+    useEffect(mounts, []);
+    return <Fill id="overlay-paint" />;
+  }
+  const ui = (watch: boolean) => (
+    <AppShell
+      panelLayout={{
+        mode: 'split',
+        panels: [
+          {
+            id: 'main',
+            width: 620,
+            bottomBarPlacement: 'overlay',
+            bottomBar: <Footer />,
+            content: (
+              <>
+                <Screen scroll="auto" active={!watch}>
+                  <Fill id="ordinary-paint" />
+                </Screen>
+                <Screen
+                  scroll="auto"
+                  active={watch}
+                  colorPreset="mono"
+                  style={{ backgroundColor: '#000000' }}
+                >
+                  <Fill id="cinema-paint" />
+                </Screen>
+              </>
+            ),
+          },
+        ],
+      }}
+    />
+  );
+  const tree = render(ui(false), { wrapper });
+  const fill = (id: string) =>
+    Native.StyleSheet.flatten(tree.getByTestId(id, { includeHiddenElements: true }).props.style)
+      .backgroundColor;
+  expect(fill('overlay-paint')).toBe(fill('ordinary-paint'));
+  tree.rerender(ui(true));
+  expect(fill('cinema-paint')).toBe('#000000');
+  expect(fill('overlay-paint')).toBe(fill('cinema-paint'));
+  tree.rerender(ui(false));
+  expect(fill('overlay-paint')).not.toBe('#000000');
+  expect(fill('overlay-paint')).toBe(fill('ordinary-paint'));
+  expect(mounts).toHaveBeenCalledTimes(1);
 });
 
 describe('a screen colour preset', () => {
