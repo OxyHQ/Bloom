@@ -192,7 +192,7 @@ fn the_tv_hosts_back_moves_towards_the_rail_then_asks() {
 #[test]
 fn a_section_the_pages_edges_cut_is_dimmed_on_a_tv() {
     let focus = runtime("Focus.kt");
-    let section = &focus[focus.find("fun Modifier.bloomFocusSection()").expect("bloomFocusSection")..];
+    let section = &focus[focus.find("fun Modifier.bloomFocusSection(").expect("bloomFocusSection")..];
     assert!(section.contains(".then(if (page != null) PartlyShownElement(page) else Modifier)"), "{section}");
     assert!(focus.contains("val target = if (cut && !holds) TvScreen.partlyShown else 1f"), "{focus}");
     // Only the page's height: a row's cards past its right edge do not count.

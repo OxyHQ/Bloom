@@ -306,7 +306,7 @@
   },
   "timer": ["ms: Double"],
   "pageTransition": ["value"],
-  "focusSection": [],
+  "focusSection": ["remembers: Bool"],
   "defaultFocus": ["value: Bool"],
   "onMoveCommand": ["value: (MoveCommandDirection) -> Void"],
   "onPlayPauseCommand": ["value: () -> Void"],
