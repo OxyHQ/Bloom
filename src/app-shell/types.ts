@@ -212,6 +212,12 @@ export interface AppShellEngineProps {
    */
   drawer?: AppShellDrawer;
   /**
+   * Prepare the built-in native reveal sidebar when the shell is idle. Its
+   * content can mount before opening, with screen visibility suspended. Use
+   * for navigation whose slots are safe to render offscreen. Default false.
+   */
+  drawerPreload?: boolean;
+  /**
    * Heading over the content. Optional: without it (and without `breadcrumb` /
    * `actions`) the header still renders the menu button while the sidebar is a
    * drawer, and nothing otherwise. A page with its own `header` opens the

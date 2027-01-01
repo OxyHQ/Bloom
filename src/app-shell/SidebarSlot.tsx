@@ -1,3 +1,6 @@
+import { startTransition, useEffect, useState, type ReactNode } from 'react';
+import { ScreenActivity } from '../screen/ScreenActivity';
+import { useScreenVisible } from '../screen/use-screen-visible';
 import { Sidebar } from '../sidebar';
 import { SidebarMorphDuration } from '../sidebar/parts';
 import type { SidebarProps } from '../sidebar/types';
@@ -31,4 +34,32 @@ export function SidebarSlot({
   return (
     <SidebarMorphDuration.Provider value={PANEL_LAYOUT_MS}>{content}</SidebarMorphDuration.Provider>
   );
+}
+
+/** The UI thread can reveal a rail before React has committed its destinations.
+ * Warm the same slot at low priority, without rerendering the page to do it.
+ * The host still owns input, focus and the closing animation. */
+export function PreparedReveal({
+  open,
+  held,
+  children,
+}: {
+  open: boolean;
+  held: boolean;
+  children: ReactNode;
+}) {
+  const visible = useScreenVisible();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!visible) {
+      setReady(false);
+      return;
+    }
+    if (typeof requestIdleCallback !== 'function') return;
+    const idle = requestIdleCallback(() => startTransition(() => setReady(true)));
+    return () => cancelIdleCallback(idle);
+  }, [visible]);
+
+  if (!open && !held && !(visible && ready)) return null;
+  return <ScreenActivity active={open}>{children}</ScreenActivity>;
 }
