@@ -1313,6 +1313,7 @@
       "src/loading/Loading.tsx#Loading",
       "src/loading/SpinnerIcon.tsx#SpinnerIcon",
       "src/loading/StatusRing.tsx#StatusRing",
+      "src/loading/TraceMark.tsx#TraceMark",
       "src/locale/context.ts#LocaleProvider",
       "src/location-puck/LocationPuck.tsx#LocationPuck",
       "src/lockup/Lockup.tsx#Lockup",
