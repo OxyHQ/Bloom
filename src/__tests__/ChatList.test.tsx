@@ -677,6 +677,63 @@ describe('StoriesRow', () => {
     { id: 'b', name: 'Bru', state: 'unseen' as const },
   ];
 
+  it('places each live room after the owner and before the first story with a distinct participant total', () => {
+    const join = jest.fn();
+    const room = {
+      id: 'room',
+      title: 'Live in Barcelona',
+      count: 7,
+      people: [
+        { id: 'a', name: 'A' },
+        { id: 'b', name: 'B' },
+        { id: 'c', name: 'C' },
+      ],
+    };
+    mount(
+      <StoriesRow
+        stories={STORIES}
+        size="xl"
+        testID="r"
+        own={{}}
+        rooms={[room]}
+        roomLabel={(item) => `${item.title}, ${item.count}`}
+        onRoomPress={join}
+        onOwnPress={() => {}}
+        onStoryPress={() => {}}
+      />,
+    );
+    const button = byTestId('r-room-room');
+    expect(button.textContent).toContain('+5');
+    expect(button.getAttribute('aria-label')).toBe('Live in Barcelona, 7');
+    expect(getComputedStyle(button).width).toBe('164px');
+    expect(
+      byTestId('r-own').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      button.compareDocumentPosition(byTestId('r-story-b')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    act(() => button.click());
+    expect(join).toHaveBeenCalledWith('room');
+  });
+
+  it('reserves six matching tiles on the first load with one busy region and no stale controls', () => {
+    mount(
+      <StoriesRow
+        testID="r"
+        size="xl"
+        loading
+        stories={STORIES}
+        own={{}}
+        onStoryPress={jest.fn()}
+      />,
+    );
+    const region = byTestId('r-placeholder');
+    expect(region.getAttribute('aria-busy')).toBe('true');
+    expect(region.children).toHaveLength(6);
+    expect(getComputedStyle(region.firstElementChild!.firstElementChild!).width).toBe('74px');
+    expect(region.querySelector('[role=button]')).toBeNull();
+  });
+
   it.each([
     ['normal', 66],
     ['xl', 74],

@@ -197,6 +197,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'स्टोरीज़',
   ownStory: 'आपकी स्टोरी',
   addStory: 'अपनी स्टोरी में जोड़ें',
+  liveRoom: 'लाइव रूम',
   storyOf: (name) => `${name} की स्टोरी`,
 };
 
@@ -2126,6 +2127,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `${name} के लिए कार्रवाइयां`,
   },
   story: {
+    like: 'स्टोरी पसंद करें',
+    unlike: 'पसंद हटाएँ',
+    viewers: 'दर्शक',
+    pause: 'स्टोरी रोकें',
+    resume: 'स्टोरी फिर चलाएँ',
+    reactionPicker: 'त्वरित प्रतिक्रियाएँ',
     close: 'स्टोरी बंद करें',
     previous: 'पिछली स्टोरी',
     next: 'अगली स्टोरी',

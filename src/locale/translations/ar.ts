@@ -208,6 +208,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'القصص',
   ownStory: 'قصتك',
   addStory: 'إضافة إلى قصتك',
+  liveRoom: 'غرفة مباشرة',
   storyOf: (name) => `قصة ${name}`,
 };
 
@@ -2467,6 +2468,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `إجراءات ${name}`,
   },
   story: {
+    like: 'أعجبتني القصة',
+    unlike: 'إلغاء الإعجاب',
+    viewers: 'المشاهدون',
+    pause: 'إيقاف القصة مؤقتًا',
+    resume: 'متابعة القصة',
+    reactionPicker: 'تفاعلات سريعة',
     close: 'إغلاق القصة',
     previous: 'القصة السابقة',
     next: 'القصة التالية',

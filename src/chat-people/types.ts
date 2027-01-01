@@ -151,6 +151,7 @@ export interface StoryViewerLabels {
   viewers?: string;
   pause?: string;
   resume?: string;
+  reactionPicker?: string;
   close: string;
   previous: string;
   next: string;
@@ -189,6 +190,11 @@ export interface StoryViewerProps {
   viewerCount?: number;
   onViewers?: () => void;
   onPauseChange?: (paused: boolean) => void;
+  /** Pause the media during adaptive header overflow without changing manual pause. */
+  onOverflowOpenChange?: (open: boolean) => void;
+  /** Reports the quick reaction tray independently of the manual play state. */
+  reactionPickerOpen?: boolean;
+  onReactionPickerChange?: (open: boolean) => void;
   onReplyFocusChange?: (focused: boolean) => void;
   replyMaxLength?: number;
   replySending?: boolean;

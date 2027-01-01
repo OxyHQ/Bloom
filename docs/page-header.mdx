@@ -489,7 +489,9 @@ the app. `editable={false}` or `disabled` makes it read-only. If it is placed in
 ## Actions that fit their own header
 
 `HeaderActions` shares command identity and adaptive overflow with Dialog's
-header actions. It is composed in the existing `actions` slot:
+header actions. Use `onOverflowOpenChange` to suspend playback while the
+menu is open. A command's `testID` identifies its visible button independently
+of its translated label. Place the command group in the existing `actions` slot.
 
 ```tsx
 import { HeaderActions, PageHeader } from '@oxy.so/bloom/page-header';

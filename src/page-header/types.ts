@@ -224,6 +224,8 @@ export interface PageHeaderTitleInputProps extends TextInputProps {
 export interface HeaderAction {
   /** Identity must survive translation, resizing and state changes. */
   id: string;
+  /** Stable id for the visible inline control, including when moving an existing action here. */
+  testID?: string;
   /** Visible menu label and the control's accessible name. */
   label: string;
   icon?: import('../icons/icon-component').BloomIconComponent;
@@ -256,6 +258,8 @@ export interface HeaderActionsProps {
   /** Accessible name of the grouped commands; defaults to the shared actions label. */
   accessibilityLabel?: string;
   overflowLabel?: string;
+  /** Lets time-based surfaces pause while a relocated command is being chosen. */
+  onOverflowOpenChange?: (open: boolean) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }

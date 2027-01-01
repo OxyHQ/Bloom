@@ -13,7 +13,7 @@ export interface ChatPeopleMessages {
   /** Role badge labels and member commands. */
   member: MemberRoleLabels;
   /** `StoryViewer` and `StoryProgressBars`. `progress` takes a ZERO-based index. */
-  story: StoryViewerLabels;
+  story: Required<StoryViewerLabels>;
   /** Member search placeholder. */
   searchMembers: string;
   /** The list alphabet index: "Jump to K". */
@@ -45,6 +45,12 @@ export const CHAT_PEOPLE_MESSAGES: MessageCatalog<ChatPeopleMessages> =
       actions: (name) => `Actions for ${name}`,
     },
     story: {
+      like: 'Like story',
+      unlike: 'Unlike story',
+      viewers: 'Viewers',
+      pause: 'Pause story',
+      resume: 'Resume story',
+      reactionPicker: 'Quick reactions',
       close: 'Close story',
       previous: 'Previous story',
       next: 'Next story',

@@ -54,6 +54,7 @@ export function createHeaderActions({
     availableWidth,
     accessibilityLabel,
     overflowLabel,
+    onOverflowOpenChange,
     style,
     testID,
   }: HeaderActionsProps) {
@@ -173,7 +174,11 @@ export function createHeaderActions({
         loading={measurement ? false : action.busy}
         disabled={measurement || action.disabled || action.busy}
         onPress={measurement ? undefined : action.onPress}
-        testID={!measurement && testID ? `${testID}-${action.id}` : undefined}
+        testID={
+          measurement
+            ? undefined
+            : (action.testID ?? (testID ? `${testID}-${action.id}` : undefined))
+        }
       >
         {action.label}
       </Button>
@@ -249,6 +254,7 @@ export function createHeaderActions({
             onOpenChange={(next) => {
               if (next) setRetainedMenu(plan.overflow);
               setOpen(next);
+              onOverflowOpenChange?.(next);
             }}
           >
             <Button.Group

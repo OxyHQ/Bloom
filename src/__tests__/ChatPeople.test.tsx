@@ -914,6 +914,111 @@ describe('StoryViewer', () => {
     expect(events).toEqual(['next', 'prev']);
   });
 
+  it('keeps media interactions above both navigation targets and below the header', () => {
+    const events: string[] = [];
+    mount(
+      <StoryViewer
+        stories={stories}
+        index={0}
+        name="S"
+        time="now"
+        overlay={
+          <button data-testid="sticker" onClick={() => events.push('sticker')}>
+            Vote
+          </button>
+        }
+        onNext={() => events.push('next')}
+        onClose={() => events.push('close')}
+        testID="v"
+      />,
+    );
+    const sticker = byTestId('sticker');
+    expect(byTestId('v-overlay').contains(sticker)).toBe(true);
+    expect(
+      byTestId('v-next').compareDocumentPosition(sticker) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      sticker.compareDocumentPosition(byTestId('v-close')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    press(sticker);
+    expect(events).toEqual(['sticker']);
+    press(byTestId('v-next'));
+    press(byTestId('v-close'));
+    expect(events).toEqual(['sticker', 'next', 'close']);
+  });
+
+  it('reports zero viewers and supports manual pause separately from media navigation', () => {
+    const pause = jest.fn();
+    const viewers = jest.fn();
+    mount(
+      <StoryViewer
+        stories={stories}
+        index={1}
+        name="Me"
+        time="now"
+        onViewers={viewers}
+        onPauseChange={pause}
+        viewerCount={0}
+        testID="v"
+      />,
+    );
+    expect(byTestId('v-viewers').textContent).toContain('0');
+    press(byTestId('v-viewers'));
+    expect(viewers).toHaveBeenCalledTimes(1);
+    press(byTestId('v-pause'));
+    expect(pause).toHaveBeenCalledWith(true);
+  });
+
+  it('switches from heart and reactions to a private send action without replacing the field', () => {
+    const like = jest.fn(),
+      send = jest.fn(),
+      picker = jest.fn(),
+      react = jest.fn();
+    const render = (value: string, open = false, sending = false) =>
+      mount(
+        <StoryViewer
+          stories={stories}
+          index={1}
+          name="S"
+          time="now"
+          onLike={like}
+          liked
+          reactions={['🙂']}
+          reactionPickerOpen={open}
+          onReactionPickerChange={picker}
+          onReact={react}
+          replyMaxLength={20}
+          replyValue={value}
+          onReplyChange={() => {}}
+          onReplySend={send}
+          replySending={sending}
+          testID="v"
+        />,
+      );
+    render('');
+    expect(byTestId('v-like').getAttribute('aria-pressed')).toBe('true');
+    press(byTestId('v-like'));
+    expect(like).toHaveBeenCalledTimes(1);
+    expect(maybe('v-react-🙂')).toBeNull();
+    press(byTestId('v-picker'));
+    expect(picker).toHaveBeenCalledWith(true);
+    render('', true);
+    press(byTestId('v-react-🙂'));
+    expect(picker).toHaveBeenLastCalledWith(false);
+    expect(react).toHaveBeenCalledWith('🙂');
+    const input = byTestId('v-reply');
+    render('Hi');
+    expect(maybe('v-like')).toBeNull();
+    expect(maybe('v-picker')).toBeNull();
+    expect(byTestId('v-reply')).toBe(input);
+    expect(input.getAttribute('maxlength')).toBe('20');
+    press(byTestId('v-send'));
+    expect(send).toHaveBeenCalledTimes(1);
+    render('Hi', false, true);
+    press(byTestId('v-send'));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('passes the index straight to the strip', () => {
     mount(<StoryViewer stories={stories} index={2} name="S" time="2 h" testID="v" />);
     expect(byTestId('v-progress').getAttribute('aria-label')).toBe('Story 3 of 3');

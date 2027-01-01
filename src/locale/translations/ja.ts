@@ -197,6 +197,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'ストーリー',
   ownStory: 'あなたのストーリー',
   addStory: 'ストーリーに追加',
+  liveRoom: 'ライブルーム',
   storyOf: (name) => `${name}のストーリー`,
 };
 
@@ -2139,6 +2140,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `${name}の操作`,
   },
   story: {
+    like: 'ストーリーにいいね',
+    unlike: 'いいねを取り消す',
+    viewers: '閲覧者',
+    pause: 'ストーリーを一時停止',
+    resume: 'ストーリーを再開',
+    reactionPicker: 'クイックリアクション',
     close: 'ストーリーを閉じる',
     previous: '前のストーリー',
     next: '次のストーリー',
