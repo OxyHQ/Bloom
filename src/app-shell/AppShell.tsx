@@ -1,5 +1,5 @@
 import { AppShellCompositionContext } from './context';
-import { resolveAppShellComposition } from './composition';
+import { reserveShellCorner, resolveAppShellComposition } from './composition';
 import { cloneElement, isValidElement, useMemo, useState, useId, type ComponentType } from 'react';
 import { Platform, View } from 'react-native';
 import { openHref } from '../hooks/link-activation';
@@ -24,7 +24,7 @@ import { panelEnvelope, panelLayoutWidthThresholds } from './panel-layout';
 import { useMeasuredSizeClass } from '../hooks/use-width-class';
 import { useShellCssLayout } from './use-shell-viewport';
 import { PanelCssContext, PanelCssLayoutContext, panelCssScope } from './panel-layout-css';
-import type { WebCssStyle } from '../styles/web-view-style';
+import { WEB_POSITION_FIXED, type WebCssStyle } from '../styles/web-view-style';
 import type { BloomColorScopeProps } from '../theme/color-scope/ColorScope';
 import { ShellColorClaimContext } from './context';
 import { useLatestClaim } from '../hooks/use-latest-claim';
@@ -568,8 +568,35 @@ export function createAppShell(
    * and one reselect scope for everything under it.
    */
   function ComposedAppShell(declared: AppShellProps) {
-    const resolved = resolveAppShellComposition(declared);
-    const props = useDestinationNavigation(resolved, DestinationBottomBar, Fab);
+    const resolved = reserveShellCorner(resolveAppShellComposition(declared));
+    const navigation = useDestinationNavigation(resolved, DestinationBottomBar, Fab);
+    const corner = navigation.corner;
+    const document =
+      Platform.OS === 'web' &&
+      (navigation.panelLayout?.flow === 'document' || navigation.scroll === 'document');
+    const props =
+      corner?.content == null
+        ? navigation
+        : {
+            ...navigation,
+            overlay: (
+              <>
+                {navigation.overlay}
+                <View
+                  pointerEvents="box-none"
+                  testID={navigation.testID ? `${navigation.testID}-corner` : undefined}
+                  style={{
+                    position: document ? WEB_POSITION_FIXED : 'absolute',
+                    bottom: 0,
+                    end: 0,
+                    zIndex: Z_INDEX.floating,
+                  }}
+                >
+                  {corner.content}
+                </View>
+              </>
+            ),
+          };
     const composition = useMemo(
       () => ({ family: resolved.layout, presentation: resolved.presentation }),
       [resolved.layout, resolved.presentation],
