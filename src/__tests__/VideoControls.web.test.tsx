@@ -183,6 +183,27 @@ it('advertises player shortcuts without changing the accessible name', () => {
   expect(onPlayingChange).not.toHaveBeenCalled();
 });
 
+it('leaves playback keys to editable and assistive text controls', () => {
+  mount();
+  const group = by('Video controls');
+  const box = document.createElement('div');
+  box.setAttribute('role', 'textbox');
+  const child = document.createElement('span');
+  box.append(child);
+  group?.append(box);
+  expect(key(child, 'k')).toBe(false);
+  box.removeAttribute('role');
+  box.setAttribute('contenteditable', 'plaintext-only');
+  expect(key(child, 'k')).toBe(false);
+  box.remove();
+  const search = document.createElement('input');
+  search.type = 'search';
+  group?.append(search);
+  expect(key(search, 'k')).toBe(false);
+  search.remove();
+  expect(onPlayingChange).not.toHaveBeenCalled();
+});
+
 it('uses the same zero-volume recovery for the M key and compact speaker button', () => {
   const onVolumeChange = jest.fn();
   mount({ volume: 0, muted: true, onVolumeChange });

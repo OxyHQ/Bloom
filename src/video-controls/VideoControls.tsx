@@ -16,6 +16,7 @@ import { RiSkipForwardFill } from '../icons/remix/RiSkipForwardFill';
 import { SpinnerIcon } from '../loading/SpinnerIcon';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
+import { isTextEntry } from '../overlay/modal-keyboard';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { FullscreenAnchor } from '../portal/fullscreen';
 import { clamp } from '../styles/clamp';
@@ -290,8 +291,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     // focused playback button should still allow the viewer to seek.
     if (event.target !== event.currentTarget) {
       if (key === ' ' || !(event.target instanceof Element)) return;
-      if (event.target.closest('input, textarea, [contenteditable="true"], [role="textbox"]'))
-        return;
+      if (isTextEntry(event.target) || event.target.closest('input, [role~="textbox"]')) return;
       if (key.startsWith('arrow') && !event.target.closest('button, [role="button"]')) return;
     }
     if (key === ' ' || key === 'k') toggle();
