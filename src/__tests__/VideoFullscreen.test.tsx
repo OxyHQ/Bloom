@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { Dimensions, Platform, Text } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { VideoFullscreen } from '../video-controls/VideoFullscreen';
 import type { VideoOrientation } from '../video-controls/video-orientation';
@@ -27,9 +27,14 @@ function driver(lock = 3) {
   } satisfies VideoOrientation;
 }
 
-function picture(orientation: VideoOrientation, ratio?: number, onClose = jest.fn()) {
+function picture(
+  orientation: VideoOrientation,
+  ratio?: number,
+  onClose = jest.fn(),
+  open?: boolean,
+) {
   return (
-    <VideoFullscreen orientation={orientation} aspectRatio={ratio} onClose={onClose}>
+    <VideoFullscreen open={open} orientation={orientation} aspectRatio={ratio} onClose={onClose}>
       <Text>Film</Text>
     </VideoFullscreen>
   );
@@ -124,4 +129,89 @@ it('keeps playback available when the device refuses rotation', async () => {
   ui.unmount();
   await settle();
   expect(device.lockAsync.mock.calls).toEqual([[5]]);
+});
+
+describe('controlled presentation', () => {
+  function viewport() {
+    const original = Dimensions.get('window');
+    const portrait = { ...original, width: 360, height: 800 };
+    const landscape = { ...original, width: 800, height: 360 };
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue(portrait);
+    const changes = jest.spyOn(Dimensions, 'addEventListener');
+    function rotate(window: typeof original) {
+      act(() => {
+        size.mockReturnValue(window);
+        // An open player samples once. A closing player observes the window.
+        changes.mock.calls[changes.mock.calls.length - 1]?.[1]({ window, screen: window });
+      });
+    }
+    return { rotate, portrait, landscape, changes };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('moves one picture inline in the render that restores the portrait window', async () => {
+    const device = driver();
+    const { rotate, portrait, landscape, changes } = viewport();
+    const show = (open: boolean) => picture(device, 2, jest.fn(), open);
+    const ui = render(show(false));
+    await settle();
+    expect(ui.queryByTestId('dialog')).toBeNull();
+    expect(device.getOrientationLockAsync).not.toHaveBeenCalled();
+    ui.rerender(show(true));
+    await settle();
+    rotate(landscape);
+    ui.rerender(show(false));
+    await settle();
+    expect(device.lockAsync.mock.calls).toEqual([[5], [3]]);
+    expect(ui.getAllByText('Film')).toHaveLength(1);
+    expect(ui.getByTestId('dialog')).toBeTruthy();
+    expect(changes).toHaveBeenCalledWith('change', expect.any(Function));
+    rotate(portrait);
+    expect(ui.queryByTestId('dialog')).toBeNull();
+    expect(ui.getAllByText('Film')).toHaveLength(1);
+    ui.unmount();
+  });
+
+  it('cancels a pending return on reopen and releases the picture when rotation is declined', async () => {
+    const { landscape, rotate } = viewport();
+    const device = driver();
+    const show = (open: boolean) => picture(device, 2, jest.fn(), open);
+    const ui = render(show(true));
+    await settle();
+    rotate(landscape);
+    ui.rerender(show(false));
+    await settle();
+    ui.rerender(show(true));
+    await settle();
+    act(() => jest.advanceTimersByTime(2000));
+    expect(ui.getByTestId('dialog')).toBeTruthy();
+    ui.rerender(show(false));
+    expect(ui.getByTestId('dialog')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(2000));
+    await settle();
+    expect(ui.queryByTestId('dialog')).toBeNull();
+    expect(ui.getByText('Film')).toBeTruthy();
+    ui.unmount();
+  });
+
+  it('returns immediately if the window started in landscape', async () => {
+    const { rotate, landscape } = viewport();
+    rotate(landscape);
+    const device = driver();
+    const ui = render(picture(device, 2));
+    await settle();
+    ui.rerender(picture(device, 2, jest.fn(), false));
+    await settle();
+    expect(ui.queryByTestId('dialog')).toBeNull();
+    expect(ui.getByText('Film')).toBeTruthy();
+    ui.unmount();
+  });
 });
