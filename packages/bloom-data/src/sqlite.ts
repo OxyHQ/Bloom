@@ -154,6 +154,23 @@ export function sqlitePersister(
 ): Persister {
   let database: Promise<AsyncDatabase> | undefined;
   let syncDatabase: SyncDatabase | undefined;
+  let closing: Promise<void> | undefined;
+  const pending = new Set<Promise<unknown>>();
+  // A provider can unmount with a statement or transaction still in progress.
+  // Keep that handle alive until every operation using it finishes. Each caller
+  // still receives its own result or error.
+  function track<Args extends unknown[], Result>(run: (...args: Args) => Promise<Result>) {
+    return async (...args: Args): Promise<Result> => {
+      if (closing) await closing;
+      const task = run(...args);
+      pending.add(task);
+      try {
+        return await task;
+      } finally {
+        pending.delete(task);
+      }
+    };
+  }
   /** Rows older than this go with the first write, so opening stays short. */
   let pruneBefore: number | undefined;
   /** The types the prune spares. */
@@ -170,6 +187,7 @@ export function sqlitePersister(
   };
   /** The synchronous database, opening it now if the opener gives one; else `undefined`. */
   const dbNow = (): SyncDatabase | undefined => {
+    if (closing) return undefined;
     if (!database) void db();
     return syncDatabase;
   };
@@ -195,7 +213,7 @@ export function sqlitePersister(
   };
 
   return {
-    async open({ versions, maxAgeMs, keep: kept, limits: bounds = {} }: OpenOptions) {
+    open: track(async ({ versions, maxAgeMs, keep: kept, limits: bounds = {} }: OpenOptions) => {
       const handle = await db();
       await handle.execAsync(SCHEMA);
       const changed = changedVersions(await handle.getAllAsync(VERSIONS), versions);
@@ -210,7 +228,7 @@ export function sqlitePersister(
       pruneBefore = Date.now() - maxAgeMs;
       keep = kept;
       limits = bounds;
-    },
+    }),
 
     openNow({ versions, maxAgeMs, keep: kept, limits: bounds = {} }: OpenOptions) {
       const handle = dbNow();
@@ -236,10 +254,10 @@ export function sqlitePersister(
       return true;
     },
 
-    readRecords,
+    readRecords: track(readRecords),
     readRecordsNow,
 
-    async readList(type, key, recordType) {
+    readList: track(async (type, key, recordType) => {
       const handle = await db();
       if (json)
         return parseList(await handle.getAllAsync<ListRow>(READ_LIST, recordType, type, key));
@@ -251,7 +269,7 @@ export function sqlitePersister(
       const ids = row ? parseIds(row.ids) : null;
       if (!row || !ids) return null;
       return { ids, json: row.json, records: await readRecords(recordType, ids) };
-    },
+    }),
 
     readListNow(type, key, recordType) {
       const handle = dbNow();
@@ -263,7 +281,7 @@ export function sqlitePersister(
       return { ids, json: row.json, records: readRecordsNow(recordType, ids) };
     },
 
-    async write(batch: PersistBatch) {
+    write: track(async (batch: PersistBatch) => {
       const cutoff = pruneBefore;
       if (batch.records.length === 0 && batch.lists.length === 0 && cutoff === undefined) return;
       const handle = await db();
@@ -329,14 +347,24 @@ export function sqlitePersister(
           }
         }
       });
-    },
+    }),
 
-    async close() {
-      if (!database) return;
-      const handle = await database;
-      database = undefined;
-      syncDatabase = undefined;
-      await handle.closeAsync();
+    close() {
+      if (closing) return closing;
+      const opened = database;
+      if (!opened) return Promise.resolve();
+      closing = (async () => {
+        try {
+          await Promise.allSettled(pending);
+          const handle = await opened;
+          await handle.closeAsync();
+        } finally {
+          database = undefined;
+          syncDatabase = undefined;
+          closing = undefined;
+        }
+      })();
+      return closing;
     },
 
     async destroy() {
@@ -345,6 +373,7 @@ export function sqlitePersister(
         await remove();
         return;
       }
+      if (closing) await closing;
       const handle = await db();
       await handle.execAsync(SCHEMA);
       await handle.execAsync(
