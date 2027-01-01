@@ -79,7 +79,7 @@ internal fun HoldWindow(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Modifier.highlightSource(anchor: Rect?): Modifier {
   if (anchor == null) return this
   var origin by remember { mutableStateOf(Offset.Zero) }
