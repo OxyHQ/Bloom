@@ -19,6 +19,7 @@ import { Fragment, memo, useContext, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Z_INDEX } from '../styles/z-index';
 import { ThemeScopeContext } from '../theme/color-scope/context';
+import { FullscreenAnchor } from './fullscreen';
 
 /**
  * Render children into a stable container appended to `document.body`.
@@ -40,26 +41,28 @@ import { ThemeScopeContext } from '../theme/color-scope/context';
  * not exist) doesn't crash — the portal simply renders nothing on the
  * server and snaps in on hydration.
  */
-function getPortalRoot(): HTMLElement | null {
-  if (typeof document === 'undefined') return null;
-  let root = document.getElementById('bloom-portal-root');
-  if (!root) {
-    root = document.createElement('div');
-    root.id = 'bloom-portal-root';
-    root.style.position = 'fixed';
-    root.style.top = '0';
-    root.style.left = '0';
-    root.style.right = '0';
-    root.style.bottom = '0';
-    // Idle portal must not intercept clicks on the underlying app.
-    // Children opt back in to receive events via their own pointer-events.
-    root.style.pointerEvents = 'none';
-    // Above the document flow; individual portaled components can use
-    // their own z-index for stacking among themselves.
-    root.style.zIndex = String(Z_INDEX.portalRoot);
-    document.body.appendChild(root);
-  }
+function createPortalRoot(parent: Element, id?: string): HTMLElement {
+  const root = parent.ownerDocument.createElement('div');
+  if (id) root.id = id;
+  root.style.position = 'fixed';
+  root.style.top = '0';
+  root.style.left = '0';
+  root.style.right = '0';
+  root.style.bottom = '0';
+  // Idle portal must not intercept clicks on the underlying app.
+  // Children opt back in to receive events via their own pointer-events.
+  root.style.pointerEvents = 'none';
+  // Above the document flow; individual portaled components can use
+  // their own z-index for stacking among themselves.
+  root.style.zIndex = String(Z_INDEX.portalRoot);
+  parent.appendChild(root);
   return root;
+}
+
+function getPortalRoot(doc: Document): HTMLElement {
+  const existing = doc.getElementById('bloom-portal-root');
+  if (existing) return existing;
+  return createPortalRoot(doc.body, 'bloom-portal-root');
 }
 
 export function Portal({
@@ -69,11 +72,41 @@ export function Portal({
   /** Web container for a panel-local portal. Native uses its nearest outlet. */ container?: HTMLElement;
 }>) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  const anchor = useContext(FullscreenAnchor);
   const scope = useContext(ThemeScopeContext);
   const paint = useScopePaint(scope);
   useLayoutEffect(() => {
-    if (!container) setRoot(getPortalRoot());
-  }, [container]);
+    if (container || typeof document === 'undefined') return;
+    const host = anchor?.current as unknown as HTMLElement | undefined;
+    if (!host) {
+      setRoot(getPortalRoot(document));
+      return;
+    }
+    // A top-layer fullscreen element covers even the document's highest portal.
+    // Only its own menus get a private outlet. Do not reparent other overlays.
+    const doc = host.ownerDocument;
+    let outlet: HTMLElement | undefined;
+    const place = () => {
+      const surface = doc.fullscreenElement;
+      if (surface?.contains(host)) {
+        if (outlet?.parentNode !== surface) {
+          outlet?.remove();
+          outlet = createPortalRoot(surface);
+        }
+        setRoot(outlet);
+      } else {
+        setRoot(getPortalRoot(doc));
+        outlet?.remove();
+        outlet = undefined;
+      }
+    };
+    place();
+    doc.addEventListener('fullscreenchange', place);
+    return () => {
+      doc.removeEventListener('fullscreenchange', place);
+      outlet?.remove();
+    };
+  }, [container, anchor]);
   const destination = container ?? root;
   if (!destination) return null;
   return createPortal(

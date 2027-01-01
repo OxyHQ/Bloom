@@ -1,0 +1,568 @@
+import type React from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Pressable,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
+import { Button } from '../button';
+import { BUTTON_GEOMETRY, floatingControlSize } from '../button/shared';
+import { useDirectionProps } from '../hooks/use-is-rtl';
+import { OxyPlayFill } from '../icons/oxy/OxyPlayFill';
+import { OxyPauseFill } from '../icons/oxy/OxyPauseFill';
+import { RiSkipForwardFill } from '../icons/remix/RiSkipForwardFill';
+import { SpinnerIcon } from '../loading/SpinnerIcon';
+import { useCommonMessages } from '../locale/common-messages';
+import { useMessages } from '../locale/messages';
+import { EdgeScrim } from '../page-header/EdgeScrim';
+import { FullscreenAnchor } from '../portal/fullscreen';
+import { clamp } from '../styles/clamp';
+import { IS_WEB } from '../styles/platform';
+import { useTouchInput } from '../styles/pointer';
+import { pointerEventsStyles } from '../styles/pointer-events';
+import { Surface } from '../surface';
+import { BloomColorScope } from '../theme/color-scope';
+import { Text } from '../typography';
+import { MEDIA_CONTROLS_MESSAGES } from '../media-controls/messages';
+import { formatDuration } from '../media-controls/shared';
+import {
+  chapterIndexAt,
+  CHAPTER_PILL_WIDTH,
+  COMPACT_WIDTH,
+  placeChapters,
+  qualityBadge,
+  skipRangeAt,
+  skipTarget,
+  type VideoLabels,
+} from './video-model';
+import type { VideoControlsProps } from './video-types';
+import { VideoChapters, VideoOptions, type SleepTimer } from './VideoOptions';
+import { VideoEnd } from './VideoEnd';
+import { VideoTimeline } from './VideoTimeline';
+import { VolumeControl, volumeIconFor } from '../media-controls/VolumeControl';
+
+const HIDE_MS = 3000;
+const DOUBLE_TAP_MS = 300;
+const LOADING_MS = 400;
+const JUMP = 10;
+
+function useVisibleControls(held: boolean) {
+  const [reader, setReader] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const locked = held || reader;
+  useEffect(() => {
+    if (IS_WEB) return;
+    let active = true;
+    const change = (value: boolean) => {
+      if (active) setReader(value);
+    };
+    void AccessibilityInfo.isScreenReaderEnabled().then(change);
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', change);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+  const reveal = useCallback(() => {
+    clearTimeout(timer.current);
+    setVisible(true);
+    if (!locked) timer.current = setTimeout(() => setVisible(false), HIDE_MS);
+  }, [locked]);
+  useEffect(() => {
+    reveal();
+    return () => clearTimeout(timer.current);
+  }, [reveal]);
+  return { visible: visible || locked, reveal, hide: () => setVisible(false) };
+}
+
+/** Overlay a single player instance. The host remains responsible for the decoder and its lifetime. */
+export const VideoControls = memo(function VideoControls(props: VideoControlsProps) {
+  const {
+    playing,
+    muted,
+    onMutedChange,
+    ended,
+    failed,
+    waiting,
+    labels,
+    volume = 1,
+    onVolumeChange,
+    onSeek,
+    onPlayingChange,
+  } = props;
+  const root = useRef<React.ComponentRef<typeof View>>(null);
+  const { messages: m, locale } = useMessages(MEDIA_CONTROLS_MESSAGES);
+  const common = useCommonMessages();
+  const words = useMemo<Required<VideoLabels>>(
+    () => ({
+      play: m.play,
+      pause: m.pause,
+      seek: m.seek,
+      mute: m.mute,
+      unmute: m.unmute,
+      volume: m.volume,
+      retry: common.retry,
+      close: common.close,
+      cancel: common.cancel,
+      ...m.video,
+      ...labels,
+    }),
+    [m, common, labels],
+  );
+  const touch = useTouchInput();
+  const direction = useDirectionProps();
+  const controlSize = BUTTON_GEOMETRY[floatingControlSize(touch)].height;
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const [menu, setMenu] = useState(false);
+  const [overToolbar, setOverToolbar] = useState(false);
+  const [focusing, setFocusing] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [sleep, setSleep] = useState<SleepTimer>('off');
+  const [busy, setBusy] = useState(false);
+  const [jump, setJump] = useState(0);
+  const { visible, reveal, hide } = useVisibleControls(
+    !playing || !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
+  );
+  const duration = Number.isFinite(props.duration) && props.duration > 0 ? props.duration : 0;
+  const time = Number.isFinite(props.currentTime) ? Math.max(0, props.currentTime) : 0;
+  const shown = drag ?? time;
+  const compact = width < COMPACT_WIDTH;
+  const clockWidth = duration >= 3600 ? 384 : touch ? 312 : 288;
+  // Count the space above the toolbar (button, timeline, gap and bottom inset).
+  // A pair of 16:9 posters, two text lines and the replay action need 248pt.
+  const toolbar = controlSize + 42;
+  const short = height - toolbar < 248;
+  const sideInset = short && !props.fullscreen ? controlSize + 24 : 12;
+  // A cue hugs the bottom and can run under the toolbar once it fades. Only
+  // reserve the back button's edge when a three-line cue could intersect it.
+  const overlayBottom = visible ? toolbar + 6 : 12;
+  const cueInset = !props.fullscreen && height - overlayBottom < 132 ? sideInset : 12;
+  const iconSkip = Boolean(props.caption && width < 480);
+  const chapters = useMemo(
+    () => placeChapters(props.chapters, duration),
+    [props.chapters, duration],
+  );
+  const index = chapterIndexAt(chapters, shown);
+  const hasChapter = chapters.length > 0 && width >= CHAPTER_PILL_WIDTH;
+  const skip = skipRangeAt(props.skipRanges, time, duration);
+  const pausedLabel = playing ? words.pause : words.play;
+  const muteLabel = muted ? words.unmute : words.mute;
+  const play = useRef(onPlayingChange);
+  play.current = onPlayingChange;
+
+  useEffect(() => {
+    if (!waiting) {
+      setBusy(false);
+      return;
+    }
+    const timer = setTimeout(() => setBusy(true), LOADING_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  useEffect(() => {
+    if (typeof sleep !== 'number') return;
+    const timer = setTimeout(() => {
+      play.current(false);
+      setSleep('off');
+    }, sleep * 60000);
+    return () => clearTimeout(timer);
+  }, [sleep]);
+  const changeSleep = useCallback(
+    (value: SleepTimer) => {
+      if (value === 'end' && props.loop) props.onLoopChange?.(false);
+      setSleep(value);
+    },
+    [props.loop, props.onLoopChange],
+  );
+
+  const pendingTap = useRef<{ dir: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(pendingTap.current?.timer);
+      clearTimeout(jumpTimer.current);
+    },
+    [],
+  );
+  const seek = useCallback(
+    (seconds: number) => {
+      if (duration && Number.isFinite(seconds)) onSeek(clamp(seconds, 0, duration));
+    },
+    [duration, onSeek],
+  );
+  const jumpBy = (dir: number) => {
+    if (!duration) return;
+    seek(time + dir * JUMP);
+    setJump(dir);
+    clearTimeout(jumpTimer.current);
+    jumpTimer.current = setTimeout(() => setJump(0), 520);
+    reveal();
+  };
+  const replay = () => {
+    if (sleep === 'end') setSleep('off');
+    onSeek(0);
+    onPlayingChange(true);
+  };
+  const toggle = () => {
+    if (ended) replay();
+    else onPlayingChange(!playing);
+    reveal();
+  };
+  const touchPress = useRef<boolean | null>(null);
+  function picturePress(event: GestureResponderEvent) {
+    if (props.onPicturePress) {
+      props.onPicturePress();
+      return;
+    }
+    // RNW Pressable forwards the click, whose coordinates are in the viewport.
+    // A native press is already relative to the picture.
+    const click = event.nativeEvent as unknown as MouseEvent;
+    if (IS_WEB && !(touchPress.current ?? touch)) {
+      toggle();
+      if (click.detail === 2) props.onFullscreenChange?.(!props.fullscreen);
+      return;
+    }
+    const rect = IS_WEB ? root.current?.getBoundingClientRect() : undefined;
+    const x = rect ? click.clientX - rect.left : event.nativeEvent.locationX;
+    const dir =
+      width > 0 && Number.isFinite(x) ? (x < width / 3 ? -1 : x > (width * 2) / 3 ? 1 : 0) : 0;
+    const first = pendingTap.current;
+    clearTimeout(first?.timer);
+    pendingTap.current = null;
+    // A single side tap waits for the second one. A tap in the middle is immediate.
+    if (first && first.dir === dir) {
+      jumpBy(dir);
+      return;
+    }
+    const single = () => {
+      pendingTap.current = null;
+      if (visible) hide();
+      else reveal();
+    };
+    if (dir && duration) pendingTap.current = { dir, timer: setTimeout(single, DOUBLE_TAP_MS) };
+    else single();
+  }
+  function shortcut(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || menu || failed)
+      return;
+    const key = event.key.toLowerCase();
+    if ((key === ' ' || key.startsWith('arrow')) && event.target !== event.currentTarget) return;
+    if (key === ' ' || key === 'k') toggle();
+    else if (key === 'm') onMutedChange(!muted);
+    else if (key === 'arrowleft' || key === 'j') jumpBy(-1);
+    else if (key === 'arrowright' || key === 'l') jumpBy(1);
+    else if (key === 'f' && props.onFullscreenChange) props.onFullscreenChange(!props.fullscreen);
+    else if (key === 'i' && props.onPictureInPictureChange)
+      props.onPictureInPictureChange(!props.pictureInPicture);
+    else if (key === 'c' && props.captions?.options.length)
+      props.captions.onChange(
+        props.captions.selected === null ? (props.captions.options[0]?.id ?? null) : null,
+      );
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    reveal();
+  }
+  const webProps: Record<string, unknown> | undefined = IS_WEB
+    ? {
+        tabIndex: 0,
+        role: 'group' as const,
+        onKeyDown: shortcut,
+        onPointerMove: (e: React.PointerEvent) => {
+          if (e.pointerType === 'mouse') reveal();
+        },
+        onPointerDown: (e: React.PointerEvent) => {
+          touchPress.current = e.pointerType === 'touch';
+          setFocusing(false);
+        },
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          if (e.target.matches(':focus-visible')) {
+            setFocusing(true);
+            reveal();
+          }
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusing(false);
+        },
+      }
+    : undefined;
+  return (
+    <FullscreenAnchor.Provider value={root}>
+      <BloomColorScope mode="dark" colorPreset="mono" asChild>
+        <View
+          ref={root}
+          {...webProps}
+          accessibilityLabel={IS_WEB ? words.controls : undefined}
+          testID={props.testID}
+          style={styles.root}
+          onLayout={(e) => {
+            const layout = e.nativeEvent.layout;
+            setSize({ width: layout.width, height: layout.height });
+          }}
+        >
+          <Pressable
+            accessible={false}
+            focusable={false}
+            style={StyleSheet.absoluteFill}
+            onPress={picturePress}
+          />
+          {failed ? (
+            <View style={styles.center}>
+              <Text style={styles.message}>{words.unavailable}</Text>
+              {props.onRetry && (
+                <Button material="lens" tone="neutral" onPress={props.onRetry}>
+                  {words.retry}
+                </Button>
+              )}
+            </View>
+          ) : (
+            <>
+              {visible && (
+                <>
+                  <View style={[styles.scrim, pointerEventsStyles.none]}>
+                    <EdgeScrim color="#000000" edge="bottom" falloff="linear" />
+                  </View>
+                  {props.actions}
+                  <View
+                    style={[styles.foot, pointerEventsStyles['box-none']]}
+                    onPointerEnter={(e) => {
+                      if (e.nativeEvent.pointerType === 'mouse') setOverToolbar(true);
+                    }}
+                    onPointerLeave={() => setOverToolbar(false)}
+                  >
+                    <VideoTimeline
+                      chapters={chapters}
+                      duration={duration}
+                      currentTime={time}
+                      buffered={props.buffered ?? 0}
+                      label={words.seek}
+                      valueText={m.seekValue}
+                      onSeek={seek}
+                      onDragChange={setDrag}
+                    />
+                    <View style={[styles.row, pointerEventsStyles['box-none']]}>
+                      <Button
+                        material="lens"
+                        tone="neutral"
+                        iconOnly
+                        icon={playing ? OxyPauseFill : OxyPlayFill}
+                        style={styles.fixed}
+                        title={pausedLabel}
+                        accessibilityLabel={pausedLabel}
+                        onPress={toggle}
+                      />
+                      {compact || touch || !onVolumeChange ? (
+                        <Button
+                          material="lens"
+                          tone="neutral"
+                          iconOnly
+                          icon={volumeIconFor(volume, muted)}
+                          style={styles.fixed}
+                          title={muteLabel}
+                          accessibilityLabel={muteLabel}
+                          onPress={() => onMutedChange(!muted)}
+                        />
+                      ) : (
+                        <Surface
+                          material="lens"
+                          radius={controlSize / 2}
+                          style={{ height: controlSize, justifyContent: 'center' }}
+                        >
+                          <VolumeControl
+                            volume={volume}
+                            muted={muted}
+                            onVolumeChange={onVolumeChange}
+                            onMutedChange={onMutedChange}
+                            muteLabel={words.mute}
+                            unmuteLabel={words.unmute}
+                            accessibilityLabel={words.volume}
+                            sliderWidth={64}
+                            sliderVisibility="expand"
+                          />
+                        </Surface>
+                      )}
+                      {width >= (touch ? 282 : 236) && (
+                        <Surface
+                          material="lens"
+                          radius={controlSize / 2}
+                          style={[styles.time, { height: controlSize }]}
+                        >
+                          <Text numberOfLines={1} style={styles.clock}>
+                            {duration && width >= clockWidth
+                              ? `${formatDuration(shown)} / ${formatDuration(duration)}`
+                              : formatDuration(shown)}
+                          </Text>
+                        </Surface>
+                      )}
+                      {hasChapter && (
+                        <VideoChapters
+                          words={words}
+                          chapters={chapters}
+                          index={index}
+                          onSeek={seek}
+                          onOpenChange={setMenu}
+                        />
+                      )}
+                      <View style={styles.space} />
+                      <VideoOptions
+                        words={words}
+                        locale={locale}
+                        chapters={chapters}
+                        index={index}
+                        onSeek={seek}
+                        onOpenChange={setMenu}
+                        compact={compact}
+                        chapterInMenu={chapters.length > 0 && !hasChapter}
+                        badge={qualityBadge(props.videoHeight ?? 0)}
+                        sleep={sleep}
+                        setSleep={changeSleep}
+                        captions={props.captions}
+                        quality={props.quality}
+                        audio={props.audio}
+                        playbackRate={props.playbackRate}
+                        onPlaybackRateChange={props.onPlaybackRateChange}
+                        loop={props.loop}
+                        onLoopChange={props.onLoopChange}
+                        autoplay={props.autoplay}
+                        onAutoplayChange={props.onAutoplayChange}
+                        fullscreen={props.fullscreen}
+                        onFullscreenChange={props.onFullscreenChange}
+                        pictureInPicture={props.pictureInPicture}
+                        onPictureInPictureChange={props.onPictureInPictureChange}
+                      />
+                    </View>
+                  </View>
+                </>
+              )}
+              {busy && !ended && (
+                <View style={[styles.center, pointerEventsStyles.none]}>
+                  <SpinnerIcon size={36} color="white" />
+                </View>
+              )}
+              {jump !== 0 && (
+                <View
+                  style={[
+                    styles.center,
+                    pointerEventsStyles.none,
+                    { left: jump < 0 ? '0%' : '50%', width: '50%' },
+                  ]}
+                >
+                  <Text
+                    style={styles.message}
+                    accessibilityLiveRegion="polite"
+                    accessibilityLabel={jump < 0 ? words.skipBack : words.skipForward}
+                  >
+                    {jump < 0 ? '−10' : '+10'}
+                  </Text>
+                </View>
+              )}
+              {(props.caption || skip) && !ended && (
+                <View
+                  {...direction}
+                  style={[StyleSheet.absoluteFill, pointerEventsStyles['box-none']]}
+                >
+                  <View
+                    testID={props.testID && `${props.testID}-overlay`}
+                    style={[
+                      styles.overlay,
+                      pointerEventsStyles['box-none'],
+                      { bottom: overlayBottom, paddingStart: cueInset, paddingEnd: 12 },
+                    ]}
+                  >
+                    {props.caption && (
+                      <View style={[styles.caption, pointerEventsStyles['box-none']]}>
+                        {props.caption}
+                      </View>
+                    )}
+                    {skip && (
+                      <Button
+                        material="lens"
+                        tone="neutral"
+                        accessibilityLabel={skip.label}
+                        {...(iconSkip
+                          ? { iconOnly: true, icon: RiSkipForwardFill }
+                          : { trailingIcon: RiSkipForwardFill })}
+                        onPress={() => seek(skipTarget(skip, duration))}
+                      >
+                        {iconSkip ? undefined : skip.label}
+                      </Button>
+                    )}
+                  </View>
+                </View>
+              )}
+              {ended && (
+                <View style={[styles.end, { bottom: toolbar }]}>
+                  <VideoEnd
+                    compact={compact}
+                    shallow={short}
+                    sideInset={sideInset}
+                    narrow={width < 352}
+                    onReplay={replay}
+                    words={words}
+                    autoplay={props.autoplay && sleep !== 'end' && !props.loop}
+                    suggestions={props.suggestions}
+                    onSuggestionPress={props.onSuggestionPress}
+                  />
+                </View>
+              )}
+            </>
+          )}
+        </View>
+      </BloomColorScope>
+    </FullscreenAnchor.Provider>
+  );
+});
+
+const styles = StyleSheet.create({
+  root: { ...StyleSheet.absoluteFill },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  message: {
+    color: 'white',
+    fontWeight: '600',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+  },
+  scrim: {
+    position: 'absolute',
+    bottom: 0,
+    start: 0,
+    end: 0,
+    height: '60%',
+    maxHeight: 160,
+    opacity: 0.56,
+  },
+  foot: { position: 'absolute', start: 12, end: 12, bottom: 12, gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  space: { flexGrow: 1 },
+  fixed: { flexShrink: 0 },
+  time: {
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    ...(IS_WEB ? {} : { direction: 'ltr' as const }),
+    minWidth: 0,
+    flexShrink: 0,
+  },
+  clock: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'white',
+    fontVariant: ['tabular-nums'],
+    writingDirection: 'ltr',
+  },
+  overlay: {
+    position: 'absolute',
+    start: 0,
+    end: 0,
+    maxHeight: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  caption: { flex: 1, minWidth: 0, alignItems: 'center' },
+  end: { position: 'absolute', start: 0, end: 0, top: 0 },
+});
