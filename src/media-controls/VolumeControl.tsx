@@ -11,12 +11,30 @@ import { webDataSet } from '../styles/web-data';
 import { clamp } from '../styles/clamp';
 import { useTheme } from '../theme/use-theme';
 import { MediaTrack } from './MediaTrack';
-import { MEDIA_CONTROLS_CSS, MEDIA_CONTROLS_STYLE_ID, resolveMediaControlsPaint } from './shared';
+import {
+  MEDIA_CONTROLS_CSS,
+  MEDIA_CONTROLS_STYLE_ID,
+  mediaShortcut,
+  resolveMediaControlsPaint,
+} from './shared';
 import type { VolumeControlProps } from './types';
 import { useMessages } from '../locale/messages';
 import { MEDIA_CONTROLS_MESSAGES } from './messages';
 import { IS_WEB } from '../styles/platform';
+import { useBrowserTitle } from '../hooks/use-browser-title';
 import { useInteractionState } from '../hooks/use-interaction-state';
+
+// Only an explicit unmute may restore a zero level. Slider drags set their own level.
+export function toggleMediaMute(
+  muted: boolean,
+  volume: number,
+  onMutedChange?: VolumeControlProps['onMutedChange'],
+  onVolumeChange?: VolumeControlProps['onVolumeChange'],
+) {
+  if (!onMutedChange) return;
+  if (muted && volume === 0) onVolumeChange?.(1);
+  onMutedChange(!muted);
+}
 
 /** The speaker glyph for a level: muted or 0 → mute, under 0.5 → down, else up. */
 export function volumeIconFor(volume: number, muted: boolean) {
@@ -47,6 +65,7 @@ function VolumeControlComponent({
   volume,
   onVolumeChange,
   muted = false,
+  muteShortcut,
   onMutedChange,
   sliderWidth = 96,
   sliderVisibility = 'always',
@@ -70,6 +89,9 @@ function VolumeControlComponent({
 
   const level = clamp(volume, 0, 1);
   const drawn = muted ? 0 : level;
+  const action = muted ? unmuteLabel : muteLabel;
+  const { title, ...shortcuts } = mediaShortcut(action, muteShortcut);
+  const titleRef = useBrowserTitle(title);
   const Glyph = volumeIconFor(level, muted);
 
   const change = useCallback(
@@ -112,13 +134,15 @@ function VolumeControlComponent({
       <Pressable
         {...webDataSet({ bloomMediaFocusable: '' })}
         role="button"
-        accessibilityLabel={muted ? unmuteLabel : muteLabel}
+        accessibilityLabel={action}
+        ref={titleRef}
+        {...shortcuts}
         aria-disabled={disabled || undefined}
         accessibilityState={{ disabled }}
         disabled={disabled}
         onHoverIn={onHoverIn}
         onHoverOut={onHoverOut}
-        onPress={() => onMutedChange?.(!muted)}
+        onPress={() => toggleMediaMute(muted, level, onMutedChange, onVolumeChange)}
         style={buttonStyle}
         testID={testID ? `${testID}-mute` : undefined}
       >

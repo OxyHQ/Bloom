@@ -230,3 +230,33 @@ it('keeps controls on the same backing when the picture is moved into a tinted p
   ui.rerender(renderPlayer(true));
   expect(paint().children).toBe(inline);
 });
+
+it('the CC button restores the selected caption after switching it off in the menu', () => {
+  const options = [
+    { id: 'en', label: 'English' },
+    { id: 'ca', label: 'Català' },
+    { id: 'es', label: 'Español' },
+  ];
+  const onChange = jest.fn();
+  const view = (selected: string | null, tracks = options) => (
+    <VideoControls
+      {...base}
+      testID="player"
+      labels={{ captions: 'CC' }}
+      captions={{ options: tracks, selected, onChange }}
+    />
+  );
+  const ui = mount(view('ca'));
+  fireEvent(ui.getByTestId('player'), 'layout', {
+    nativeEvent: { layout: { width: 960, height: 540 } },
+  });
+  ui.rerender(view(null, [...options].reverse()));
+  fireEvent.press(ui.getByLabelText('CC'));
+  expect(onChange).toHaveBeenLastCalledWith('ca');
+  ui.rerender(view('es'));
+  fireEvent.press(ui.getByLabelText('CC'));
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  ui.rerender(view(null));
+  fireEvent.press(ui.getByLabelText('CC'));
+  expect(onChange).toHaveBeenLastCalledWith('es');
+});

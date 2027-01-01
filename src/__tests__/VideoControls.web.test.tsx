@@ -147,3 +147,73 @@ it('keeps fullscreen exit available on failure without accepting playback shortc
   expect(key(by('Video controls'), 'f')).toBe(false);
   expect(onFullscreenChange).toHaveBeenCalledTimes(1);
 });
+
+it('restores the last caption track with C and drops unavailable choices', () => {
+  const onChange = jest.fn();
+  const english = { id: 'en', label: 'English' };
+  const spanish = { id: 'es', label: 'Español' };
+  const options = [english, spanish];
+  mount({ captions: { options, selected: 'es', onChange } });
+  expect(key(by('Video controls'), 'c')).toBe(true);
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  mount({ captions: { options, selected: null, onChange } });
+  expect(key(by('Video controls'), 'C')).toBe(true);
+  expect(onChange).toHaveBeenLastCalledWith('es');
+  mount({ captions: { options: [english], selected: null, onChange } });
+  key(by('Video controls'), 'c');
+  expect(onChange).toHaveBeenLastCalledWith('en');
+  mount({});
+  expect(key(by('Video controls'), 'c')).toBe(false);
+  mount({ captions: { options, selected: null, onChange } });
+  key(by('Video controls'), 'c');
+  expect(onChange).toHaveBeenLastCalledWith('en');
+});
+
+it('advertises player shortcuts without changing the accessible name', () => {
+  mount();
+  const play = by('Play');
+  expect(play?.getAttribute('aria-keyshortcuts')).toBe('K');
+  expect(play?.title).toBe('Play (K)');
+  expect(by('Mute')?.getAttribute('aria-keyshortcuts')).toBe('M');
+  expect(host.querySelector('[aria-keyshortcuts="F"]')).not.toBeNull();
+  expect(key(play, 'ArrowRight')).toBe(true);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(33);
+  expect(key(play, ' ')).toBe(false);
+  expect(onPlayingChange).not.toHaveBeenCalled();
+});
+
+it('leaves playback keys to editable and assistive text controls', () => {
+  mount();
+  const group = by('Video controls');
+  const box = document.createElement('div');
+  box.setAttribute('role', 'textbox');
+  const child = document.createElement('span');
+  box.append(child);
+  group?.append(box);
+  expect(key(child, 'k')).toBe(false);
+  box.removeAttribute('role');
+  box.setAttribute('contenteditable', 'plaintext-only');
+  expect(key(child, 'k')).toBe(false);
+  box.remove();
+  const search = document.createElement('input');
+  search.type = 'search';
+  group?.append(search);
+  expect(key(search, 'k')).toBe(false);
+  search.remove();
+  expect(onPlayingChange).not.toHaveBeenCalled();
+});
+
+it('uses the same zero-volume recovery for the M key and compact speaker button', () => {
+  const onVolumeChange = jest.fn();
+  mount({ volume: 0, muted: true, onVolumeChange });
+  key(by('Video controls'), 'm');
+  expect(onVolumeChange).toHaveBeenCalledWith(1);
+  expect(onMutedChange).toHaveBeenCalledWith(false);
+  act(() => by('Unmute')?.click());
+  expect(onVolumeChange).toHaveBeenCalledTimes(2);
+  mount({ volume: 0.25, muted: true, onVolumeChange });
+  key(by('Video controls'), 'm');
+  expect(onVolumeChange).toHaveBeenCalledTimes(2);
+  expect(onMutedChange).toHaveBeenCalledTimes(3);
+});

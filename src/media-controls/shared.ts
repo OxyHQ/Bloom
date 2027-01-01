@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { surfaceFillOn, surfaceTextOn } from '../styles/surface-levels';
 
 import { resolveButtonRamps } from '../button/shared';
@@ -128,3 +129,9 @@ ${VOLUME}[data-bloom-volume-reveal="hover"]:focus-within ${VOLUME_SLIDER} {
   }
 }
 `;
+
+/** Advertise a key only when the host actually handles it. */
+export function mediaShortcut(label: string, key?: string) {
+  if (!IS_WEB || !key) return {};
+  return { title: `${label} (${key})`, 'aria-keyshortcuts': key };
+}

@@ -353,6 +353,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       accessibilityLabel,
       'aria-label': ariaLabelProp,
       'aria-current': ariaCurrent,
+      'aria-keyshortcuts': ariaKeyShortcuts,
       'aria-expanded': ariaExpanded,
       'aria-haspopup': ariaHasPopup,
       accessibilityHint,
@@ -853,6 +854,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         'aria-pressed'?: boolean;
         'aria-label'?: string;
         'aria-current'?: ButtonProps['aria-current'];
+        'aria-keyshortcuts'?: ButtonProps['aria-keyshortcuts'];
         title?: string;
         id?: string;
         tabIndex?: number;
@@ -916,6 +918,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
           'aria-pressed': togglePressed,
           'aria-label': ariaLabel ?? childProps['aria-label'],
           'aria-current': ariaCurrent ?? childProps['aria-current'],
+          'aria-keyshortcuts': ariaKeyShortcuts ?? childProps['aria-keyshortcuts'],
           title: title ?? childProps.title,
           id: childProps.id ?? resolvedId,
           tabIndex: isInteractionBlocked ? -1 : childProps.tabIndex,
@@ -952,6 +955,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
           aria-pressed={togglePressed}
           aria-label={ariaLabel}
           aria-current={ariaCurrent}
+          aria-keyshortcuts={ariaKeyShortcuts}
           title={title ?? accessibilityHint}
           tabIndex={tabIndex}
           data-testid={testID}
@@ -988,6 +992,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         aria-pressed={togglePressed}
         aria-label={ariaLabel}
         aria-current={ariaCurrent}
+        aria-keyshortcuts={ariaKeyShortcuts}
         // Forwarded from an anchored family's `asChild` trigger — see
         // `ButtonProps['aria-expanded']`.
         aria-expanded={ariaExpanded}

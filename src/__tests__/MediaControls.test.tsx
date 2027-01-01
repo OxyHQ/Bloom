@@ -331,6 +331,28 @@ describe('VolumeControl', () => {
     expect(byTestId('v-mute').getAttribute('aria-label')).toBe('Unmute');
   });
 
+  it('restores audible volume only when explicitly unmuting a zero-level speaker', () => {
+    const onVolumeChange = jest.fn();
+    const onMutedChange = jest.fn();
+    mount(
+      <VolumeControl
+        testID="v"
+        volume={0}
+        muted
+        muteShortcut="M"
+        onMutedChange={onMutedChange}
+        onVolumeChange={onVolumeChange}
+      />,
+    );
+    const button = byTestId('v-mute');
+    expect(button.getAttribute('aria-label')).toBe('Unmute');
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('M');
+    expect(button.title).toBe('Unmute (M)');
+    act(() => button.click());
+    expect(onVolumeChange).toHaveBeenCalledWith(1);
+    expect(onMutedChange).toHaveBeenCalledWith(false);
+  });
+
   it('is a slider in percent, drawing 0 while muted', () => {
     mount(<VolumeControl volume={0.4} onVolumeChange={() => {}} testID="v" />);
     const slider = byTestId('v-slider');

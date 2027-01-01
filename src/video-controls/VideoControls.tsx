@@ -16,6 +16,7 @@ import { RiSkipForwardFill } from '../icons/remix/RiSkipForwardFill';
 import { SpinnerIcon } from '../loading/SpinnerIcon';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
+import { isTextEntry } from '../overlay/modal-keyboard';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { FullscreenAnchor } from '../portal/fullscreen';
 import { clamp } from '../styles/clamp';
@@ -27,7 +28,7 @@ import { surfaceFillVars, SurfaceLevelProvider } from '../styles/surface-levels'
 import { BloomColorScope } from '../theme/color-scope';
 import { Text } from '../typography';
 import { MEDIA_CONTROLS_MESSAGES } from '../media-controls/messages';
-import { formatDuration } from '../media-controls/shared';
+import { formatDuration, mediaShortcut } from '../media-controls/shared';
 import {
   chapterIndexAt,
   CHAPTER_PILL_WIDTH,
@@ -47,7 +48,7 @@ import {
 } from './VideoOptions';
 import { useVideoCountdown, VideoEnd } from './VideoEnd';
 import { VideoTimeline } from './VideoTimeline';
-import { VolumeControl, volumeIconFor } from '../media-controls/VolumeControl';
+import { VolumeControl, volumeIconFor, toggleMediaMute } from '../media-controls/VolumeControl';
 
 const HIDE_MS = 3000;
 const DOUBLE_TAP_MS = 300;
@@ -84,6 +85,25 @@ function useVisibleControls(held: boolean) {
   return { visible: visible || locked, reveal, hide: () => setVisible(false) };
 }
 
+// Keep the decoder's id, since menus may change the selection or reorder renditions.
+function useCaptionToggle(captions: VideoControlsProps['captions']) {
+  const previous = useRef<string | null>(null);
+  const selected = captions?.selected;
+  const available = Boolean(captions?.options.length);
+  useEffect(() => {
+    if (!available) previous.current = null;
+    else if (selected != null) previous.current = selected;
+  }, [available, selected]);
+
+  return useCallback(() => {
+    if (!captions?.options.length) return;
+    const { selected, options, onChange } = captions;
+    if (selected !== null) return onChange(null);
+    const remembered = options.find((option) => option.id === previous.current);
+    onChange(remembered?.id ?? options[0]?.id ?? null);
+  }, [captions]);
+}
+
 /** Overlay a single player instance. The host remains responsible for the decoder and its lifetime. */
 export const VideoControls = memo(function VideoControls(props: VideoControlsProps) {
   const {
@@ -99,6 +119,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     onSeek,
     onPlayingChange,
   } = props;
+  const toggleCaptions = useCaptionToggle(props.captions);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   const { messages: m, locale } = useMessages(MEDIA_CONTROLS_MESSAGES);
   const common = useCommonMessages();
@@ -165,6 +186,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const skip = skipRangeAt(props.skipRanges, time, duration);
   const pausedLabel = playing ? words.pause : words.play;
   const muteLabel = muted ? words.unmute : words.mute;
+  const toggleSound = () => toggleMediaMute(muted, volume, onMutedChange, onVolumeChange);
   const play = useRef(onPlayingChange);
   play.current = onPlayingChange;
 
@@ -265,18 +287,21 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const key = event.key.toLowerCase();
     if (failed && !(key === 'f' && exitFullscreen)) return;
     if (menu && !failed) return;
-    if ((key === ' ' || key.startsWith('arrow')) && event.target !== event.currentTarget) return;
+    // Space activates a focused button. Sliders own their arrows, while a
+    // focused playback button should still allow the viewer to seek.
+    if (event.target !== event.currentTarget) {
+      if (key === ' ' || !(event.target instanceof Element)) return;
+      if (isTextEntry(event.target) || event.target.closest('input, [role~="textbox"]')) return;
+      if (key.startsWith('arrow') && !event.target.closest('button, [role="button"]')) return;
+    }
     if (key === ' ' || key === 'k') toggle();
-    else if (key === 'm') onMutedChange(!muted);
+    else if (key === 'm') toggleSound();
     else if (key === 'arrowleft' || key === 'j') jumpBy(-1);
     else if (key === 'arrowright' || key === 'l') jumpBy(1);
     else if (key === 'f' && props.onFullscreenChange) props.onFullscreenChange(!props.fullscreen);
     else if (key === 'i' && props.onPictureInPictureChange)
       props.onPictureInPictureChange(!props.pictureInPicture);
-    else if (key === 'c' && props.captions?.options.length)
-      props.captions.onChange(
-        props.captions.selected === null ? (props.captions.options[0]?.id ?? null) : null,
-      );
+    else if (key === 'c' && props.captions?.options.length) toggleCaptions();
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -369,7 +394,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         iconOnly
                         icon={playing ? OxyPauseFill : OxyPlayFill}
                         style={styles.fixed}
-                        title={pausedLabel}
+                        {...mediaShortcut(pausedLabel, 'K')}
                         accessibilityLabel={pausedLabel}
                         onPress={toggle}
                       />
@@ -380,9 +405,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                           iconOnly
                           icon={volumeIconFor(volume, muted)}
                           style={styles.fixed}
-                          title={muteLabel}
+                          {...mediaShortcut(muteLabel, 'M')}
                           accessibilityLabel={muteLabel}
-                          onPress={() => onMutedChange(!muted)}
+                          onPress={toggleSound}
                         />
                       ) : (
                         <Surface
@@ -396,6 +421,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                             onVolumeChange={onVolumeChange}
                             onMutedChange={onMutedChange}
                             muteLabel={words.mute}
+                            muteShortcut="M"
                             unmuteLabel={words.unmute}
                             accessibilityLabel={words.volume}
                             sliderWidth={64}
@@ -439,6 +465,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         sleep={sleep}
                         setSleep={changeSleep}
                         captions={props.captions}
+                        onToggleCaptions={toggleCaptions}
                         quality={props.quality}
                         audio={props.audio}
                         playbackRate={props.playbackRate}

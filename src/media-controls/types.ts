@@ -137,6 +137,8 @@ export interface VolumeControlProps {
   muted?: boolean;
   /** Called by the speaker button, and with `false` when the slider is moved while muted. */
   onMutedChange?: (muted: boolean) => void;
+  /** Web only. The owning player handles this shortcut. */
+  muteShortcut?: string;
   /** Width of the slider. Default `96`. */
   sliderWidth?: number;
   /** Default `always`. */

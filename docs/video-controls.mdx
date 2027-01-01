@@ -29,11 +29,25 @@ Supply `playing`, `muted`, `currentTime`, `duration`, `onPlayingChange`,
 duration. A double tap seeks ten seconds towards the tapped edge. On the
 web the left and right arrows use the same direction even in RTL languages.
 
+## Keyboard controls
+
+On web, focus the player and use `K` for play or pause, `M` for mute, `C` for
+captions, `F` for full screen and `I` for picture in picture. Only available
+actions handle shortcuts. Buttons expose them in their tooltips and to screen
+readers. Use `J` and `L` or the left and right arrows to seek ten seconds.
+When a slider has focus, its own arrows take precedence. Space activates the
+focused button or toggles playback when the player itself has focus.
+
+If the volume is zero, explicitly unmuting the speaker restores the player
+level to 1. Moving a muted slider instead uses the requested level directly.
+
 ## Optional capabilities
 
 - Each track has an id and a localized display label. Use a null selection
-  to disable captions or return quality to automatic. A sidecar caption
-  belongs in `caption`. Keep the cue short and give assistive technology
+  to disable captions or return quality to automatic. The CC button and
+  the `C` key restore the last selected caption by id if it is still available.
+  Otherwise they enable the first available track. A sidecar caption belongs
+  in `caption`. Keep the cue short and give assistive technology
   the full text. Bloom clears the playback bar and leaves space beside a
   floating back button in short pictures.
 - Pass chapter and skip-range times in seconds. Supply a readable action
