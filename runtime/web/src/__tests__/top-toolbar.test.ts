@@ -30,6 +30,8 @@ import {
   m$topToolbarPlacement,
   m$headingLevel,
   m$titleAlign,
+  m$titleAction,
+  m$titleDisplay,
   m$underlay,
   m$onBack,
   m$presentation,
@@ -267,6 +269,30 @@ test("a control in the title's place takes its own press: the strip lets the poi
   );
   bar.remove();
   titled.remove();
+});
+
+test('a title that opens a chat stays a button regardless of the order of the toolbar modifiers', () => {
+  const toolbar = TopToolbar('Mira');
+  const press = jest.fn();
+  m$titleAction(toolbar, 'Open Mira', press);
+  m$presentation(toolbar, 'floating');
+  m$titleDisplay(toolbar, 'large');
+  m$headingLevel(toolbar, 3);
+  const title = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title');
+  if (!title) throw new Error('Missing title');
+  expect(title.getAttribute('role')).toBe('button');
+  expect(title.hasAttribute('aria-level')).toBe(false);
+  expect(title.getAttribute('aria-label')).toBe('Open Mira');
+  title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  expect(press).toHaveBeenCalledTimes(1);
+
+  m$titleAction(toolbar, undefined);
+  expect(title.getAttribute('role')).toBe('heading');
+  expect(title.getAttribute('aria-level')).toBe('3');
+  expect(title.hasAttribute('tabindex')).toBe(false);
+  expect(title.hasAttribute('aria-label')).toBe(false);
+  title.click();
+  expect(press).toHaveBeenCalledTimes(1);
 });
 
 test('a leading title aligns both lines without moving a centred identity', () => {
