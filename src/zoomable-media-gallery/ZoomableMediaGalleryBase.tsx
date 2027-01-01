@@ -1,3 +1,7 @@
+import { GalleryKeyboard, GalleryToolbar } from './AdaptiveGallery';
+import { useReducedTransparency } from '../theme/reduced-transparency';
+import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
+import { OxyClose } from '../icons/oxy/OxyClose';
 import { ScrollArea } from '../layout/ScrollArea';
 import { BloomThemeContext } from '../theme/BloomThemeProvider';
 import { useMessages } from '../locale/messages';
@@ -156,6 +160,10 @@ function overlayCanBlur(): boolean {
 }
 const UNBLURRED_DIM_OPACITY = 0.92;
 
+// A React portal preserves its component ancestry. A gallery opened inside a
+// pressable feed card must own its taps all the way up to this boundary.
+const stopPropagation = (event: { stopPropagation: () => void }) => event.stopPropagation();
+
 /**
  * The overlay's chrome: the counter pill's scrim and white, whatever the theme.
  *
@@ -299,6 +307,14 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       // existing provider requirements.
       const pagePalette = appearance === 'page' ? themeContext?.theme.colors : undefined;
       const page = pagePalette != null;
+      const adaptive = appearance === 'adaptive';
+      const reduceTransparency = useReducedTransparency();
+      const reduceMotion = usePrefersReducedMotion();
+      const still = adaptive && reduceMotion;
+      const solid = adaptive && (reduceTransparency || !overlayCanBlur());
+      const panelRef = useRef<ComponentRef<typeof View>>(null);
+      const [details, setDetails] = useState(true);
+      const showControls = !adaptive || details;
       const pageColors = pagePalette
         ? { background: pagePalette.backgroundSecondary, foreground: pagePalette.text }
         : undefined;
@@ -462,9 +478,10 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       ]);
 
       // Box the fitted image must fit inside.
+      const fitFraction = adaptive ? 0.96 : FIT_FRACTION;
       const fitBox = useMemo<FittedSize>(
-        () => ({ width: SCREEN_WIDTH * FIT_FRACTION, height: SCREEN_HEIGHT * FIT_FRACTION }),
-        [SCREEN_WIDTH, SCREEN_HEIGHT],
+        () => ({ width: SCREEN_WIDTH * fitFraction, height: SCREEN_HEIGHT * fitFraction }),
+        [SCREEN_WIDTH, SCREEN_HEIGHT, fitFraction],
       );
 
       // Largest width/height for `ratio` that fits inside `fitBox` without cropping
@@ -584,7 +601,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           } else {
             originX.value = 0;
             originY.value = 0;
-            originScale.value = MIN_DRAG_SCALE;
+            originScale.value = still ? 1 : MIN_DRAG_SCALE;
             mediaOpacity.value = withTiming(0, {
               duration: web ? CLOSE_DURATION_WEB : OPACITY_DURATION,
             });
@@ -605,7 +622,16 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
               )
             : withSpring(0, CLOSE_SPRING, landed);
         },
-        [finalizeDismiss, flight, hiddenThumbIndex, mediaOpacity, originScale, originX, originY],
+        [
+          finalizeDismiss,
+          flight,
+          hiddenThumbIndex,
+          mediaOpacity,
+          originScale,
+          originX,
+          originY,
+          still,
+        ],
       );
 
       const handleDismiss = useCallback(() => {
@@ -626,7 +652,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         const current = items[index];
         // The target is the CURRENT item's thumbnail, measured now: the page may
         // have changed, and the list under the viewer may have scrolled.
-        if (!measureThumb || !current) {
+        if (still || !measureThumb || !current) {
           flyHome(null);
           return;
         }
@@ -648,6 +674,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         flyHome,
         items,
         measureThumb,
+        still,
         SCREEN_HEIGHT,
         SCREEN_WIDTH,
         zoomScale,
@@ -768,7 +795,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           const fitted = fitForRatio(ratio, targetUri);
           const centerX = SCREEN_WIDTH / 2;
           const centerY = SCREEN_HEIGHT / 2;
-          if (rect && rect.width > 0) {
+          if (!still && rect && rect.width > 0) {
             originX.value = rect.x + rect.width / 2 - centerX;
             originY.value = rect.y + rect.height / 2 - centerY;
             originScale.value = rect.width / fitted.width;
@@ -787,6 +814,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           flightPendingRef.current = true;
 
           setSettled(false);
+          setDetails(true);
           setIsOpen(true);
           reportOpen(true);
         },
@@ -805,6 +833,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           originY,
           reportOpen,
           setActiveIndexBoth,
+          still,
         ],
       );
 
@@ -968,9 +997,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           if (lastIndex < 0) return;
           const clamped = Math.min(Math.max(index, 0), lastIndex);
           resetZoom();
-          pagerRef.current?.scrollTo({ x: clamped * SCREEN_WIDTH, y: 0, animated: true });
+          pagerRef.current?.scrollTo({ x: clamped * SCREEN_WIDTH, y: 0, animated: !still });
         },
-        [items.length, resetZoom, settled, SCREEN_WIDTH],
+        [items.length, resetZoom, settled, SCREEN_WIDTH, still],
       );
 
       const onPagerScroll = useCallback(
@@ -1082,15 +1111,20 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       // double-tap above so the first tap of a double-tap never dismisses; on web
       // (see `tapGesture` below) it fires immediately, matching standard web
       // lightbox click-to-close.
-      const singleTapDismissGesture = useMemo(
+      const tapMedia = useCallback(() => {
+        if (adaptive) setDetails((shown) => !shown);
+        else handleDismiss();
+      }, [adaptive, handleDismiss]);
+
+      const singleTapGesture = useMemo(
         () =>
           Gesture.Tap()
             .numberOfTaps(1)
             .onEnd(() => {
               if (zoomScale.value > 1) return;
-              runOnJS(handleDismiss)();
+              runOnJS(tapMedia)();
             }),
-        [handleDismiss, zoomScale],
+        [tapMedia, zoomScale],
       );
 
       // On web, don't gate the dismiss tap behind double-tap-failure at all — that
@@ -1103,9 +1137,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       const tapGesture = useMemo(
         () =>
           Platform.OS === 'web'
-            ? singleTapDismissGesture
-            : Gesture.Exclusive(doubleTapGesture, singleTapDismissGesture),
-        [doubleTapGesture, singleTapDismissGesture],
+            ? singleTapGesture
+            : Gesture.Exclusive(doubleTapGesture, singleTapGesture),
+        [doubleTapGesture, singleTapGesture],
       );
 
       const pinchGesture = useMemo(
@@ -1220,7 +1254,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       // Escape handler. Reads the live index from the ref so it need not re-subscribe
       // on every page change. Escape flies back via `handleDismiss` (not a raw close).
       useEffect(() => {
-        if (!isOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
+        if (adaptive || !isOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
         const handler = (e: KeyboardEvent) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
@@ -1235,13 +1269,45 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);
-      }, [handleDismiss, isOpen, pageTo]);
+      }, [adaptive, handleDismiss, isOpen, pageTo]);
+
+      const shareAction = canShare && settled && activeItem && (
+        <Button
+          ref={shareButtonRef}
+          onPress={handleShare}
+          disabled={activeItem.shareUrl !== undefined && shareUri(activeItem) === undefined}
+          appearance={adaptive ? 'plain' : 'outline'}
+          tone="neutral"
+          iconOnly
+          accessibilityLabel={labels.share}
+          material="flat"
+          colors={pageColors ?? SCRIM_CHROME}
+          icon={<RiUpload2Line fill={(pageColors ?? SCRIM_CHROME).foreground} size="md" />}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={
+            adaptive
+              ? styles.toolbarButton
+              : [
+                  styles.shareButton,
+                  { top: CHROME_EDGE + insets.top, right: CHROME_EDGE + insets.right },
+                ]
+          }
+        />
+      );
 
       const renderContent = () => (
         // `onRequestClose`: Android back flies the media home like every other
         // dismiss. The viewer is a Portal, not an RN `Modal`, so without it nothing
         // consumed the press and back finished the whole app.
         <OverlayRoot style={styles.modalContainer} onRequestClose={handleDismiss} modal>
+          {adaptive && Platform.OS === 'web' && (
+            <GalleryKeyboard
+              panelRef={panelRef}
+              dismissible
+              dismiss={handleDismiss}
+              onPage={(delta) => pageTo(activeIndexRef.current + delta)}
+            />
+          )}
           <GestureHandlerRootView style={StyleSheet.absoluteFill}>
             {/* Shared `Backdrop` (a Pressable) rather than a `Gesture.Tap()`: the
             viewer renders through the web Portal, whose root is
@@ -1255,16 +1321,27 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
             `backdrop-filter` samples nothing under an ancestor that composites
             in isolation. */}
             <Backdrop
-              onPress={handleDismiss}
+              onPress={adaptive ? undefined : handleDismiss}
               accessibilityLabel={labels.close}
               progress={backdropProgress}
-              blurIntensity={page || !overlayCanBlur() ? 0 : undefined}
+              blurIntensity={page || solid || !overlayCanBlur() ? 0 : undefined}
               dimColor={pagePalette?.background}
-              dimOpacity={page ? 1 : overlayCanBlur() ? undefined : UNBLURRED_DIM_OPACITY}
+              dimOpacity={page || solid ? 1 : overlayCanBlur() ? undefined : UNBLURRED_DIM_OPACITY}
             />
 
             <GestureDetector gesture={panGesture}>
               <Animated.View
+                ref={adaptive ? panelRef : undefined}
+                {...(adaptive && Platform.OS === 'web'
+                  ? {
+                      role: 'dialog' as const,
+                      'aria-modal': true,
+                      tabIndex: -1 as const,
+                      accessibilityLabel: labels.viewer,
+                      onResponderRelease: stopPropagation,
+                      onClick: stopPropagation,
+                    }
+                  : {})}
                 style={[
                   StyleSheet.absoluteFill,
                   styles.zoomContainer,
@@ -1305,53 +1382,72 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                       // The active media handles its own tap-to-dismiss through the
                       // gesture, so it isn't wrapped in a Pressable.
                       if (idx === activeIndex) {
+                        const picture = (
+                          <GestureDetector gesture={activePageGesture}>
+                            <Animated.View
+                              style={[
+                                styles.mediaBox,
+                                {
+                                  width: fit.width,
+                                  height: fit.height,
+                                  borderRadius: radiusFor(fit),
+                                },
+                                zoomImageStyle,
+                              ]}
+                            >
+                              <MediaSurface
+                                content={item}
+                                contentFit="contain"
+                                nativeControls={videoControls}
+                                accessibilityLabel={item.alt}
+                                onPicture={startOpenFlight}
+                                style={StyleSheet.absoluteFill}
+                              />
+                            </Animated.View>
+                          </GestureDetector>
+                        );
+                        const pageStyle = [
+                          styles.page,
+                          { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
+                          webPointerStyle,
+                        ];
+                        // A photo tap and an empty-area tap toggle the same controls.
+                        // Use siblings: a nested Pressable would also receive the
+                        // photo gesture and immediately undo the toggle.
+                        if (adaptive) {
+                          return (
+                            <View key={mediaKey(item, idx)} style={pageStyle}>
+                              <Pressable
+                                style={StyleSheet.absoluteFill}
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                  details ? labels.hideControls : labels.showControls
+                                }
+                                aria-expanded={details}
+                                onPress={tapMedia}
+                              />
+                              {picture}
+                            </View>
+                          );
+                        }
                         return (
                           <Pressable
                             key={mediaKey(item, idx)}
-                            // The page fills the screen ON TOP of the backdrop (the
-                            // pager below it needs pointer events to swipe), so a
-                            // press on the empty area around the media can never
-                            // reach the backdrop — the page dismisses it itself.
-                            // Same outcome as tapping the media, which already
-                            // dismisses through `singleTapDismissGesture`.
                             onPress={handleDismiss}
                             accessibilityLabel={labels.close}
-                            style={[
-                              styles.page,
-                              { width: SCREEN_WIDTH, height: SCREEN_HEIGHT },
-                              webPointerStyle,
-                            ]}
+                            style={pageStyle}
                           >
-                            <GestureDetector gesture={activePageGesture}>
-                              <Animated.View
-                                style={[
-                                  styles.mediaBox,
-                                  {
-                                    width: fit.width,
-                                    height: fit.height,
-                                    borderRadius: radiusFor(fit),
-                                  },
-                                  zoomImageStyle,
-                                ]}
-                              >
-                                <MediaSurface
-                                  content={item}
-                                  contentFit="contain"
-                                  nativeControls={videoControls}
-                                  accessibilityLabel={item.alt}
-                                  onPicture={startOpenFlight}
-                                  style={StyleSheet.absoluteFill}
-                                />
-                              </Animated.View>
-                            </GestureDetector>
+                            {picture}
                           </Pressable>
                         );
                       }
                       return (
                         <Pressable
                           key={mediaKey(item, idx)}
-                          onPress={handleDismiss}
-                          accessibilityLabel={labels.close}
+                          onPress={adaptive ? undefined : handleDismiss}
+                          accessibilityLabel={adaptive ? undefined : labels.close}
+                          aria-hidden={adaptive}
+                          focusable={adaptive ? false : undefined}
                           style={[styles.page, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT }]}
                         >
                           <MediaPoster
@@ -1370,7 +1466,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                   </ScrollView>
                 </Animated.View>
 
-                {settled && items.length > 1 && (
+                {showControls && settled && items.length > 1 && (
                   <Animated.View
                     style={[
                       styles.indicatorWrap,
@@ -1379,17 +1475,19 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                     ]}
                     pointerEvents="box-none"
                   >
-                    <View
-                      style={[
-                        styles.counterPill,
-                        pagePalette && { backgroundColor: pagePalette.backgroundSecondary },
-                      ]}
-                      pointerEvents="none"
-                    >
-                      <Text
-                        style={[styles.counterText, pagePalette && { color: pagePalette.text }]}
-                      >{`${activeIndex + 1} / ${items.length}`}</Text>
-                    </View>
+                    {!adaptive && (
+                      <View
+                        style={[
+                          styles.counterPill,
+                          pagePalette && { backgroundColor: pagePalette.backgroundSecondary },
+                        ]}
+                        pointerEvents="none"
+                      >
+                        <Text
+                          style={[styles.counterText, pagePalette && { color: pagePalette.text }]}
+                        >{`${activeIndex + 1} / ${items.length}`}</Text>
+                      </View>
+                    )}
                     {indicatorVariant === 'thumbnails' ? (
                       <ScrollArea
                         horizontal
@@ -1448,17 +1546,22 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                   </Animated.View>
                 )}
 
-                {Platform.OS === 'web' && settled && items.length > 1 && activeIndex > 0 && (
-                  <NavArrow
-                    buttonRef={previousButtonRef}
-                    pageColors={pageColors}
-                    direction="left"
-                    label={labels.previous}
-                    onPress={() => pageTo(activeIndex - 1)}
-                  />
-                )}
+                {showControls &&
+                  Platform.OS === 'web' &&
+                  settled &&
+                  items.length > 1 &&
+                  activeIndex > 0 && (
+                    <NavArrow
+                      buttonRef={previousButtonRef}
+                      pageColors={pageColors}
+                      direction="left"
+                      label={labels.previous}
+                      onPress={() => pageTo(activeIndex - 1)}
+                    />
+                  )}
 
-                {Platform.OS === 'web' &&
+                {showControls &&
+                  Platform.OS === 'web' &&
                   settled &&
                   items.length > 1 &&
                   activeIndex < items.length - 1 && (
@@ -1471,31 +1574,40 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                     />
                   )}
 
-                {canShare && settled && activeItem && (
-                  <Button
-                    ref={shareButtonRef}
-                    onPress={handleShare}
-                    disabled={
-                      activeItem.shareUrl !== undefined && shareUri(activeItem) === undefined
-                    }
-                    appearance="outline"
-                    tone="neutral"
-                    iconOnly
-                    accessibilityLabel={labels.share}
-                    material="flat"
-                    colors={pageColors ?? SCRIM_CHROME}
-                    icon={
-                      <RiUpload2Line fill={(pageColors ?? SCRIM_CHROME).foreground} size="md" />
-                    }
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={[
-                      styles.shareButton,
-                      { top: CHROME_EDGE + insets.top, right: CHROME_EDGE + insets.right },
-                    ]}
-                  />
+                {adaptive ? (
+                  details ? (
+                    <Animated.View
+                      style={[StyleSheet.absoluteFill, backdropStyle]}
+                      pointerEvents="box-none"
+                    >
+                      <GalleryToolbar
+                        insets={insets}
+                        name={labels.viewer}
+                        caption={activeAlt}
+                        index={activeIndex}
+                        count={items.length}
+                        close={
+                          <Button
+                            appearance="plain"
+                            iconOnly
+                            tone="neutral"
+                            material="flat"
+                            colors={SCRIM_CHROME}
+                            icon={<OxyClose fill={SCRIM_CHROME.foreground} size="md" />}
+                            accessibilityLabel={labels.close}
+                            onPress={handleDismiss}
+                            style={styles.toolbarButton}
+                          />
+                        }
+                        share={shareAction}
+                      />
+                    </Animated.View>
+                  ) : null
+                ) : (
+                  shareAction
                 )}
 
-                {activeAlt ? (
+                {!adaptive && activeAlt ? (
                   <Animated.View
                     style={[
                       styles.altCaptionWrap,
@@ -1565,6 +1677,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
 }
 
 const styles = StyleSheet.create({
+  toolbarButton: { width: 44, height: 44 },
   modalContainer: {
     justifyContent: 'center',
     alignItems: 'center',

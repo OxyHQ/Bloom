@@ -157,6 +157,16 @@ export const MultipleImages: Story = {
   render: () => <GalleryDemo items={IMAGES} />,
 };
 
+export const AdaptivePhotos: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => <GalleryDemo appearance="adaptive" items={IMAGES} />,
+};
+
+export const AdaptivePortrait: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => <GalleryDemo appearance="adaptive" items={[RIDGE]} />,
+};
+
 /** Explicit sharing is independent of the URL used to paint an image. */
 export const SharePolicy: Story = {
   parameters: { controls: { disable: true } },

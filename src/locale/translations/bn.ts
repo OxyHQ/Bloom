@@ -1646,6 +1646,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'মিডিয়া ভিউয়ার',
+  showControls: 'নিয়ন্ত্রণগুলো দেখান',
+  hideControls: 'নিয়ন্ত্রণগুলো লুকান',
   close: 'মিডিয়া ভিউয়ার বন্ধ করুন',
   previous: 'আগের আইটেম',
   next: 'পরের আইটেম',

@@ -1666,6 +1666,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'メディアビューア',
+  showControls: '操作ボタンを表示',
+  hideControls: '操作ボタンを非表示',
   close: 'メディアビューアを閉じる',
   previous: '前の項目',
   next: '次の項目',
