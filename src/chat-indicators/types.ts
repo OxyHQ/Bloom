@@ -141,10 +141,10 @@ export interface TypingDotsProps {
 // ---------------------------------------------------------------------------
 
 /**
- * `unseen` — an accent gradient ring. `seen` — a quiet neutral ring.
+ * `unseen` — an accent gradient. `closeFriends` — a success gradient. `seen` — a quiet neutral ring.
  * `none` — no ring, same footprint, so a row of avatars stays aligned.
  */
-export type StoryRingState = 'unseen' | 'seen' | 'none';
+export type StoryRingState = 'unseen' | 'closeFriends' | 'seen' | 'none';
 
 export interface StoryRingProps {
   /** Default `unseen`. */

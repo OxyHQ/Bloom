@@ -94,6 +94,7 @@ export interface ChatIndicatorPaint {
    * "a gradient" only in the source is just a solid ring nobody asked for.
    */
   ringUnseen: readonly string[];
+  ringCloseFriends: readonly string[];
 }
 
 export function resolveChatIndicatorPaint(theme: Theme): ChatIndicatorPaint {
@@ -117,6 +118,7 @@ export function resolveChatIndicatorPaint(theme: Theme): ChatIndicatorPaint {
     text: colors.text,
     textMuted: colors.textSecondary,
     ringSeen: colors.border,
-    ringUnseen: [accent[300], accent[500], dark ? accent[800] : accent[700]] as const,
+    ringUnseen: [accent[300], colors.primary, dark ? accent[800] : accent[700]],
+    ringCloseFriends: [success[300], colors.success, dark ? success[800] : success[700]],
   };
 }

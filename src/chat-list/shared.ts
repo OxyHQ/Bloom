@@ -257,13 +257,12 @@ export function groupSearchResults(
  * Pure; never mutates `stories`.
  */
 export function sortStories(stories: readonly StoryEntry[]): StoryEntry[] {
-  return stories
-    .map((story, index) => ({ story, index }))
-    .sort((a, b) => {
-      const rank = (entry: StoryEntry) => ((entry.state ?? 'unseen') === 'unseen' ? 0 : 1);
-      return rank(a.story) - rank(b.story) || a.index - b.index;
-    })
-    .map(({ story }) => story);
+  const unread: StoryEntry[] = [];
+  const rest: StoryEntry[] = [];
+  for (const entry of stories) {
+    (entry.state === 'seen' || entry.state === 'none' ? rest : unread).push(entry);
+  }
+  return unread.concat(rest);
 }
 
 /**

@@ -11,7 +11,7 @@ import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import { CHAT_LIST_CSS, CHAT_LIST_STYLE_ID, resolveChatListPaint, sortStories } from './shared';
-import type { StoriesRowProps } from './types';
+import type { StoriesRowProps, StoryEntry } from './types';
 import { useMessages } from '../locale/messages';
 import { CHAT_LIST_MESSAGES } from './messages';
 
@@ -44,7 +44,7 @@ function StoriesRowComponent({
   own,
   onStoryPress,
   onOwnPress,
-  size = 60,
+  size: sizing = 60,
   seenLast = true,
   gap = 12,
   paddingHorizontal = 16,
@@ -71,9 +71,15 @@ function StoriesRowComponent({
   // app passed no name, and the person's name as the caption when it did.
   const ownCaption = labels?.own ?? messages.ownStory;
   const addLabel = labels?.add ?? messages.addStory;
-  // The ring reserves `thickness + gap` on every side (2 + 2 by default), so the
-  // ring's real footprint is that, not the avatar's.
-  const footprint = size + 8;
+  const canAdd = own?.canAdd !== false;
+  const size = typeof sizing === 'number' ? sizing : sizing === 'xl' ? 64 : 56;
+  const inset = typeof sizing === 'number' ? 4 : 5;
+  // Draw a thinner read ring into the same space. No tile moves when marked seen.
+  const ringLayout = (state: StoryEntry['state']) => {
+    const thickness = state === 'seen' ? 1 : inset / 2;
+    return { size, thickness, gap: inset - thickness };
+  };
+  const footprint = size + 2 * inset;
   // A caption may use the entry's whole SLOT, the footprint plus the gap to the
   // next entry: capped at the footprint alone (68px at the default size) it cut
   // "Your status" to "Your sta…". The column is centred under the ring and
@@ -81,7 +87,7 @@ function StoriesRowComponent({
   // spacing exactly.
   const captionWidth = footprint + gap;
 
-  const caption = (text: string, lines: number, captionTestID?: string) => (
+  const caption = (text: string, lines: number, seen: boolean, captionTestID?: string) => (
     <View
       aria-hidden
       importantForAccessibility="no-hide-descendants"
@@ -91,7 +97,11 @@ function StoriesRowComponent({
       <Text
         variant="caption-1-regular"
         numberOfLines={lines}
-        style={{ color: paint.textMuted, maxWidth: captionWidth, textAlign: 'center' }}
+        style={{
+          color: seen ? paint.textMuted : paint.text,
+          maxWidth: captionWidth,
+          textAlign: 'center',
+        }}
       >
         {text}
       </Text>
@@ -124,44 +134,51 @@ function StoriesRowComponent({
           <View style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
             <StoryRing
               state={own.state ?? 'none'}
-              size={size}
+              {...ringLayout(own.state)}
               onPress={onOwnPress}
-              accessibilityLabel={addLabel}
+              accessibilityLabel={canAdd ? addLabel : ownCaption}
               badge={
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 11,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: paint.accent,
-                    borderWidth: 2,
-                    borderColor: paint.background,
-                  }}
-                >
-                  <RiAddFill width={14} height={14} fill={paint.onAccent} />
-                </View>
+                canAdd ? (
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: paint.accent,
+                      borderWidth: 2,
+                      borderColor: paint.background,
+                    }}
+                  >
+                    <RiAddFill width={14} height={14} fill={paint.onAccent} />
+                  </View>
+                ) : null
               }
               testID={testID ? `${testID}-own` : undefined}
             >
               <Avatar source={own.avatar ?? null} name={own.name} size={size} />
             </StoryRing>
-            {caption(ownCaption, 2, testID ? `${testID}-own-caption` : undefined)}
+            {caption(
+              ownCaption,
+              2,
+              own.state === 'seen',
+              testID ? `${testID}-own-caption` : undefined,
+            )}
           </View>
         ) : null}
         {ordered.map((story) => (
           <View key={story.id} style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
             <StoryRing
               state={story.state ?? 'unseen'}
-              size={size}
+              {...ringLayout(story.state)}
               onPress={onStoryPress ? () => onStoryPress(story.id) : undefined}
               accessibilityLabel={messages.storyOf(story.name)}
               testID={testID ? `${testID}-story-${story.id}` : undefined}
             >
               <Avatar source={story.avatar ?? null} name={story.name} size={size} />
             </StoryRing>
-            {caption(story.name, 1)}
+            {caption(story.name, 1, story.state === 'seen')}
           </View>
         ))}
       </View>
