@@ -53,6 +53,7 @@ import {
 } from './AppShellBars';
 import { AppShellHeader } from './AppShellHeader';
 import { APP_SHELL_DEFAULTS as D, breakpointPx } from './constants';
+import { useLatestClaim } from '../hooks/use-latest-claim';
 import { AppShellProvider } from './context';
 import {
   DOCK_VARS,
@@ -263,7 +264,13 @@ export function createAppShellEngine() {
     // Only a web document's sticky aside is placed from the viewport's height.
     const viewportHeight = useWindowSizeWhile(Platform.OS === 'web').height;
     const [asideHeight, setAsideHeight] = useState(0);
-    const insets = useShellInsets();
+    const windowInsets = useShellInsets();
+    const [retained, claimFrame] = useLatestClaim<{
+      style: ViewStyle;
+      insets: typeof windowInsets;
+    }>();
+    const insets = retained?.insets ?? windowInsets;
+    const heldFrame = retained?.style;
     const platformWindow = useWindow();
     // A shell inside another region that holds the window's corner (a nested
     // shell, a pane) is not at the corner: it is laid out as without windows.
@@ -342,6 +349,17 @@ export function createAppShellEngine() {
       expandedRequired(true),
     ]);
     const width = shellSize.width;
+    const readFrame = shellSize.read;
+    const retainViewport = useCallback(() => {
+      const size = readFrame();
+      if (!size?.width || !size.height) return;
+      // The overlay belongs to the window. Resizing everything behind it
+      // during a temporary orientation lock rebuilds hidden navigation.
+      return claimFrame({
+        style: { ...size, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+        insets,
+      });
+    }, [insets, readFrame, claimFrame]);
     const nativeNavVariant =
       panelFrom !== undefined
         ? width >= breakpointPx(panelFrom)
@@ -628,6 +646,7 @@ export function createAppShellEngine() {
     const shell = useMemo(
       () => ({
         drawerAvailable,
+        retainViewport,
         drawerDisplay: cssScope && hasNav ? 'var(--bloom-drawer-trigger-display, none)' : undefined,
         drawerOpen: isOpen,
         openDrawer: () => requestOpen(true),
@@ -636,7 +655,16 @@ export function createAppShellEngine() {
         navigationDock: navDock.state,
         topBarDock: topDock.state,
       }),
-      [drawerAvailable, isOpen, requestOpen, cssScope, hasNav, navDock.state, topDock.state],
+      [
+        drawerAvailable,
+        retainViewport,
+        isOpen,
+        requestOpen,
+        cssScope,
+        hasNav,
+        navDock.state,
+        topDock.state,
+      ],
     );
 
     /**
@@ -2025,6 +2053,7 @@ export function createAppShellEngine() {
                   backgroundColor: background,
                 },
                 style,
+                heldFrame,
               ]}
             >
               {drawerAvailable && drawerSidebar ? (
@@ -2228,6 +2257,7 @@ export function createAppShellEngine() {
                 { flexDirection: 'column', backgroundColor: background },
                 dockRootStyle(docks),
                 style,
+                heldFrame,
               ]}
             >
               {topBarNode}
@@ -2258,7 +2288,7 @@ export function createAppShellEngine() {
             {...rootData(cssScope)}
             testID={testID}
             onLayout={cssScope ? undefined : onShellLayout}
-            style={[frame, rowStyle, dockRootStyle(docks), style]}
+            style={[frame, rowStyle, dockRootStyle(docks), style, heldFrame]}
           >
             {navRegion}
             {drawerRegion}

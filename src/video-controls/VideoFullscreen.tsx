@@ -1,6 +1,7 @@
-import { useLayoutEffect, useState, type ReactElement } from 'react';
+import { useContext, useLayoutEffect, useState, type ReactElement } from 'react';
 import { Dimensions, StatusBar, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaFrameContext, SafeAreaView } from 'react-native-safe-area-context';
+import { useRetainViewport } from '../app-shell/context';
 import { Dialog } from '../dialog/Dialog';
 import { useWindowSizeWhile } from '../hooks/use-width-class';
 import { IS_WEB } from '../styles/platform';
@@ -37,11 +38,19 @@ export function VideoFullscreen({
     return requestVideoLandscape(orientation);
   }, [open, wide, orientation]);
 
-  // The lock can resolve before Android delivers the portrait viewport.
-  // Read the same snapshot as the shell and return inline in that render.
+  const retain = useRetainViewport();
+  useLayoutEffect(() => {
+    if (restorePortrait) return retain?.();
+  }, [restorePortrait, retain]);
+
   const returning = !open && restorePortrait;
   const window = useWindowSizeWhile(returning);
-  const rotating = returning && window.width > window.height;
+  // Safe area and window events arrive independently on Android. Wait
+  // for both, or the landscape cutout briefly shifts the inline picture.
+  const safeFrame = useContext(SafeAreaFrameContext);
+  const rotating =
+    returning &&
+    (window.width > window.height || (safeFrame != null && safeFrame.width > safeFrame.height));
   useLayoutEffect(() => {
     if (!returning) return;
     if (!rotating) {

@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { Dimensions, Platform, Text } from 'react-native';
+import { SafeAreaFrameContext } from 'react-native-safe-area-context';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { VideoFullscreen } from '../video-controls/VideoFullscreen';
 import type { VideoOrientation } from '../video-controls/video-orientation';
 
 jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaFrameContext: require('react').createContext(null),
   SafeAreaView: require('react-native').View,
 }));
 
@@ -177,6 +179,26 @@ describe('controlled presentation', () => {
     rotate(portrait);
     expect(ui.queryByTestId('dialog')).toBeNull();
     expect(ui.getAllByText('Film')).toHaveLength(1);
+    ui.unmount();
+  });
+
+  it('covers the previous cutout until the safe area also returns to portrait', async () => {
+    const device = driver();
+    const { rotate, portrait, landscape } = viewport();
+    const show = (open: boolean, frame: typeof portrait) => (
+      <SafeAreaFrameContext.Provider value={{ ...frame, x: 0, y: 0 }}>
+        {picture(device, 2, jest.fn(), open)}
+      </SafeAreaFrameContext.Provider>
+    );
+    const ui = render(show(true, portrait));
+    await settle();
+    rotate(landscape);
+    ui.rerender(show(false, landscape));
+    await settle();
+    rotate(portrait);
+    expect(ui.getByTestId('dialog')).toBeTruthy();
+    ui.rerender(show(false, portrait));
+    expect(ui.queryByTestId('dialog')).toBeNull();
     ui.unmount();
   });
 
