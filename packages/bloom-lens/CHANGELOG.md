@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1
+
+### Changed
+
+- Android lens controls draw a single 1dp outline. The renderer skips the outer shadow pass and the diffuse edge lighting. Rebuild the native client to pick up the change.
+
+### Fixed
+
+- Keep Android submenus inside the safe area and move the header with the rows. Long lists such as playback speeds can scroll in short windows. Rebuild the Android app to pick up this change.
+
 ## 1.3.0
 
 ### Changed

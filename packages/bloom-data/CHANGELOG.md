@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+### Fixed
+
+- Ignore late record and list reads on closed account stores so they cannot open a database handle after cleanup.
+- Route failed background reads from `useModel` to the store's error reporter and keep the mounted model usable.
+- Let pending SQLite reads and writes finish when an account store closes. Concurrent close requests now share one native close, including on a provider remount.
+
 ## 0.6.0
 
 ### Added
