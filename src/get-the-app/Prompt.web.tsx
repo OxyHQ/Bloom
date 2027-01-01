@@ -75,7 +75,7 @@ export function Prompt({ link, title, label, size, room, testID = 'get-the-app' 
         >
           <Text
             variant={size.card < 140 ? 'caption-2-regular' : 'caption-1-regular'}
-            numberOfLines={1}
+            numberOfLines={2}
             style={[styles.label, { color: colors.mutedForeground, width: size.card - space.md }]}
           >
             {label}
@@ -108,7 +108,9 @@ export function Prompt({ link, title, label, size, room, testID = 'get-the-app' 
 
 const styles = StyleSheet.create({
   card: { alignItems: 'center', justifyContent: 'center', gap: space.sm },
-  label: { height: space.xl, lineHeight: space.xl, textAlign: 'center' },
+  // A second line uses the card's vertical padding, keeping the code and
+  // the reserved corner the same size across locales.
+  label: { lineHeight: space.lg, textAlign: 'center' },
   dialog: { alignItems: 'center', gap: space.lg, paddingBottom: space.lg },
   dialogCard: {
     alignItems: 'center',

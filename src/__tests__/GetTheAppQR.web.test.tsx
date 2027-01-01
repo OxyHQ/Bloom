@@ -140,6 +140,24 @@ it.each([
   },
 );
 
+it('gives a localized label two lines inside the same corner reservation', async () => {
+  mockWidth = 1024;
+  const translation = 'Escanea para obtener la app';
+  await act(async () => {
+    root.render(
+      <BloomThemeProvider fonts={false}>
+        <GetTheAppQR link={link} label={translation} title={title} />
+      </BloomThemeProvider>,
+    );
+  });
+  const text = Array.from(trigger()?.querySelectorAll('div') ?? []).find(
+    (node) => node.textContent === translation && node.childElementCount === 0,
+  );
+  expect(text?.style.webkitLineClamp).toBe('2');
+  expect(trigger()?.querySelector('svg')?.getAttribute('width')).toBe('106');
+  expect(getTheAppRoom(mockWidth, true)).toBe(182);
+});
+
 it('opens a named Bloom dialog and returns focus on Escape', async () => {
   mockWidth = 768;
   await mount();
