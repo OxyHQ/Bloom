@@ -191,7 +191,11 @@ const SidebarItemComponent: React.FC<DestinationProps> = ({
               <Icon width={metrics.row.icon} height={metrics.row.icon} fill={foreground} />
             ) : null)}
         </View>
-        <Collapsible collapsed={collapsed} stretch={description != null}>
+        <Collapsible
+          collapsed={collapsed}
+          stretch={description != null}
+          rowLabel={description == null}
+        >
           <View
             style={{
               minWidth: 0,

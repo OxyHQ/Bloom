@@ -26,8 +26,8 @@ import {
 import { UNSET } from '../styles/animated-style';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
-/** The `duration-300 ease-in-out` morph. */
-export const MORPH_MS = 300;
+/** A sidebar normally owns its width. A web shell can supply its column's duration. */
+export const SidebarMorphDuration = createContext(300);
 const MORPH_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 // ---------------------------------------------------------------------------
@@ -45,6 +45,7 @@ export function useInSidebar(): boolean {
 /** Share the panel's clock; standalone controls use the same reversible timing. */
 export function useSidebarCollapseProgress(collapsed: boolean): SharedValue<number> {
   const context = useContext(CollapseContext);
+  const duration = useContext(SidebarMorphDuration);
   const reducedMotion = usePrefersReducedMotion();
   const local = useSharedValue(collapsed ? 1 : 0);
   useEffect(() => {
@@ -52,11 +53,11 @@ export function useSidebarCollapseProgress(collapsed: boolean): SharedValue<numb
       local.value = reducedMotion
         ? Number(collapsed)
         : withTiming(Number(collapsed), {
-            duration: MORPH_MS,
+            duration,
             easing: Easing.bezier(0.4, 0, 0.2, 1),
           });
     }
-  }, [collapsed, context, local, reducedMotion]);
+  }, [collapsed, context, local, reducedMotion, duration]);
   return context ?? local;
 }
 
@@ -71,7 +72,8 @@ export function useMorphPresence(
 ): { ref: (node: ViewRef | null) => void; style: ViewStyle | null } {
   const reducedMotion = usePrefersReducedMotion();
   const [node, setNode] = useState<ViewRef | null>(null);
-  const duration = reducedMotion ? 0 : MORPH_MS;
+  const morphDuration = useContext(SidebarMorphDuration);
+  const duration = reducedMotion ? 0 : morphDuration;
   useSurfacePresenceContent(node, {
     presence: shown ? 1 : 0,
     duration,
@@ -98,12 +100,16 @@ export function Collapsible({
   children,
   style,
   stretch = false,
+  rowLabel = false,
 }: {
   collapsed: boolean;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   stretch?: boolean;
+  /** Plain web labels already have a shrinking, clipped parent beside their icon. */
+  rowLabel?: boolean;
 }) {
+  const fitRow = IS_WEB && rowLabel;
   const progress = useSidebarCollapseProgress(collapsed);
   const natural = useSharedValue(0);
   const animated = useAnimatedStyle(
@@ -116,14 +122,14 @@ export function Collapsible({
         maxWidth:
           p >= 1
             ? 0
-            : p <= 0 || natural.value === 0
+            : fitRow || p <= 0 || natural.value === 0
               ? IS_WEB
                 ? ('100%' as const)
                 : UNSET
               : natural.value * (1 - p),
       };
     },
-    IS_WEB ? [progress, natural] : undefined,
+    IS_WEB ? [progress, natural, fitRow] : undefined,
   );
   const fade = useMorphPresence(!collapsed, 3);
 
@@ -151,9 +157,13 @@ export function Collapsible({
           flexShrink: stretch ? 1 : 0,
           ...(stretch ? { flex: 1, minWidth: 0 } : {}),
         }}
-        onLayout={(event: LayoutChangeEvent) => {
-          natural.value = event.nativeEvent.layout.width;
-        }}
+        onLayout={
+          fitRow
+            ? undefined
+            : (event: LayoutChangeEvent) => {
+                natural.value = event.nativeEvent.layout.width;
+              }
+        }
       >
         {children}
       </View>

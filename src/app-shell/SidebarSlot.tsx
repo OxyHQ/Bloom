@@ -1,5 +1,8 @@
 import { Sidebar } from '../sidebar';
+import { SidebarMorphDuration } from '../sidebar/parts';
 import type { SidebarProps } from '../sidebar/types';
+import { IS_WEB } from '../styles/platform';
+import { PANEL_LAYOUT_MS } from './panel-motion';
 import type { AppShellSidebarProps } from './types';
 import { normalizeSidebarWidth } from './use-sidebar-metrics';
 
@@ -23,5 +26,9 @@ export function SidebarSlot({
               : props.style,
         }
       : props;
-  return render ? render(resolved) : <Sidebar {...resolved} />;
+  const content = render ? render(resolved) : <Sidebar {...resolved} />;
+  if (!IS_WEB || props.mobile || props.variant === 'rail') return content;
+  return (
+    <SidebarMorphDuration.Provider value={PANEL_LAYOUT_MS}>{content}</SidebarMorphDuration.Provider>
+  );
 }
