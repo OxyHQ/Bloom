@@ -22,7 +22,7 @@ fn the_top_edge_has_no_tail_past_the_row() {
     // the accessory's measured room). It was the controls' foot, and the ramp ran through the title row: a title over a scrolled page was
     // half veiled.
     assert!(
-        chrome.contains("val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + extra\n"),
+        chrome.contains("val edgeBox = status + grabberRoom + m.topToolbarBand + extra\n"),
         "the band includes the status inset, sheet grabber, stacked title and accessory once"
     );
     let reserve =
@@ -30,6 +30,7 @@ fn the_top_edge_has_no_tail_past_the_row() {
     assert!(reserve.contains("topToolbarReserve("));
     assert!(reserve.contains("if (stackedVisual) titleRoom?.intValue ?: 0 else 0"));
     assert!(reserve.contains("if (accessory != null) accessoryRoom?.intValue ?: 0 else 0"));
+    assert!(chrome.contains("topToolbarTop + control + topToolbarGap + if (classicDetail) 4.dp else 0.dp"));
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
     let band = &band[..band.find("if (docking && edge != ScrollEdge.none) {").unwrap()];

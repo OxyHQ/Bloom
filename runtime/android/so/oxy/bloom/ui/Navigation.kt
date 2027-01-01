@@ -1533,7 +1533,7 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
   }
 }
 
-/** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
+/** Whether the screen in scope was pushed over the stack's root. */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** Only related surfaces need the actual room in their cell. A Deck column in a

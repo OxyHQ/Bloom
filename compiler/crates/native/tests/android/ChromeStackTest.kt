@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,10 +35,12 @@ import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.ChromeStack
 import so.oxy.bloom.ui.Collapsible
 import so.oxy.bloom.ui.LocalChromeStack
+import so.oxy.bloom.ui.LocalPushedScreen
 import so.oxy.bloom.ui.ScreenChrome
 import so.oxy.bloom.ui.TabContent
 import so.oxy.bloom.ui.TopToolbar
 import so.oxy.bloom.ui.VirtualList
+import so.oxy.bloom.ui.adaptiveControls
 
 /**
  * The screen's top chrome stack, live (ADR 0020): the state its toolbar reads comes from the list in front and the strip that draws.
@@ -70,6 +74,41 @@ class ChromeStackTest {
       }
     }
     compose.waitForIdle()
+  }
+
+  @Test fun anAdaptiveToolbarAndFirstRowStayLevelAcrossNavigation() {
+    val pushed = mutableStateOf(false)
+    val adaptive = mutableStateOf(true)
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val view = ComposeView(activity)
+    activity.setContentView(view)
+    view.setContent {
+      BloomThemeProvider {
+        CompositionLocalProvider(LocalPushedScreen provides pushed.value, adaptiveControls.local provides adaptive.value) {
+          ScreenChrome(topToolbar = {
+            TopToolbar(title = "Chats", backHidden = true, leading = {
+              Box(Modifier.size(24.dp).testTag("button"))
+            })
+          }) {
+            VirtualList(listOf("First")) { Box(Modifier.fillMaxWidth().height(80.dp).testTag("first")) }
+          }
+        }
+      }
+    }
+    fun top(tag: String) = compose.onNode(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+    fun positions(): Pair<Float, Float> {
+      compose.waitForIdle()
+      return top("button") to top("first")
+    }
+    val root = positions()
+    assertTrue("the first item clears the bar", root.second > root.first)
+    pushed.value = true
+    assertEquals("a nested app inherits no extra toolbar padding", root, positions())
+    adaptive.value = false
+    val oldDetail = positions()
+    pushed.value = false
+    val oldRoot = positions()
+    assertTrue("classic screens keep their inset", oldDetail.first > oldRoot.first && oldDetail.second > oldRoot.second)
   }
 
   private fun state() = stack!!.state(density!!)
