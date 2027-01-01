@@ -77,7 +77,10 @@ describe('ZoomableMediaGallery', () => {
     try {
       act(() => api.ref.current?.open([IMAGES[0]!, { ...IMAGES[1]!, shareUrl: null }], 0));
       act(() => jest.advanceTimersByTime(1000));
-      expect(api.getByLabelText('Media viewer').props.role).toBe('toolbar');
+      expect(api.getByLabelText('Media viewer').props).toMatchObject({
+        role: 'toolbar',
+        collapsable: false,
+      });
       expect(api.getByText('First')).toBeTruthy();
       expect(api.getByText('1 / 2')).toBeTruthy();
       fireEvent.press(api.getByLabelText('Hide controls'));

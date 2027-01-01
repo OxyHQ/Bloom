@@ -32,6 +32,7 @@ export function GalleryToolbar({
   return (
     <>
       <View
+        collapsable={false}
         role="toolbar"
         accessibilityLabel={name}
         pointerEvents="box-none"
