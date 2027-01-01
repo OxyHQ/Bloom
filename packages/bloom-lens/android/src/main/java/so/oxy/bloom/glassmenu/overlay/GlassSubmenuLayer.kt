@@ -135,7 +135,7 @@ internal class GlassSubmenuLayer(
     state.lensAmount = 0f
     // The glass fades out before it reaches the row (and in while opening): no thin residual shape at the row.
     state.materialProgress = ((p - GlassFadeStart) / (GlassFadeEnd - GlassFadeStart)).coerceIn(0f, 1f)
-    // The shadow follows the material: once the glass has faded out, no shadow (or edge) is left at the row.
+    // The outline fades with the material, leaving the row clear.
     state.surfaceOpacity = state.materialProgress
     state.dark = content.dark
     state.config = anchor.config

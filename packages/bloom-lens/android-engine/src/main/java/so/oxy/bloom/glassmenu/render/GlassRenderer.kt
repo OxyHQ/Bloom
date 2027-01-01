@@ -26,13 +26,10 @@ import kotlin.math.min
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class GlassRenderer(private val density: Float, private val minimumFieldStep: Float) {
   private val material = RuntimeShader(GlassMaterialShader)
-  private val shadow = RuntimeShader(GlassShadowShader)
-  private val shadowPaint = Paint().apply { shader = shadow }
-  private val shadowRect = RectF()
+  private val glassRect = RectF()
   private val foregroundRect = Rect()
-  // Where the last glass drew anything (its shadow's rect: the glass and its rim lie inside it, the material and the
-  // portal draw nothing outside the shape), and where its foreground was drawn, in window px.
-  val shadowBounds: RectF get() = shadowRect
+  // Include the moving field's smoothing and antialiasing when invalidating a frame.
+  val glassBounds: RectF get() = glassRect
   val foregroundBounds: Rect get() = foregroundRect
   private val warmPaint = Paint().apply { color = Color.WHITE }
   private val windowLimits = Rect()
@@ -82,10 +79,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.preallocate()
     texture.bindPrepared(material)
     texture.bindPrepared(portal)
-    texture.bindPrepared(shadow)
     material.setFloatUniform("surfaceOpacity", 0f)
-    shadow.setFloatUniform("surfaceOpacity", 0f)
-    canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
     val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
     val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
     warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
@@ -117,7 +111,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.update(if (active) field else null)
     bindField(material, state)
     bindField(portal, state)
-    bindField(shadow, state)
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -174,12 +167,8 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
     val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
 
-    val shadowRadius = (4f + 20f * t) * density
-    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
-    shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
-    shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
-    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-    canvas.drawRect(shadowRect, shadowPaint)
+    val reach = 9f * density + state.smoothing
+    glassRect.set(union.left - reach, union.top - reach, union.right + reach, union.bottom + reach)
 
     val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
     windowLimits.set(limits)

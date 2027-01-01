@@ -237,7 +237,7 @@ class GlassChromeView(context: Context) : FrameLayout(context) {
     // The static glass (bar container and create circle) comes from a hardware texture while the pill is dragged; the
     // texture covers the strip from the top of the static glass down, and is rendered again only when its key changes.
     val stripTopDp = max(0f, min(rest.first { it.id == "tabs" }.y0, rest.first { it.id == "fab" }.y0) - ChromeGeometry.LAYER_PAD)
-    // Whole device pixels: a fractional offset makes drawBitmap resample the texture, which blurs the rim and the shadow edges.
+    // Whole device pixels: a fractional offset makes drawBitmap resample the texture, which blurs the outline.
     val stripPx = Math.round(stripTopDp * d).toFloat()
     val stripWidthPx = Math.round(w * d)
     val stripHeightPx = Math.round(h * d) - stripPx.toInt()
