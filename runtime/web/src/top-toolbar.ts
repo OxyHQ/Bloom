@@ -207,8 +207,6 @@ export function TopToolbar(title?: Child): BloomElement {
   const leading = el('div', 'bl-top-toolbar-leading');
   const trailing = el('div', 'bl-top-toolbar-trailing');
   const heading = el('div', 'bl-top-toolbar-title');
-  heading.setAttribute('role', 'heading');
-  heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
   // Inside it the name, and under the name the second line (`.subtitle`): a status that changes ("Typing…") or a handle, which opens and closes
   // in height and is a polite live region. A change of it touches that line's text and nothing else of the bar.
@@ -238,6 +236,26 @@ export function TopToolbar(title?: Child): BloomElement {
   large.hidden = true;
   (topToolbar as BloomElement & { $large?: HTMLElement }).$large = large;
   let largeOn = false;
+  let headingLevel: number | undefined;
+  // A later presentation, heading level or large-title change must not turn
+  // a focusable chat action back into a heading. A removed action restores it.
+  function syncTitleRole() {
+    const mode = topToolbar.dataset.presentation;
+    if (heading.classList.contains('bl-top-toolbar-title-action')) {
+      heading.setAttribute('role', 'button');
+      heading.removeAttribute('aria-level');
+    } else if (mode === 'content' || mode === 'media') {
+      heading.removeAttribute('role');
+      heading.removeAttribute('aria-level');
+    } else {
+      heading.setAttribute('role', 'heading');
+      heading.setAttribute(
+        'aria-level',
+        String(headingLevel ?? (largeOn || mode === 'section' ? 2 : 1)),
+      );
+    }
+  }
+  syncTitleRole();
   // A toolbar with no title draws no large one: the content starts under the bar.
   const mirrorLarge = () => {
     if (!largeOn) return;
@@ -461,7 +479,7 @@ export function TopToolbar(title?: Child): BloomElement {
         const on = value === 'large';
         largeOn = on;
         large.hidden = !on;
-        heading.setAttribute('aria-level', on ? '2' : '1');
+        syncTitleRole();
         syncScroll();
         if (!on) {
           heading.style.removeProperty('opacity');
@@ -516,6 +534,7 @@ export function TopToolbar(title?: Child): BloomElement {
       const label = named ? (labelOrAction as Value<string | undefined>) : undefined;
       const on = action !== undefined;
       heading.classList.toggle('bl-top-toolbar-title-action', on);
+      syncTitleRole();
       text.querySelector('.bl-title-disclosure')?.remove();
       if (on) {
         const chevron = Icon(GlyphMetaChevronrightpano);
@@ -524,14 +543,12 @@ export function TopToolbar(title?: Child): BloomElement {
         text.append(chevron);
       }
       if (!on) {
-        heading.removeAttribute('role');
         heading.removeAttribute('tabindex');
         heading.removeAttribute('aria-label');
         heading.onclick = null;
         heading.onkeydown = null;
         return;
       }
-      heading.setAttribute('role', 'button');
       heading.setAttribute('tabindex', '0');
       if (label !== undefined)
         bind(label, (value) => {
@@ -551,6 +568,7 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        syncTitleRole();
         islands();
         // `section`: the toolbar of a section of the content (a feed band's "Who to follow" and its "See more", a profile section's title and
         // its "Edit"), in the flow where it is written, as SwiftUI's section header with its trailing button. It speaks for no screen, sheet,
@@ -566,8 +584,6 @@ export function TopToolbar(title?: Child): BloomElement {
           close = undefined;
           for (const node of panelControls) node.remove();
           panelControls = [];
-          heading.setAttribute('role', 'heading');
-          heading.setAttribute('aria-level', '2');
           return;
         }
         // `media`: the toolbar of a piece of media, drawn over it where it is written (a story's head over its picture: its author, its
@@ -582,8 +598,6 @@ export function TopToolbar(title?: Child): BloomElement {
           dropRootLeading();
           for (const node of panelControls) node.remove();
           panelControls = [];
-          heading.removeAttribute('role');
-          heading.removeAttribute('aria-level');
           if (closeAction) giveClose(closeAction, true);
           return;
         }
@@ -594,14 +608,6 @@ export function TopToolbar(title?: Child): BloomElement {
         // The app's own view is as tall as it is: only that one is measured.
         stopMeasuring?.();
         stopMeasuring = value === 'content' ? measureReadingEdge(topToolbar, 'top') : undefined;
-        // `content`: the bar is the app's own view (a drawer's header), not a heading: no title role, and CSS draws it across the row.
-        if (value === 'content') {
-          heading.removeAttribute('role');
-          heading.removeAttribute('aria-level');
-        } else {
-          heading.setAttribute('role', 'heading');
-          heading.setAttribute('aria-level', '1');
-        }
       }),
     scrollEdge: (v: Value<string>) =>
       bind(v, (value) => {
@@ -625,7 +631,10 @@ export function TopToolbar(title?: Child): BloomElement {
         name.style.fontWeight = String(tokens.weight[value] ?? value);
       }),
     headingLevel: (v: Value<number>) =>
-      bind(v, (value) => heading.setAttribute('aria-level', String(value))),
+      bind(v, (value) => {
+        headingLevel = value;
+        syncTitleRole();
+      }),
     search: (value: Child) => {
       const slot = el('div', 'bl-top-toolbar-search');
       insert(slot, value);

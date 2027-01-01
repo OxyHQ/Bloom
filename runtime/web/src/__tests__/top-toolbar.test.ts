@@ -30,6 +30,8 @@ import {
   m$topToolbarPlacement,
   m$headingLevel,
   m$titleAlign,
+  m$titleAction,
+  m$titleDisplay,
   m$underlay,
   m$onBack,
   m$presentation,
@@ -267,6 +269,77 @@ test("a control in the title's place takes its own press: the strip lets the poi
   );
   bar.remove();
   titled.remove();
+});
+
+test('a title that opens a chat stays a button regardless of the order of the toolbar modifiers', () => {
+  const toolbar = TopToolbar('Mira');
+  const press = jest.fn();
+  m$titleAction(toolbar, 'Open Mira', press);
+  m$presentation(toolbar, 'floating');
+  m$titleDisplay(toolbar, 'large');
+  m$headingLevel(toolbar, 3);
+  const title = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title');
+  if (!title) throw new Error('Missing title');
+  expect(title.getAttribute('role')).toBe('button');
+  expect(title.hasAttribute('aria-level')).toBe(false);
+  expect(title.getAttribute('aria-label')).toBe('Open Mira');
+  title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  expect(press).toHaveBeenCalledTimes(1);
+
+  m$titleAction(toolbar, undefined);
+  expect(title.getAttribute('role')).toBe('heading');
+  expect(title.getAttribute('aria-level')).toBe('3');
+  expect(title.hasAttribute('tabindex')).toBe(false);
+  expect(title.hasAttribute('aria-label')).toBe(false);
+  title.click();
+  expect(press).toHaveBeenCalledTimes(1);
+});
+
+test('a leading title aligns both lines without moving a centred identity', () => {
+  const toolbar = m$subtitle(m$titleAlign(TopToolbar('Inbox'), 'start'), '108 messages');
+  const text = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title-text');
+  if (!text) throw new Error('Missing title text');
+  const selector = '.bl-top-toolbar[data-title-align="start"] .bl-top-toolbar-title-text';
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  expect(text.matches(selector)).toBe(true);
+  expect(css.split(selector + ' {')[1]?.split('}')[0]).toContain('align-items: flex-start');
+  m$titleAlign(toolbar, 'center');
+  expect(text.matches(selector)).toBe(false);
+  expect(text.querySelector('.bl-top-toolbar-title-subtitle')?.textContent).toBe('108 messages');
+});
+
+test('a floating status keeps contrast behind its text without covering controls or capsules', () => {
+  const toolbar = m$presentation(m$subtitle(TopToolbar('Inbox'), '108 messages'), 'floating');
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  const selector = css.match(/([^{}]+)\{[^{}]*--bl-title-veil:\s*"";/)?.[1]?.trim();
+  if (!selector) throw new Error('Missing contrast rule for toolbar status');
+  const heading = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title');
+  if (!heading) throw new Error('Missing toolbar heading');
+  expect(heading.matches(selector)).toBe(true);
+  expect(toolbar.querySelector('.bl-top-toolbar-trailing')?.matches(selector)).toBe(false);
+  toolbar.dataset.titleAppearance = 'capsule';
+  expect(heading.matches(selector)).toBe(false);
+  delete toolbar.dataset.titleAppearance;
+  m$scrollEdge(toolbar, 'none');
+  expect(heading.matches(selector)).toBe(false);
+  m$scrollEdge(toolbar, 'auto');
+  m$subtitle(toolbar, undefined);
+  expect(heading.matches(selector)).toBe(false);
+});
+
+test('the floating status mask cannot replace the glass layer of a stacked title', () => {
+  const toolbar = m$presentation(m$subtitle(TopToolbar('Paris'), 'People'), 'floating');
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  const mask = css.match(/([^{}]+)::before\s*\{\s*content:\s*var\(--bl-title-veil/)?.[1]?.trim();
+  const text = toolbar.querySelector('.bl-top-toolbar-title-text');
+  if (!mask || !text) throw new Error('Missing title mask');
+  expect(text.matches(mask)).toBe(true);
+  toolbar.dataset.titleAppearance = 'capsule';
+  toolbar.dataset.titleLayout = 'stacked';
+  text.classList.add('bl-glass');
+  expect(text.matches(mask)).toBe(false);
+  m$subtitle(toolbar, undefined);
+  expect(text.matches(mask)).toBe(false);
 });
 
 test("a subtitle is the title's second line, in the same capsule, and the title keeps its line", async () => {
