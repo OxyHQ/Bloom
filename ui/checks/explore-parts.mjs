@@ -192,6 +192,97 @@ const open = async (width) => {
     'from lg a Map action shown only while alone is not drawn',
     !(await visible(p, '[aria-label="Map"]')),
   );
+  const centers = await p.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="favorite-controls"] .bl-button-decoration')].map(
+      (layer) => {
+        const button = layer.parentElement.getBoundingClientRect();
+        const body = layer.getBoundingClientRect();
+        return [
+          button.left + button.width / 2 - (body.left + body.width / 2),
+          button.top + button.height / 2 - (body.top + body.height / 2),
+        ];
+      },
+    ),
+  );
+  check(
+    'both a regular and a compact heart keep their fill under the outline',
+    centers.length === 2 && centers.every(([x, y]) => near(x, 0) && near(y, 0)),
+    JSON.stringify(centers),
+  );
+
+  const modeIcon = await p.locator('[data-testid="mode-icon"]').boundingBox();
+  const modeLabel = await p.getByText('Long-term', { exact: true }).boundingBox();
+  check(
+    'an 18-point mode glyph leaves room before its words',
+    modeIcon &&
+      modeLabel &&
+      near(modeIcon.width, 18) &&
+      modeIcon.x + modeIcon.width + 5 <= modeLabel.x,
+    JSON.stringify({ modeIcon, modeLabel }),
+  );
+
+  const splitState = () => p.locator('[data-testid="split-state"]').textContent();
+  const pane = (name) => p.locator(`[data-testid="${name}"]`).boundingBox();
+  const row = await pane('catalog-panels');
+  const listPane = await pane('list-area');
+  const detail = await pane('detail-area');
+  check(
+    'the catalog respects its own width after the sidebar, with room for its detail',
+    (await splitState()) === 'together' &&
+      row &&
+      listPane &&
+      detail &&
+      detail.width >= 249 &&
+      near(listPane.width, row.width - 258),
+    JSON.stringify({ row, listPane, detail }),
+  );
+  await p.getByText('Resize catalog', { exact: true }).click();
+  await p.waitForTimeout(300);
+  const small = await pane('catalog-panels');
+  const alone = await pane('list-area');
+  check(
+    'a narrower catalog gives the selected pane all the room',
+    (await splitState()) === 'one' &&
+      small &&
+      alone &&
+      near(alone.width, small.width) &&
+      !(await pane('detail-area')),
+    JSON.stringify({ small, alone }),
+  );
+  await p.getByText('Resize catalog', { exact: true }).click();
+  await p.waitForTimeout(300);
+  const restored = await pane('list-area');
+  check(
+    'the two panes return at the same width when the shell expands',
+    (await splitState()) === 'together' &&
+      listPane &&
+      restored &&
+      near(restored.width, listPane.width),
+    JSON.stringify(restored),
+  );
+  await p.getByText('Frame results', { exact: true }).click();
+  await p.waitForTimeout(500);
+  const docked = await p.evaluate(() => {
+    const row = document.querySelector('[data-bl-id="app-shell-row"]');
+    const main = row?.querySelector('[data-bl-id="app-shell-main"]');
+    const nav = row?.querySelector('[data-bl-id="app-shell-column"]');
+    if (!row || !main || !nav) return null;
+    return {
+      width: row.clientWidth,
+      main: main.getBoundingClientRect().width,
+      nav: nav.getBoundingClientRect().width,
+      right: main.getBoundingClientRect().right,
+    };
+  });
+  check(
+    'the bounded framed workspace fits beside its docked sidebar',
+    docked &&
+      docked.nav > 0 &&
+      docked.main > 600 &&
+      docked.main + docked.nav <= docked.width + 1 &&
+      docked.right <= docked.width + 1,
+    JSON.stringify(docked),
+  );
   check('no page errors (wide)', logs.length === 0, logs.join(' | '));
 }
 

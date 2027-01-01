@@ -1,12 +1,53 @@
 import AppShell
 import Bloom
 import CategoryBar
+import Listing
+import Sidebar
 
 // Explore's parts' browser check (explore-parts.mjs): a results screen with the kinds of home as a CategoryBar and a Filters button after
 // it, and a Map action shown only while its panel is alone, in a shell with a sidebar and no bar, as Homiio's, so the main panel's foot
 // is what draws the action (a shell of the screen alone, with no sidebar or context, draws the screen bare and no foot).
 public enum Route: Routable {
   case results
+}
+
+struct LayoutChecks: View {
+  @State private var tight = false
+  @State private var saved = false
+  @State private var split = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .none) {
+        Text("A home").grow()
+        ListingFavoriteButton(favorite: saved, onFavoriteChange: { value in saved = value })
+        ListingFavoriteButton(favorite: !saved, onFavoriteChange: { value in saved = !value }, compact: true)
+      }
+      .frame(width: .full)
+      .testID("favorite-controls")
+      SidebarSegmentedModes(
+        modes: [
+          SidebarMode(id: "rent", label: "Long-term", icon: { size in Icon(.home).size(size).testID("mode-icon") }),
+          SidebarMode(id: "stay", label: "Holiday", icon: { size in Icon(.calendar).size(size) }),
+        ],
+        value: "rent", label: "Offer", collapsed: false, onChange: { _ in },
+      )
+      .frame(width: "224")
+      Button(Text("Resize catalog")).onPress { tight = !tight }
+      Text(split ? "together" : "one").testID("split-state")
+      AppShellPanels(
+        id: "catalog",
+        width: 580.0, minWidth: 250.0, maxWidth: 900.0, detailMinWidth: 250.0,
+        collapseWhenTight: true,
+        onSplitChange: { value in split = value },
+        list: { Text("List").frame(width: .full).testID("list-area") },
+        detail: { Text("Detail").frame(width: .full).testID("detail-area") },
+      )
+      .frame(width: .full, height: "64", maxWidth: tight ? 440.0 : 620.0)
+      .testID("catalog-panels")
+    }
+    .frame(width: .full)
+  }
 }
 
 struct Results: View {
@@ -38,6 +79,7 @@ struct Results: View {
         Text("kind: \(kind ?? "none")").testID("kind")
         Button(Text("Choose none")).onPress { kind = none }
         Text("pressed: \(pressed)").testID("pressed")
+        LayoutChecks()
         for i in 0..<30 { Text("Home \(i)").frame(width: .full) }
       }
       .padding(.all, .lg)
@@ -47,11 +89,16 @@ struct Results: View {
 
 public struct App: View {
   @State private var open = false
+  @State private var framed = false
   public var body: some View {
     AppShell(
+      style: .docked,
+      presentation: framed ? .framed : .flat,
+      scroll: framed ? .bounded : .document,
       sidebar: VStack(alignment: .leading, spacing: .sm) {
         Text("Explore")
         Text("Saved")
+        Button("Frame results").onPress { framed = !framed }
       }.padding(.all, .lg),
       main: NavigationStack(root: Route.results) {
         _ in
