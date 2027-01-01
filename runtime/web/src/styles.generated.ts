@@ -2105,7 +2105,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-card-outline{border-width:1px}
 .bl-card-plain{background:transparent}
 .bl-card-clipped{overflow:hidden}
-.bl-card-panel.bl-card-clipped{overflow:clip}
+.bl-card-clipped:where(.bl-card-panel){overflow:clip}
 .bl-card[data-elevation=none]{box-shadow:none}
 .bl-card[data-elevation=s]{box-shadow:inset 0 0 0 1px var(--surface-hairline)}
 .bl-card[data-elevation=m]{box-shadow:inset 0 0 0 1px var(--surface-hairline)}

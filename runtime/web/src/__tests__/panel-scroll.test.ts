@@ -13,7 +13,7 @@ import {
   VStack,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
-import { parseSheet, resolve } from './cascade';
+import { matching, parseSheet, resolve } from './cascade';
 
 const rules = parseSheet(STYLESHEET);
 
@@ -56,4 +56,16 @@ test('a rounded reader panel does not trap sticky children in a hidden scroll bo
   const card = document.createElement('div');
   card.className = 'bl-card bl-card-panel bl-card-clipped';
   expect(resolve(rules, card, 'overflow')).toBe('clip');
+});
+
+test('a deck card owns the vertical scroll even when it clips its rounded corners', () => {
+  const part = document.createElement('div');
+  part.className = 'bl-deck-part bl-card bl-card-panel bl-card-clipped';
+  // Shorthand overflow also sets overflow-y. Check the declaration that
+  // actually wins after specificity, including both forms of the property.
+  const winner = matching(rules, part)
+    .map(({ rule }) => rule.decls.get('overflow-y') ?? rule.decls.get('overflow'))
+    .filter(Boolean)
+    .pop();
+  expect(winner).toBe('auto');
 });

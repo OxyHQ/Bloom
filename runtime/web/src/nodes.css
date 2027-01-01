@@ -5037,8 +5037,10 @@ html.bl-root-chat > body {
   overflow: hidden;
 }
 /* A panel rounds its content without becoming the nearest scroll box.
-   In a compact reader the sticky toolbars must follow the reveal pane. */
-.bl-card-panel.bl-card-clipped {
+   In a compact reader the sticky toolbars must follow the reveal pane.
+   Keep the same specificity as .bl-card-clipped so a scroll owner such
+   as .bl-deck-part can still provide its own overflow-y below. */
+.bl-card-clipped:where(.bl-card-panel) {
   overflow: clip;
 }
 .bl-card[data-elevation="none"] {
