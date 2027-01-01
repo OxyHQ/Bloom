@@ -36,6 +36,38 @@ fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
 }
 
 #[test]
+fn sibling_effects_run_in_their_own_branch_once_in_source_order() {
+    let source = r#"public struct Reader: View {
+  let item: String?
+  func record(_ activity: String) {}
+  public var body: some View {
+    if let opened = item {
+      Text(opened)
+        .task(id: opened) { record("read") }
+        .onChange(of: opened) { _, _ in record("changed") }
+        .task(id: opened) { record("reply") }
+        .frame(width: .full)
+      Text("actions")
+    } else {
+      Text("empty").task { record("emptyTask") }
+      Text("footer")
+    }
+  }
+}"#;
+    let out = compile(source, "Reader.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert_eq!(js.matches("$task(async").count(), 3, "{js}");
+    assert_eq!(js.matches("$onChange<string>(").count(), 1, "{js}");
+    let branch = js.find("$switch(").expect("the arms");
+    let read = js.find("\"read\"").expect("the first task");
+    let changed = js.find("\"changed\"").expect("the change");
+    let reply = js.find("\"reply\"").expect("the second task");
+    let empty = js.find("\"emptyTask\"").expect("the other arm");
+    assert!(branch < read && read < changed && changed < reply && reply < empty, "{js}");
+}
+
+#[test]
 fn a_supplied_view_tracks_its_prop_inside_a_row() {
     let source = r#"public struct Preferences: View {
       let control: View

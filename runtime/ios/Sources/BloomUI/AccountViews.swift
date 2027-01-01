@@ -4,6 +4,21 @@
 import Bloom
 import SwiftUI
 
+/// The identity boundary shared by PerAccount and app-owned readers.
+public struct Keyed<Content: View>: View {
+  let identity: String
+  let content: () -> Content
+
+  public init(identity: String, @ViewBuilder content: @escaping () -> Content) {
+    self.identity = identity
+    self.content = content
+  }
+
+  public var body: some View {
+    Group { content() }.id(identity)
+  }
+}
+
 /// What `content` is, drawn for the account in front (`AccountScope.shared.key`): another account in front makes it again, its
 /// `@State` fresh and its tasks cancelled, so nothing a screen read or held as one account is drawn for another. The stack it is in
 /// keeps its place (a screen pushed stays pushed, as the same screen of the new account).
@@ -17,8 +32,7 @@ public struct PerAccount<Content: View>: View {
   }
 
   public var body: some View {
-    // Keyed by the account: a new key is a new view, made from nothing (`$each` on the web, Compose's `key` on Android).
-    Group { content() }.id(AccountScope.shared.key)
+    Keyed(identity: AccountScope.shared.key, content: content)
   }
 }
 #endif

@@ -1874,6 +1874,15 @@ is a problem naming it).
 
 ## 8. Effects, tasks and concurrency
 
+When a body or a conditional branch has several root views, each root's
+`.task` and `.onChange` modifiers run in source order. A sibling after the
+modified view does not replace those effects. A branch owns its effects
+only while it is active.
+
+`Keyed(identity: draft.id) { Editor(draft: draft) }` gives a subtree the
+lifetime of one item. Changing that key ends the previous subtree's tasks
+and resets its local state. A layout change with the same key preserves it.
+
 **`await` covers what follows it** (Swift's). At an expression's start, `await` covers the operators
 to its right: `await one() + two() * 3` awaits both calls, each where it is (`(await one()) +
 ((await two()) * 3)`). To the right of an operator it covers its operand only (`1 + (await two())`).

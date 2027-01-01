@@ -5687,8 +5687,15 @@ A request of a client that belongs to an account (`HTTPClient.scoped()`) once an
 
 ## AccountViews
 
-Bloom (views): `PerAccount`, what a screen is, drawn for the account in front (`AccountScope`, AccountScope.bloom). A file of its
-own, so the view-free modules that read the account in front (HTTP's scoped clients) reach no view.
+A view's lifetime, by key or by account. Keep views out of the modules that only need scoped clients.
+
+### `struct Keyed: View`
+
+Recreate a subtree when its identity changes. The old subtree's tasks end with it. While the identity stays the same, updates preserve the child's local state and focus. Use a stable content key, never a size or list position. The parent and its navigation stay mounted.  Keyed(identity: draft.id) { DraftEditor(draft: draft) }
+
+- `let identity: String`
+- `let content: View`
+- `var body: some View`
 
 ### `struct PerAccount: View`
 
