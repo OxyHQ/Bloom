@@ -30,7 +30,9 @@ it('fills the native overlay instead of retaining side width or detached-sheet b
   );
   const panel = getByTestId('history');
   const style = StyleSheet.flatten(panel.props.style);
-  expect(style.width).toBe(375);
+  // Yoga must fill the rotating root even before JS receives new window metrics.
+  expect(style.width).toBe('100%');
+  expect(style.borderRadius).toBe(0);
   expect(style.top).toBe(0);
   expect(style.bottom).toBe(0);
   expect(panel.props.accessibilityViewIsModal).toBe(true);

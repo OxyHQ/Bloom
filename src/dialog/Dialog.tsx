@@ -774,14 +774,16 @@ function SideSheet({
       top: insetTop,
       bottom: insetBottom,
       [anchorKey]: anchorInset,
-      width: sideWidth,
-      ...surfaceStyle(SURFACE_SHAPES.dialog),
+      // Let Yoga follow the overlay during rotation. JS can still hold the
+      // portrait width on the first landscape frame (and vice versa).
+      width: fullscreen ? '100%' : sideWidth,
+      ...(fullscreen ? { borderRadius: 0 } : surfaceStyle(SURFACE_SHAPES.dialog)),
     }),
-    [insetTop, insetBottom, anchorKey, anchorInset, sideWidth],
+    [insetTop, insetBottom, anchorKey, anchorInset, sideWidth, fullscreen],
   );
 
   const customPanel = StyleSheet.flatten([panelStyle, style]);
-  const panelRadius = customPanel?.borderRadius ?? SURFACE_SHAPES.dialog.radius;
+  const panelRadius = customPanel?.borderRadius ?? (fullscreen ? 0 : SURFACE_SHAPES.dialog.radius);
   const material = resolveSurfaceMaterial({
     fill: String(customPanel?.backgroundColor ?? theme.colors.background),
     parentFill: theme.colors.background,
@@ -853,7 +855,7 @@ function SideSheet({
             {presentation !== 'custom' && surfaceMaterial !== 'flat' && (
               <SurfacePaint
                 floating
-                rim={!hasOverlayBorder(customPanel)}
+                rim={!fullscreen && !hasOverlayBorder(customPanel)}
                 fill={paintFill}
                 shape={{ curve: SURFACE_SHAPES.dialog.curve }}
                 radius={panelRadius}

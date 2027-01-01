@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
-import React, { act } from 'react';
+import type React from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 let mockWidth = 1000;
 let mockHeight = 800;
@@ -89,6 +90,8 @@ it('owns viewport geometry and preserves the modal, draft and focus through resp
   expect(getComputedStyle(panel).height).toBe('100%');
   expect(getComputedStyle(panel).maxHeight).toBe('100%');
   expect(getComputedStyle(panel).maxWidth).toBe('');
+  expect(getComputedStyle(panel).borderTopLeftRadius).toBe('0px');
+  expect(getComputedStyle(panel).borderTopWidth).toBe('0px');
   const input = panel.querySelector('input')!;
   input.value = 'Keep this query';
   input.focus();

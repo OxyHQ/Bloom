@@ -49,3 +49,35 @@ web the left and right arrows use the same direction even in RTL languages.
 The controls take their language and direction from Bloom and use a dark
 monochrome palette over the picture. `labels` lets an app override individual
 phrases. Keep the rest of the page in its own theme.
+
+## Moving the picture to a native window
+
+Use `renderSurface` when switching between inline and full-screen parents.
+Keep `VideoControls` and the decoder mounted for the playback session. In the
+callback, render one copy of the picture and the supplied overlay together.
+The sleep timer, cancelled Up Next prompt and remaining countdown then
+survive opening the dialog and going back.
+
+`VideoFullscreen` uses Bloom's full-screen Dialog and restores the system bars
+when dismissed. Pass the real picture ratio when the track metadata arrives.
+If the app supports rotation, it can supply its `expo-screen-orientation`
+module as `orientation`. A wide picture requests landscape until dismissal
+and restores the original lock. Square and portrait videos follow the host.
+For the web use the browser fullscreen API on the existing container.
+
+```tsx
+<VideoControls
+  {...controls}
+  fullscreen={expanded}
+  onFullscreenChange={setExpanded}
+  renderSurface={(overlay) => {
+    const surface = <View style={{ flex: 1 }}>{picture}{overlay}</View>;
+    if (!expanded) return surface;
+    return (
+      <VideoFullscreen aspectRatio={ratio} orientation={orientation} onClose={() => setExpanded(false)}>
+        {surface}
+      </VideoFullscreen>
+    );
+  }}
+/>
+```

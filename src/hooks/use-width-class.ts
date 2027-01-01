@@ -90,7 +90,8 @@ export function useMeasuredSizeClass(
   read: () => { width: number; height: number } | null;
 } {
   const store = useRef<MeasuredStore | null>(null);
-  if (store.current === null) store.current = { size: null, listeners: new Set() };
+  if (store.current === null)
+    store.current = { size: null, windowWide: false, listeners: new Set() };
   const own = store.current;
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -106,7 +107,13 @@ export function useMeasuredSizeClass(
   // Both axes' classes in one snapshot, compared by value.
   const snapshot = () => {
     const size = own.size ?? Dimensions.get('window');
-    return `${quantizeWidth(size.width, widthThresholds)} ${quantizeWidth(size.height, heightThresholds)}`;
+    // Android delivers the smaller window before the next layout after
+    // rotation. A full-width shell cannot keep its previous wider tier.
+    // Embedded panels and scrollable canvases still own their measurements.
+    const width = own.windowWide
+      ? Math.min(size.width, Dimensions.get('window').width)
+      : size.width;
+    return `${quantizeWidth(width, widthThresholds)} ${quantizeWidth(size.height, heightThresholds)}`;
   };
   const classes = useSyncExternalStore(
     subscribe,
@@ -116,8 +123,14 @@ export function useMeasuredSizeClass(
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const { width, height } = event.nativeEvent.layout;
-      if (own.size?.width === width && own.size.height === height) return;
+      const window = Dimensions.get('window');
+      const windowWide =
+        Platform.OS !== 'web' &&
+        Math.round(width * window.scale) === Math.round(window.width * window.scale);
+      if (own.size?.width === width && own.size.height === height && own.windowWide === windowWide)
+        return;
       own.size = { width, height };
+      own.windowWide = windowWide;
       for (const listener of own.listeners) listener();
     },
     [own],
@@ -129,6 +142,7 @@ export function useMeasuredSizeClass(
 
 const NONE: readonly number[] = [];
 interface MeasuredStore {
+  windowWide: boolean;
   size: { width: number; height: number } | null;
   listeners: Set<() => void>;
 }
