@@ -102,7 +102,8 @@ export function BottomBarBase({
   const minimize = useMinimizeState();
   const progress = minimizeProgress ?? minimize.progress;
   const reducedMotion = usePrefersReducedMotion();
-  const dock = actionBehavior === 'dock' && action != null;
+  const dockMode = actionBehavior === 'dock';
+  const dock = dockMode && action != null;
   const adaptiveAction = actionSizing === 'adaptive' && !dock;
   const [searchActive, setSearchActive] = useState(false);
   const fillAction = actionSizing === 'fill' || (adaptiveAction && searchActive);
@@ -133,9 +134,12 @@ export function BottomBarBase({
     navigationVisibility !== 'never' &&
     (navigationVisibility !== 'compact' || sizeClass < BREAKPOINTS.md) &&
     !(dock && keyboardVisible);
-  const present = action != null || (showNavigation && items.length > 0);
+  const navigationVisible = showNavigation && items.length > 0;
+  const present = action != null || navigationVisible;
   const selected = items.some((item) => item.name === value);
-  const dockNavigation = dock && showNavigation && items.length > 0;
+  // A dock can show navigation while its editor is still loading. Keep that
+  // visible row at full presence so a fast focus never reverses a false entrance.
+  const dockNavigation = dockMode && navigationVisible;
   // This is semantic visibility, separate from the scroll folding signal. It
   // releases the navigation footprint continuously while a natural-height
   // editor expands, instead of dropping its entire reserved row in one commit.
@@ -151,7 +155,7 @@ export function BottomBarBase({
         });
   }, [dockNavigation, reducedMotion, navigationPresence]);
   const navigationPresenceStyle: WebCssStyle | undefined =
-    dock && IS_WEB
+    dockMode && IS_WEB
       ? {
           [DOCK_PRESENCE]: dockNavigation ? '1' : '0',
           transitionProperty: DOCK_PRESENCE,

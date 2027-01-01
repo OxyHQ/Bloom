@@ -34,6 +34,42 @@ function Item({ item }: TabBarButtonProps) {
   );
 }
 
+it('does not animate visible navigation in a second time when an editor arrives', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const props = {
+    Navigation,
+    Item,
+    Blur: () => null,
+    actionBehavior: 'dock' as const,
+    items: [{ name: 'home', label: 'Home', icon: null }],
+    value: 'home',
+    onValueChange: () => {},
+    testID: 'reply',
+  };
+  const row = () => host.querySelector<HTMLElement>('[data-testid="reply-row"]');
+  const presence = () => row()?.style.getPropertyValue('--bloom-dock-navigation-presence');
+  try {
+    await act(async () => root.render(<BottomBarBase {...props} />));
+    const navigationRow = row();
+    expect(presence()).toBe('1');
+
+    const editor = <textarea aria-label="Reply" />;
+    await act(async () => root.render(<BottomBarBase {...props} action={editor} />));
+    expect(row()).toBe(navigationRow);
+    expect(presence()).toBe('1');
+
+    await act(async () =>
+      root.render(<BottomBarBase {...props} action={editor} navigationVisibility="never" />),
+    );
+    expect(presence()).toBe('0');
+    await act(async () => root.render(<BottomBarBase {...props} action={editor} />));
+    expect(presence()).toBe('1');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it('recovers the intrinsic action after a hidden desktop frame and follows a changed action label', async () => {
   const original = globalThis.ResizeObserver;
   const observers = new Set<{ callback: ResizeObserverCallback; nodes: Set<Element> }>();
