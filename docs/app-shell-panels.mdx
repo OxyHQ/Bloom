@@ -181,6 +181,13 @@ A compact window uses the app's own tabs or folder picker in the available
 pane. The automatic fold keeps the previous manual choice. Keep the row in
 the same view when a window crosses a breakpoint so the choice survives.
 
+An inspector owns its scroll area, including when it replaces the reader on a phone.
+Pass `ThreadInspector(scrollID: …)` a stable key for the person, group or item being
+inspected. Navigating inside the panel starts the new item at the top. Keep the
+same key while updating a picture, loading the rest of the profile or resizing
+a column so those updates leave the reading position alone. The content builder
+supplies only the body. The inspector supplies the toolbar and the scroller.
+
 When showing an inspector, use `threadListFitsWithInspector(navigation: true)`
 to determine whether all three panes fit beside the rail. The sidebar expands
 only when there is enough room for the reader as well. Pass `navigation`

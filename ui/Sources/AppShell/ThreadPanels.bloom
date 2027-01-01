@@ -12,6 +12,9 @@ public struct ThreadInspector {
   public let closeLabel: String
   public let isPresented: Bool
   public let onClose: () -> Void
+  /// Use a stable identity when the panel can move from one item to another.
+  /// A new item starts at the top without replacing either toolbar or the reader.
+  public var scrollID: String = ""
   public let content: () -> View
 }
 
@@ -155,9 +158,13 @@ struct ThreadInformation: View {
 
   var body: some View {
     ShellPanel {
-      ScrollView { info.content() }
-      .role(.region)
-      .label(info.title)
+      Keyed(identity: info.scrollID) {
+        ScrollView { info.content() }
+        .role(.region)
+        .label(info.title)
+        .frame(width: .full, height: .full)
+      }
+      .screenScroll(.content)
       .topToolbar(
         TopToolbar(info.title)
           .titleAlign(.center)

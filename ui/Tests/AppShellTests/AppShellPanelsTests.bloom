@@ -37,3 +37,16 @@ test("a narrower workspace leaves room for the reader and does not erase the dra
   #expect(widths.width(panel.id, 380.0, panel.minWidth, panel.limit(720.0)) == 368.0)
   #expect(widths.width(panel.id, 380.0, panel.minWidth, panel.limit(960.0)) == 445.0)
 }
+
+test("an inspector can change subjects even when both share one toolbar title") {
+  let first = ThreadInspector(
+    title: "Information", closeLabel: "Back", isPresented: true,
+    onClose: {}, content: { Text("First") },
+  )
+  let second = ThreadInspector(
+    title: first.title, closeLabel: first.closeLabel, isPresented: true,
+    onClose: {}, scrollID: "person/2", content: { Text("Second") },
+  )
+  #expect(first.scrollID == "")
+  #expect(second.scrollID == "person/2")
+}
