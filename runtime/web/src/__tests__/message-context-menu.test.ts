@@ -1,6 +1,16 @@
 /** @jest-environment jsdom */
 
-import { $r, $signal, m$label, m$presented, MessageContextMenu, mount, Text } from '../index';
+import {
+  $provide,
+  $r,
+  $signal,
+  defineEnvironment,
+  m$label,
+  m$presented,
+  MessageContextMenu,
+  mount,
+  Text,
+} from '../index';
 import { reactionMetrics, selectionOrigin } from '../message-context-menu';
 
 test('a wider message never stretches reaction buttons or adds empty margins', () => {
@@ -41,6 +51,40 @@ const flush = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
+
+test('a later menu presentation inherits the row’s adaptive controls and keeps the local opt-out', async () => {
+  const adaptive = defineEnvironment('adaptiveControls', false);
+  const [enabled, change] = $signal(true);
+  const dispose = mount(
+    () =>
+      $provide([[adaptive, enabled]], () =>
+        MessageContextMenu(Text('Hello'), [{ label: 'Reply', onPress: jest.fn() }], {
+          label: 'Actions',
+          reactions: ['❤️', '👍'],
+          onReact: jest.fn(),
+        }),
+      ),
+    document.body,
+  );
+  try {
+    const anchor = document.querySelector<HTMLElement>('.bl-message-context');
+    if (!anchor) throw new Error('Missing message');
+    key(anchor, 'F10', true);
+    await flush();
+    const menu = openPanel();
+    if (!menu) throw new Error('Missing message menu');
+    const reactions = menu.querySelectorAll('.bl-message-choices button');
+    expect(reactions).toHaveLength(2);
+    for (const button of reactions)
+      expect(button.hasAttribute('data-adaptive-controls')).toBe(true);
+    change(false);
+    await flush();
+    for (const button of reactions)
+      expect(button.hasAttribute('data-adaptive-controls')).toBe(false);
+  } finally {
+    dispose();
+  }
+});
 
 function fixture(initial = false) {
   const [visible, setVisible] = $signal(initial);
