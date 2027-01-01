@@ -2,7 +2,13 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import type { SharedValue } from 'react-native-reanimated';
-import { HeaderDockProvider, StickySection, useTopEdgeInset, useHeaderDockInset } from '../layout';
+import {
+  FloatingSection,
+  HeaderDockProvider,
+  StickySection,
+  useTopEdgeInset,
+  useHeaderDockInset,
+} from '../layout';
 import { useHeaderDockContext } from '../layout/header-dock';
 import { PageHeader } from '../page-header';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -39,6 +45,9 @@ function frame(placement: 'inline' | 'overlap' = 'overlap', section = true) {
               <Text>Posts</Text>
             </StickySection>
           )}
+          <FloatingSection testID="updates">
+            <Text>New</Text>
+          </FloatingSection>
           <Probe />
         </HeaderDockProvider>
       </SurfaceLevelProvider>
@@ -48,6 +57,55 @@ function frame(placement: 'inline' | 'overlap' = 'overlap', section = true) {
 afterEach(() => {
   position.value = 0;
 });
+it('keeps overlay actions below the measured strip without adding that strip to the list inset', () => {
+  const tree = render(frame());
+  const top = () => resolvedStyle(tree.getByTestId('updates').props.style).top;
+  const resize = (id: string, height: number) =>
+    fireEvent(tree.getByTestId(id), 'layout', {
+      nativeEvent: { layout: { height, width: 390, x: 0, y: 0 } },
+    });
+  resize('header', 88);
+  expect(top()).toBe(96);
+  resize('tabs', 38);
+  expect(top()).toBe(134);
+  expect(tree.getByTestId('list-inset').props.children).toBe(88);
+  resize('tabs', 0);
+  expect(top()).toBe(96);
+  resize('tabs', 50);
+  expect(top()).toBe(146);
+  tree.rerender(frame('overlap', false));
+  expect(top()).toBe(96);
+});
+
+it('keeps one claim while a native sticky clone and its cell share the edge', () => {
+  const panel = (clone: boolean) => (
+    <BloomThemeProvider fonts={false}>
+      <HeaderDockProvider>
+        <StickySection testID="cell" offset={24}>
+          <Text>Tab</Text>
+        </StickySection>
+        {clone && (
+          <StickySection testID="clone" offset={24}>
+            <Text>Tab</Text>
+          </StickySection>
+        )}
+        <FloatingSection inset={51} gap={4} testID="over">
+          <Text>New</Text>
+        </FloatingSection>
+      </HeaderDockProvider>
+    </BloomThemeProvider>
+  );
+  const tree = render(panel(true));
+  const top = () => resolvedStyle(tree.getByTestId('over').props.style).top;
+  for (const id of ['cell', 'clone'])
+    fireEvent(tree.getByTestId(id), 'layout', {
+      nativeEvent: { layout: { width: 370, height: 48, x: 0, y: 0 } },
+    });
+  expect(top()).toBe(103);
+  tree.rerender(panel(false));
+  expect(top()).toBe(103);
+});
+
 it('withdraws measured header height from flow and publishes it for native list offsets', () => {
   const tree = render(frame());
   fireEvent(tree.getByTestId('header'), 'layout', {
