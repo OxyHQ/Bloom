@@ -320,6 +320,15 @@ renders one panel for an error and two for results.
 
 `canvas` hosts no panels: the screen is the canvas.
 
+### Footers inside a panel
+
+Pass a footer on the leaf panel that renders the route. A native screen normally
+reserves space above it. For a fading call to action such as `BottomPromo`,
+set `bottomBarPlacement` to `'overlay'` on the same panel. The list then scrolls
+behind the fade and clears the full measured footer at the end. A screen with
+its own bottom bar can choose its placement independently. Fixed screens keep
+the inset and web keeps its existing floating footer.
+
 ## Pinned slots
 
 `topBar`, `bottomBar` and `floatingAction` exist so that **nothing in a

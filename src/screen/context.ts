@@ -91,6 +91,7 @@ export interface ScreenHostValue {
   headerActions?: ReactNode;
   /** Panel chrome appended once below the route Screen footer. */
   bottomBar?: ReactNode;
+  bottomBarPlacement?: 'inset' | 'overlay';
   /** The active screen's colour (a preset or an exact seed), for the panel or shell hosting it. */
   claimColor?: (color: ProfileColor) => () => void;
   navigation?: { canGoBack: boolean; canGoForward: boolean; back(): void; forward(): void };
