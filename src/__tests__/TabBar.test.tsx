@@ -572,3 +572,43 @@ it('expanding a local screen bar also resets its scroll target', () => {
   expect(progress.value).toBe(0);
   expect(target.value).toBe(0);
 });
+
+it('keeps the focused tab accessible as the bar folds and expands before selecting', () => {
+  const progress = { value: 0 } as NonNullable<
+    React.ComponentProps<typeof TabBar>['minimizeProgress']
+  >;
+  const select = jest.fn();
+  const bar = (activeIndex: number) => (
+    <BloomThemeProvider>
+      <TabBar
+        embedded
+        minimizeBehavior="active"
+        minimizeProgress={progress}
+        activeIndex={activeIndex}
+        onIndexChange={select}
+      >
+        {ITEMS.map((item, index) => (
+          <TabBarButton key={item.name} item={item} index={index} />
+        ))}
+      </TabBar>
+    </BloomThemeProvider>
+  );
+  const view = render(bar(0));
+  expect(view.getByLabelText('Search')).toBeTruthy();
+  progress.value = 1;
+  view.rerender(bar(0));
+  expect(view.queryByLabelText('Search')).toBeNull();
+  view.rerender(bar(1));
+  expect(view.queryByLabelText('Home')).toBeNull();
+  fireEvent(view.getByLabelText('Search'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'activate' },
+  });
+  expect(progress.value).toBe(0);
+  expect(select).not.toHaveBeenCalled();
+  view.rerender(bar(1));
+  fireEvent(view.getByLabelText('Home'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'activate' },
+  });
+  expect(select).toHaveBeenCalledTimes(1);
+  expect(select).toHaveBeenCalledWith(0);
+});
