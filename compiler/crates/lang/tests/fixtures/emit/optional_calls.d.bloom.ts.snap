@@ -1,1 +1,0 @@
-export declare function pages(data: { pages: readonly (readonly string[])[] } | undefined | null): readonly string[];

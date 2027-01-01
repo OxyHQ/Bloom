@@ -1,3 +1,0 @@
-/// True inside the floating bottom toolbar of a ShellPanel. Compound controls
-/// use the same spacing and alignment as the neighbouring islands.
-public let inPanelToolbar = EnvironmentKey("inPanelToolbar", default: false)

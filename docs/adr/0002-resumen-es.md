@@ -1,3 +1,5 @@
+> Decisión histórica. Sustituida por [la vuelta a React y Expo](0005-react-and-expo.md).
+
 # Bloom 2.0: un lenguaje al nivel de Swift, con sus propias herramientas
 
 Aprobada el 2026-11-26. El detalle está en
@@ -120,7 +122,7 @@ struct PostRow: View, Equatable {
 
   var body: some View {
     HStack(alignment: .top, spacing: .sm) {
-      Avatar(post.author.avatar, { name: post.author.name }).size(.md)
+      Avatar(post.author.avatar).size(.md)
       VStack(alignment: .leading, spacing: .xs) {
         HStack(spacing: .xs) {
           Text(post.author.name).weight(.semibold).lineLimit(1)

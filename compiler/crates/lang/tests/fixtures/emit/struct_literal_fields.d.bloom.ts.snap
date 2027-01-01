@@ -1,9 +1,0 @@
-export interface Counter {
-  count: number;
-  ratio: number;
-  title: string;
-  on: boolean;
-  offset: number;
-}
-export declare function Counter$$default$title(): string;
-export declare function make(): number;

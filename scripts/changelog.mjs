@@ -10,10 +10,9 @@
  * A fragment is `changes/<topic>.md`:
  *
  *   ---
- *   package: '@oxy.so/bloom-language'
+ *   package: '@oxy.so/bloom-text'
  *   bump: minor
  *   section: Added
- *   existing: unchanged
  *   ---
  *
  *   - `.ownScreen()`: a `screen()` branch that is a surface of its own …
@@ -22,20 +21,6 @@
  * or major); `section` is the CHANGELOG heading it goes under. The body is one
  * or more list items, written as the CHANGELOG reads them.
  *
- * `existing` says whether what apps already see changes without them doing
- * anything (`changed`) or not (`unchanged`): new behaviour lands beside the old.
- * A pull request that touches `runtime/`, `ui/` or `stdlib/` may say `changed`
- * only with `opt-in: <the new modifier, parameter or mode apps use to get it>`
- * or, for a change that is global by design and that the owner approved,
- * `approved: <who approved it, and why it is global>` (the send glyph everywhere,
- * pushed screens keeping their tabs: faking an opt-in for those would be
- * dishonest). Its `Changed` or `Breaking` fragment must say `changed`. Every
- * fragment a pull request adds or edits names `existing`; older ones (written
- * before the field) are still read. An app's Bloom pin pull request lists each
- * `approved:` change and holds for a person (OxyHQ/oxy bloom-pin.yml). The
- * release compiles only the body: no field reaches a CHANGELOG.md. Why: Bloom#2066 changed the existing bottom bar in
- * place and broke mention.org's mobile bottom bar (fixed by Bloom#2089).
- *
  * Usage:
  *   node scripts/changelog.mjs plan            each package's fragments and the version they ask for
  *   node scripts/changelog.mjs release [package...]
@@ -43,10 +28,8 @@
  *                                              version (bump the versions first) and delete them; with
  *                                              packages named, only theirs (the others stay pending)
  *   node scripts/changelog.mjs check [--base <rev>]
- *                                              CI: every fragment is well formed, every fragment
- *                                              added or edited since <rev> (default HEAD^1) names
- *                                              `existing` (and `opt-in` or `approved` where the rule above asks),
- *                                              and a CHANGELOG.md changes since <rev> only with its
+ *                                              CI: every fragment is well formed, and a CHANGELOG.md
+ *                                              changes since <rev> (default HEAD^1) only with its
  *                                              package's version, that is, in a release, or by
  *                                              only removing lines (an entry moved to a fragment)
  *
@@ -72,28 +55,15 @@ export const SECTIONS = [
   'Fixed',
 ];
 
-/** What a fragment says of what apps already see (`existing:`). */
-export const EXISTING = ['unchanged', 'changed'];
-
-/** The paths whose change reaches what apps already see: a `changed` fragment there names its `opt-in`. */
-export const APP_FACING = ['runtime/', 'ui/', 'stdlib/'];
-
-const FIELDS = ['package', 'bump', 'section', 'existing', 'opt-in', 'approved'];
-/**
- * Who may approve a change apps already see, and when: the owner or the coordinator, then a date and why
- * (`the owner, 2026-12-14: one send glyph in every app`, `coordinator, 2026-12-20: …`). Why: fragments named an app's lead (an
- * agent) as their approver, and a pin pull request holds an `approved:` change for a person on the strength of that line.
- */
-export const APPROVER = /^(the )?(owner|coordinator), \d{4}-\d{2}-\d{2}: \S/;
-
 export const FRAGMENTS_DIR = 'changes';
 const CHANGELOG = 'CHANGELOG.md';
 const VERSION_HEADING = /^## (\d+\.\d+\.\d+)\s*$/m;
 
 /**
- * The packages a fragment can name: every published workspace of the root package.json (not a
- * private one, not the compiler's platform packages, which follow the compiler and keep no
- * CHANGELOG). Name -> its directory, relative to root.
+ * The packages a fragment can name: Bloom itself and every published package
+ * directly under packages/ (not a private one, not the compiler's platform
+ * packages, which follow the compiler and keep no CHANGELOG). Name -> its
+ * directory, relative to root.
  */
 export function changelogPackages(root) {
   const packages = new Map();
@@ -101,25 +71,14 @@ export function changelogPackages(root) {
     const manifest = join(root, dir, 'package.json');
     if (!existsSync(manifest)) return;
     const { name, private: isPrivate } = JSON.parse(readFileSync(manifest, 'utf8'));
-    if (!isPrivate && !dir.startsWith(join('compiler', 'npm'))) packages.set(name, dir);
+    if (!isPrivate) packages.set(name, dir);
   };
   add('.');
-  const rootManifest = join(root, 'package.json');
-  // A root that declares no workspaces keeps its packages under packages/.
-  const workspaces = (existsSync(rootManifest) &&
-    JSON.parse(readFileSync(rootManifest, 'utf8')).workspaces) || ['packages/*'];
-  for (const pattern of workspaces.filter((w) => !w.startsWith('!')).sort()) {
-    if (!pattern.endsWith('/*')) {
-      add(pattern);
-      continue;
-    }
-    const parent = pattern.slice(0, -2);
-    if (!existsSync(join(root, parent))) continue;
-    for (const entry of readdirSync(join(root, parent), { withFileTypes: true }).sort((a, b) =>
+  if (existsSync(join(root, 'packages')))
+    for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
     ))
-      if (entry.isDirectory()) add(join(parent, entry.name));
-  }
+      if (entry.isDirectory()) add(join('packages', entry.name));
   return packages;
 }
 
@@ -132,13 +91,11 @@ const readChangelog = (root, dir) => {
 export function parseFragment(text, file) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text.replace(/\r\n/g, '\n'));
   if (!match)
-    throw new Error(
-      `${file}: starts with a --- block (package, bump, section, existing), then the entry`,
-    );
+    throw new Error(`${file}: starts with a --- block (package, bump, section), then the entry`);
   const fields = {};
   for (const line of match[1].split('\n')) {
     if (!line.trim()) continue;
-    const field = /^([\w-]+):\s*(.*?)\s*$/.exec(line);
+    const field = /^(\w+):\s*(.*?)\s*$/.exec(line);
     if (!field) throw new Error(`${file}: "${line}" is not a "key: value" line`);
     fields[field[1]] = field[2].replace(/^(['"])(.*)\1$/, '$2');
   }
@@ -148,9 +105,6 @@ export function parseFragment(text, file) {
     package: fields.package,
     bump: fields.bump,
     section: fields.section,
-    existing: fields.existing,
-    optIn: fields['opt-in'],
-    approved: fields.approved,
     body,
     fields,
   };
@@ -173,7 +127,9 @@ export function readFragments(root, packages = changelogPackages(root)) {
       continue;
     }
     const problems = [];
-    const unknown = Object.keys(fragment.fields).filter((key) => !FIELDS.includes(key));
+    const unknown = Object.keys(fragment.fields).filter(
+      (key) => !['package', 'bump', 'section'].includes(key),
+    );
     if (unknown.length) problems.push(`unknown field ${unknown.join(', ')}`);
     if (!packages.has(fragment.package))
       problems.push(
@@ -183,16 +139,6 @@ export function readFragments(root, packages = changelogPackages(root)) {
       problems.push(`bump "${fragment.bump ?? ''}" is none of ${BUMPS.join(', ')}`);
     if (!SECTIONS.includes(fragment.section))
       problems.push(`section "${fragment.section ?? ''}" is none of ${SECTIONS.join(', ')}`);
-    if (fragment.existing !== undefined && !EXISTING.includes(fragment.existing))
-      problems.push(`existing "${fragment.existing}" is none of ${EXISTING.join(', ')}`);
-    if (fragment.optIn !== undefined && !fragment.optIn)
-      problems.push('opt-in is empty: name the modifier, parameter or mode apps use');
-    if (fragment.approved !== undefined && !fragment.approved)
-      problems.push('approved is empty: name who approved it and why it is global');
-    else if (fragment.approved !== undefined && !APPROVER.test(fragment.approved))
-      problems.push(
-        `approved "${fragment.approved}" names no one who may approve: write 'the owner, <YYYY-MM-DD>: why it is global' or 'coordinator, <YYYY-MM-DD>: why' (an app's lead or another agent cannot approve a change apps already see)`,
-      );
     if (!fragment.body.startsWith('- ')) problems.push('the entry is a list item ("- …")');
     if (/^#/m.test(fragment.body))
       problems.push('the entry has no heading of its own (the section is a field)');
@@ -270,53 +216,6 @@ export function releaseSection(release, beside = []) {
   return lines.join('\n');
 }
 
-// The CLI embeds the DOM runtime even when only the compiler's npm version moves. Keep
-// compatibility notes before deleting fragments, including web-only releases made between
-// two CLI releases. An unclassified historical fragment always calls for human review.
-function recordCompatibility(root, planned, releases) {
-  const compiler = '@oxy.so/bloom-language-compiler';
-  const web = '@oxy.so/bloom-language';
-  const directory = changelogPackages(root).get(compiler);
-  if (!directory) return;
-  const sdk = releases.find((entry) => entry.name === compiler);
-  const runtime = releases.find((entry) => entry.name === web);
-  if (!sdk && !runtime) return;
-  const path = join(root, directory, 'compatibility.json');
-  const history = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { releases: {} };
-  const note = ({ file, package: name, existing, body, optIn, approved }) => ({
-    file,
-    package: name,
-    existing,
-    body,
-    optIn,
-    approved,
-  });
-  const notes = (entry) =>
-    (entry?.fragments ?? []).filter((fragment) => fragment.existing !== 'unchanged').map(note);
-  const webNotes = notes(planned.find((entry) => entry.name === web));
-  // Some web fragments may have shipped inside the previous CLI but still await their
-  // standalone web package release. Only an edit or a new fragment goes into this one.
-  const included = new Set((history.included ?? []).map((entry) => JSON.stringify(entry)));
-  const additions = [
-    ...(history.pending ?? []),
-    ...webNotes.filter((entry) => !included.has(JSON.stringify(entry))),
-  ];
-  delete history.included;
-  delete history.pending;
-  if (sdk) {
-    const entries = [...notes(sdk), ...additions];
-    history.releases[sdk.version] = {
-      previous: sdk.last ?? null,
-      changes: entries.filter((entry) => entry.existing === 'changed'),
-      unclassified: entries.filter((entry) => entry.existing === undefined).length,
-    };
-    if (!runtime && webNotes.length) history.included = webNotes;
-  } else if (additions.length) {
-    history.pending = additions;
-  }
-  writeFileSync(path, `${JSON.stringify(history, null, 2)}\n`);
-}
-
 /**
  * Writes each package's release section under its package.json version and deletes its fragments:
  * every package with fragments, or only those in `only` (a release of one package while others'
@@ -347,7 +246,6 @@ export function release(root, only = []) {
       );
   }
   if (errors.length) return { releases, errors };
-  recordCompatibility(root, planned.releases, releases);
   const bloom = releases.find((entry) => entry.dir === '.');
   for (const entry of releases) {
     const path = join(root, entry.dir, CHANGELOG);
@@ -365,37 +263,6 @@ export function release(root, only = []) {
   return { releases, errors };
 }
 
-/**
- * New beside old: every fragment the change adds or edits (`touched`) says whether what apps already
- * see changes (`existing`); when the change reaches `runtime/`, `ui/` or `stdlib/`, a `Changed` or
- * `Breaking` fragment says `changed`, and a `changed` one names its `opt-in` or, global by design, who
- * `approved` it and why.
- */
-export function newBesideOld(fragments, touched, changed) {
-  const errors = [];
-  const own = new Set(touched.map((path) => path.replaceAll('\\', '/')));
-  const appFacing = changed.some((path) => APP_FACING.some((prefix) => path.startsWith(prefix)));
-  for (const fragment of fragments) {
-    if (!own.has(fragment.file.replaceAll('\\', '/'))) continue;
-    if (fragment.existing === undefined) {
-      errors.push(
-        `${fragment.file}: names no "existing: unchanged | changed": does this change what apps already see without them doing anything?`,
-      );
-      continue;
-    }
-    if (!appFacing) continue;
-    if (fragment.existing !== 'changed' && ['Changed', 'Breaking'].includes(fragment.section))
-      errors.push(
-        `${fragment.file}: a ${fragment.section} entry in a change to ${APP_FACING.join(', ')} changes what apps already see: say "existing: changed" and its "opt-in" (or "approved")`,
-      );
-    if (fragment.existing === 'changed' && !fragment.optIn && !fragment.approved)
-      errors.push(
-        `${fragment.file}: "existing: changed" in a change to ${APP_FACING.join(', ')} needs "opt-in: <the new modifier, parameter or mode apps use to get the new behaviour>" (land it beside the old, never in its place) or, for a change global by design, "approved: <who approved it, and why it is global>"`,
-      );
-  }
-  return errors;
-}
-
 const git = (root, args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -405,30 +272,16 @@ const git = (root, args) =>
  */
 export function check(root, base = 'HEAD^1') {
   const packages = changelogPackages(root);
-  const { fragments, errors } = readFragments(root, packages);
+  const { errors } = readFragments(root, packages);
   let changed;
-  let touched;
   try {
     changed = git(root, ['diff', '--name-only', base, '--']).split('\n').filter(Boolean);
-    // Renames as additions, so a renamed fragment is the pull request's own.
-    touched = git(root, [
-      'diff',
-      '--name-only',
-      '--no-renames',
-      '--diff-filter=AM',
-      base,
-      '--',
-      FRAGMENTS_DIR,
-    ])
-      .split('\n')
-      .filter(Boolean);
   } catch (error) {
     errors.push(
       `cannot diff against ${base} (a checkout needs fetch-depth: 2): ${error.stderr ?? error.message}`.trim(),
     );
     return { errors };
   }
-  errors.push(...newBesideOld(fragments, touched, changed));
   for (const [name, dir] of packages) {
     const path = join(dir, CHANGELOG);
     const manifest = join(dir, 'package.json');
@@ -446,16 +299,6 @@ export function check(root, base = 'HEAD^1') {
       errors.push(
         `${path} changed, but ${name} stays ${now}: only a release edits a CHANGELOG. Add a fragment instead, changes/<topic>.md (see changes/README.md).`,
       );
-    // A release compiles every fragment of the package it releases. In the merge queue it lands on a newer main, whose fragments
-    // the release commit never saw: their code would ship in this version without its CHANGELOG entry or its compatibility record
-    // (an `approved:` change unreviewed). Run the release again on top of main (the release pull request does on every push).
-    if (before !== undefined && before !== now) {
-      const left = fragments.filter((fragment) => fragment.package === name);
-      if (left.length)
-        errors.push(
-          `${name} ${now} is released, but ${left.map((f) => f.file).join(', ')} ${left.length === 1 ? 'is' : 'are'} not in it: run changelog:release again on top of main`,
-        );
-    }
   }
   for (const [, dir] of packages) {
     const path = join(dir, CHANGELOG);
@@ -497,7 +340,7 @@ function main([command = 'plan', ...args]) {
     const { errors } = check(root, at === -1 ? undefined : args[at + 1]);
     if (errors.length) fail(errors);
     console.log(
-      'changelog: fragments are well formed, say what apps already see, and no CHANGELOG.md changed outside a release',
+      'changelog: fragments are well formed and no CHANGELOG.md changed outside a release',
     );
   } else {
     fail([`unknown command "${command}" (plan, release or check)`]);

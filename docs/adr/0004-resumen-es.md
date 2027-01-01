@@ -1,3 +1,5 @@
+> Decisión histórica. Sustituida por [la vuelta a React y Expo](0005-react-and-expo.md).
+
 # Dejar React: resumen
 
 Aceptado el 2026-11-30: el propietario dijo que sí a D1, D2, D5 y D6; D3 lo decidió main; y D4

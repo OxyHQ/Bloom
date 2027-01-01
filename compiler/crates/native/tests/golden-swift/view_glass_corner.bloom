@@ -1,9 +1,0 @@
-public struct GlassShapes: View {
-  var body: some View {
-    VStack {
-      Text("Capsule").glass()
-      Text("Square").corner(.none).glass()
-      Text("Bubble").glass().background(.popover).corner(.xl)
-    }
-  }
-}

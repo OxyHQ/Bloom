@@ -1,3 +1,5 @@
+> Decisión histórica. Sustituida por [la vuelta a React y Expo](0005-react-and-expo.md).
+
 # Bloom, lenguaje propio (`.bloom`): resumen de la fase 0
 
 Decisión completa en [ADR 0001](0001-bloom-own-language.md); especificación en

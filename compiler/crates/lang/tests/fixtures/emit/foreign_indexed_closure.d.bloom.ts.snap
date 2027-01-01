@@ -1,2 +1,0 @@
-import type { SettingsProps } from "@/settings-props";
-export declare function handler(): NonNullable<SettingsProps['onUpdated']>;

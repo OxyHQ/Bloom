@@ -1,3 +1,0 @@
-import type { Node } from "@oxy.so/bloom-language/dom";
-/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Search())` in Bloom, `mount(Search, element, props)` from TS). */
-export declare const Search: () => Node;

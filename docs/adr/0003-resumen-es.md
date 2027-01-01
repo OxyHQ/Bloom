@@ -1,3 +1,5 @@
+> Decisión histórica. Sustituida por [la vuelta a React y Expo](0005-react-and-expo.md).
+
 # Backends nativos para `.bloom`: resumen
 
 Aceptado el 2026-11-28. El detalle y los números están en [ADR 0003](0003-native-backends.md);

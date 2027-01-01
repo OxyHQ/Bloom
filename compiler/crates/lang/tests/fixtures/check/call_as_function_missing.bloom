@@ -1,8 +1,0 @@
-public struct Adder {
-  public let base: Int
-  public func callAsFunction(_ x: Int) -> Int { base + x }
-}
-
-public func use(_ add: Adder) -> Int {
-  add(by: 2)
-}

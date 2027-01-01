@@ -1,93 +1,133 @@
 ---
 title: TagField
-description: BloomUI's tag field, in Bloom's language — tags as removable chips with the caret after them and the vocabulary offered underneath, on the web and Android from one source.
-order: 99
+description: Tags as an input — removable chips, a caret after them, a suggestion listbox, a ceiling, and full Field membership.
+order: 108
 ---
 
 # TagField
 
-`TagField` is the kit's tag input as one BloomUI module (`ui/Sources/TagField`, `import TagField`): the committed tags as removable
-chips, the caret after them, and the vocabulary offered underneath. It is ordinary Bloom over the language's own nodes (an
-`InputGroup` holding the chips and a `TextField`, Bloom's `Chip`s, `ListItem`s for the suggestions), so the DOM and Compose draw it
-from one source. Nothing in it knows what a tag is for: an app's labels, a CRM's accounts and an app's redirect URIs are the same
-control.
+Tags as an input. A CRM's skills, a task app's labels, a document's access list
+and a notes app's tags are the same control, so **nothing in this family says
+"note"** — the day it learns about one domain it stops being usable by the other
+three.
 
-```swift
-import TagField
+```tsx
+import { Field, TagField } from '@oxy.so/bloom';
 
-@State private var uris: [String] = []
-
-TagField(tags: $uris, label: "Redirect URIs", placeholder: "https://example.com/callback")
+<Field label="Tags" description="Anything you will want to search for later." error={error}>
+  <TagField value={tags} onChange={setTags} suggestions={vocabulary} placeholder="Add a tag" />
+</Field>
 ```
 
-## Behaviour
+## Geometry
 
-- **A comma commits** what comes before it, wherever it comes from, so a pasted `a, b, c` becomes three tags; Return commits what
-  is typed (or the active suggestion); Backspace in an empty caret takes the last tag back; the arrows move through the
-  suggestions and Escape leaves them.
-- **A tag is normalised** before it is compared and kept (trimmed, or the app's `normalize`). A duplicate (ignoring case) is refused
-  in silence: the tag asked for is already there. Without `allowsCreate` only a suggestion's value may be added.
-- **Being full** (`max` tags) is the one refusal reported: `onMaxReached` is told, the caret stops taking text, and a polite status
-  under the field says "5 maximum".
-- **Suggestions** leave out what is committed and match a substring of the value or the label without regard to case, at most
-  `maxSuggestions`.
+**The field IS a `text-field` box, not something that resembles one.** The fill,
+the 10px radius, the 2px inset ring, the hover and focus rings, the invalid tint
+and the disabled tint are all `text-field/shared.ts`'s, resolved through
+`useTextFieldPalette()` for the surface this field actually lands on. An empty
+`TagField` and an empty `TextFieldInput` in the same form are the same object.
 
-## Anatomy
+|  |  |
+| --- | --- |
+| height, empty | 36 (`md`) / 32 (`sm`) — the text field's rung, exactly |
+| shell inset | 4 above and below the chips; it **grows** as they wrap |
+| chips | `Chip` at the rung that fills that inner height: 28 (`lg`) / 24 |
+| input | flexes to the end of the last line, 120 minimum, caret at 8 + 4 |
+| suggestion panel | the menu surface: 16px corner, hairline, dropdown shadow |
+| suggestion row | 36 tall on a 10px corner, the menu row highlight when active |
 
-- **Shell**: the text field's own box (`InputGroup`): its fill, outline and ring (lit while the caret is in it), the field's height
-  when empty (36 at `md`, 32 at `sm`), growing as the chips wrap; their line 4 in from the shell's top and bottom (2 at `sm`), 6
-  between chips and before the caret.
-- **Chips**: Bloom's `Chip`, subtle, each with its remove button named after its tag ("Remove design").
-- **Caret**: the field's input after the last chip, filling the rest of the line, at least 120 wide (narrower, it wraps to a line of
-  its own); its placeholder shows whenever nothing is typed.
-- **List**: under the field, in flow: the card's fill, the input hairline, a 16 corner, 8 in, rows 4 apart, each a compact
-  `ListItem` with the suggestion's meta at its end, the active one marked.
+**The ring is an OVERLAY, not a border on the flex box.** `TextField` paints its
+shell as an absolutely positioned child and this field copies that element,
+because a 2px border would take its width out of the content box: with the chips
+and the caret inside it, an empty tag field came out 40 tall beside a 36-tall
+text field in the same form. That chrome is the one thing here that is copied
+rather than reused — `text-field` exports its palette and its geometry, but not
+the shell as a part.
 
-## Parameters
+The input flexing to the end of the line is deliberate: a press in the empty part
+of that line lands on the caret itself. The whole shell is a hit area for it too,
+through the same web `onClick` the text field's shell carries.
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `tags` | | The committed tags, a binding: the screen owns them. |
-| `label` | | Its name. |
-| `placeholder` | `none` | Drawn in the caret while nothing is typed. |
-| `suggestions` | `[]` | `TagSuggestion(value:label:meta:)`s to offer. |
-| `maxSuggestions` | `6` | How many it draws. |
-| `allowsCreate` | `true` | Whether a tag that is no suggestion may be committed. |
-| `max` | `none` | The ceiling. |
-| `onMaxReached` | `none` | Told when a commit was refused for a full field. |
-| `normalize` | `none` | What a typed string becomes (trimmed by default). |
-| `tint` | `none` | The chips' tone. |
-| `size` | `.md` | `TagFieldSize`: `.xs`, `.sm`, `.md`, `.lg`. |
-| `disabled`, `invalid` | `false` | |
-| `removeLabel` | `none` | A chip's remove button's name, given its tag ("Remove {tag}" by default). |
-| `leadingLabel` | `none` | Words before the chips, on their line (a mail's "To"). |
-| `trailing` | `none` | A view after the caret, on its line (a mail's "Cc / Bcc" reveal). |
-| `tagLabel` | `none` | What a chip reads for its tag (a contact's name for an address); the tag itself by default. |
-| `isValidTag` | `none` | Whether a committed tag is usable: one that is not is drawn outlined in the danger tone, and the field is invalid. |
-| `keyboard` | `none` | The keyboard the caret asks for (`.emailAddress` for addresses). |
-| `onTextChange` | `none` | Told the text typed and not yet a tag, as it changes (an app that keeps a half-typed address in its draft). |
+**The placeholder is drawn whenever the CARET is empty**, not only when the
+field is. A box of chips with no visible caret and no prompt does not read as an
+input at all, which is how this control once came to look like a container with
+pills in it.
 
-A mail's recipients are a tag field of addresses:
+## It is a Field member
 
-```swift
-TagField(
-  tags: $to,
-  label: "To",
-  suggestions: contacts.map { TagSuggestion(value: $0.address, label: $0.name, meta: $0.address) },
-  leadingLabel: "To",
-  tagLabel: { address in nameOf(address) ?? address },
-  isValidTag: { address in isEmailAddress(address) },
-  keyboard: .emailAddress,
-  onTextChange: { typed in query = typed },
-)
-```
+`useFieldMembership()` resolves the four things a form asks of a control, each
+with a direction that is silently wrong the other way round: the **name** defers
+to the field (`??`), `disabled` and `invalid` **combine** with it (`||`), the
+**id** is the caller's then the field's, and `aria-describedby` is an id **list**
+so the field's error is joined to the control's own hint rather than replacing
+it. The full rule is in [Composition](/docs/composition) §Field.
 
-## Platforms
+The label placement is `stacked`: `TagField`'s own `label` says the same thing a
+`Field`'s label above the box says, so the field wins.
 
-The web and Android draw it; Backspace and the arrows are a hardware keyboard's (`.onKeyCommand`), and on Android the soft keyboard's
-Done commits what is typed. iOS draws it once it draws `InputGroup`.
+## The three decisions that a render tree cannot show you
 
-## Tests
+All of these live in `shared.ts`, pure and exported, because each fails
+**invisibly**: a duplicate that is added anyway renders a perfectly ordinary
+second chip.
 
-`bloom test` in `ui` runs `Tests/TagFieldTests` (normalising, duplicates, the ceiling, a closed vocabulary, commas, suggestions);
-`dom_tag_field` compiles the module for the DOM.
+**A duplicate is rejected quietly.** No error, no shake, no hint. The tag is
+already there, so the field is already in the state the typist asked for, and
+telling them off for it is noise. The comparison is case-insensitive —
+"Design" and "design" are one tag to everybody except a string comparison.
+
+**Being full is the one refusal with a consequence**, so it is the one reported
+back (`onMaxReached`) and the one the hint names. At the ceiling the input stops
+accepting; it is not hidden, because a disappearing caret reads as a bug. The hint is a
+polite `status`: said once when the last tag fills the field, not as an error, and not
+at all for a field that opens full.
+
+**Suggestions exclude what is committed**, and match on a case-insensitive
+**substring** rather than a prefix: tag vocabularies are compound ("Q3 planning",
+"planning — legacy") and a prefix match hides the entry the typist was after.
+
+## Input
+
+- **A comma commits, wherever it comes from.** It is handled in the text change
+  rather than in a key event, so it works on both platforms and a pasted
+  `"a, b, c"` becomes three tags instead of one string with commas in it.
+- **Enter commits** the highlighted suggestion if there is one, otherwise the
+  typed text.
+- **Backspace on an empty caret removes the last chip**, on both platforms.
+- **Arrow keys and Escape move through the suggestions on web.** Native gets no
+  arrow keys from a soft keyboard, so the list is a press target there.
+
+The suggestion list is a real `listbox` of `option` rows with `aria-selected`,
+and the input is a `combobox` carrying `aria-expanded`, `aria-controls` and
+`aria-activedescendant`. It is painted in the **menu vocabulary** — the panel
+surface, hairline and dropdown shadow of `floating/menu-palette.ts`, the 16px
+panel corner and the 36-tall rows on a 10px corner every Bloom menu and select
+draws — so a consumer reads it as the same kind of surface a `DropdownMenu`
+opens. It sits **inline under the field** rather than in an overlay: nothing here
+needs to escape a clipping ancestor, and an inline list is one less stacking
+decision.
+
+## Traps
+
+- **`normalize` runs before every comparison**, so it is where any other answer
+  to "are these the same tag?" goes — case-sensitivity, diacritics folding, a
+  slug. The default only trims.
+- **`allowCreate={false}` makes it a picker**, and a picker with no `suggestions`
+  accepts nothing at all. That is the honest behaviour, not a bug to route
+  around.
+- **Each chip's × is `Chip`'s own**, named after the tag through `closeLabel`
+  (`labels.remove`; its default, like `full` and `suggestions`, is localised via
+  `BloomProvider locale`). A row of removable pills whose buttons are all called
+  "Remove" gives a screen reader no way to say which one it is about. The ×
+  therefore carries a NAME rather than a testID of its own — find it the way
+  `mail-compose`'s suite does, inside `<testID>-chip-<tag>` by its label.
+- **A suggestion row must not take focus, twice over.** It is `tabIndex={-1}`,
+  because the combobox holds focus and points at the active row with
+  `aria-activedescendant`; and it cancels the mousedown's default, because
+  otherwise the press blurs the caret, `focused` goes false, the list unmounts
+  under the pointer and the click lands on nothing. Measured in Chrome: every
+  suggestion unclickable while the keyboard path worked perfectly. Neither is
+  visible in a render tree, and `focusable={false}` does NOT do the first one —
+  react-native-web's `Pressable` still emits `tabindex="0"`.
+- **`value` is controlled.** There is no uncontrolled mode, because the
+  interesting half of this control is what the app does with the list.

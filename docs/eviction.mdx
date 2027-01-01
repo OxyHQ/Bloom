@@ -1,76 +1,96 @@
 ---
 title: Eviction reports
-description: BloomUI's eviction report card and case history (Eviction), so neighbours and support groups can turn up, in Bloom's language, on the web and Android from one source.
-order: 103
+description: Community reports of upcoming evictions — a report card with status, a coarse area, support counters and an "I'll be there" toggle, and the case history timeline.
+order: 121
 ---
 
 # Eviction reports
 
-`Eviction` (`ui/Sources/Eviction`, `import Eviction`) is the kit's eviction family ported from its code into ordinary Bloom:
-`EvictionReportCard`, a published report of an upcoming eviction, and `EvictionTimeline`, a case's history, which is Tenancy's
-`TenancyTimeline` with a marker per kind. What they decide is plain functions with their tests (`ui/Tests/EvictionTests`). The
-language's `EvictionReportCard` and `EvictionTimeline` nodes, which no runtime drew, are gone: these are the names.
+People publish upcoming evictions so neighbours and support groups can turn up and help.
+These parts draw a report and its history; the moderation, verification and location
+policy live in the app.
 
-PRIVACY: the card takes a COARSE `area` (a neighbourhood and city, a street without a number), never an address, and has no field for
-a door number. How precise it is is decided upstream, where the report is moderated.
+```tsx
+import { EvictionReportCard, EvictionTimeline } from '@oxy.so/bloom/eviction';
 
-## EvictionReportCard
+<EvictionReportCard
+  date="Tuesday, 23 September"
+  time="09:00"
+  relativeLabel="in 3 days"
+  status="scheduled"
+  area="Carabanchel, Madrid"
+  household={['Family with minors', 'Elderly person']}
+  description={report.summary}
+  attendeesLabel="12 people will attend"
+  organisationsLabel="3 organisations supporting"
+  verified
+  attending={attending}
+  onAttendingChange={setAttending}
+  onShare={share}
+  onContactSupport={openSupportChat}
+/>
 
-```swift
-import Eviction
-
-EvictionReportCard(
-  date: "Tuesday, 23 September",
-  status: .scheduled,
-  area: "Carabanchel, Madrid",
-  time: "09:00",
-  relativeLabel: "in 3 days",
-  attendeesLabel: "12 people will attend",
-)
+<EvictionTimeline
+  events={[
+    { kind: 'published', title: 'Report published', date: '2 Sep 2026', source: 'Neighbourhood assembly' },
+    { kind: 'postponed', title: 'Postponed to 23 September', date: '15 Sep 2026', source: 'Family’s lawyer' },
+    { kind: 'date-set', title: 'Eviction scheduled', date: '23 Sep 2026, 09:00', upcoming: true },
+  ]}
+/>
 ```
 
-| Parameter | Default | What it is |
+## Privacy: the card takes an AREA, never an address
+
+`area` is a coarse string — a neighbourhood and city ("Carabanchel, Madrid") or a street
+without a number. There is deliberately no field for a door, floor or exact position,
+and no map. **How precise the area is gets decided upstream**, where the report is
+moderated: the component draws whatever it is given, so an app that passes a full
+address has published one. Household details are short free strings ("Family with
+minors") — never names.
+
+`verified` means checked by the community (neighbours, a housing group), NOT by an
+authority, and the default label says so ("Community verified"). Keep that meaning
+when translating. The card's and timeline's own strings are localised via
+`BloomProvider locale`; a `*Label` prop or `formatSource` still wins.
+
+## Status
+
+| status | badge | meaning |
 | --- | --- | --- |
-| `date` | | The day, formatted by the app: the card's heading. |
-| `status` | | `.scheduled` (warning), `.postponed` (info), `.suspended` (success), `.executed` (a solid neutral), `.cancelled` (neutral). |
-| `area` | | The coarse area, two lines at most. |
-| `time`, `relativeLabel` | `none` | The time and how far off it is ("in 3 days", the app's: the card never reads the clock), the relative line in the status's colour. |
-| `statusLabel` | `none` | The status's word, in place of Bloom's (`eviction.status.*`). |
-| `household` | `[]` | Short words as small subtle chips ("Family with minors"). |
-| `description`, `lines` | `none`, 3 | The words, clamped to `lines` (0 never clamps). |
-| `attendeesLabel`, `organisationsLabel` | `none` | The support counters, each with its glyph. |
-| `attending`, `onAttendingChange`, `attendLabel` | | The attend toggle ("I'll be there"), pressed while attending. |
-| `onShare`, `shareLabel`, `onContactSupport`, `contactSupportLabel` | | Share and Contact support group. |
-| `verified`, `verifiedLabel` | `false` | Checked by the community, NOT by an authority ("Community verified"): its words say so. |
+| `scheduled` | subtle warning | a date is set |
+| `postponed` | subtle info | the date moved |
+| `suspended` | subtle success | stopped, for now |
+| `executed` | solid neutral (dark on light) | it happened |
+| `cancelled` | subtle neutral | withdrawn |
 
-An outlined card, 20 in with a 20 corner and 16 between blocks: the status Badge and the verified mark; the date (title 2 semibold, a
-heading) over the time and the relative line; a 16 pin and the area; the chips; the description; the counters; and, under a hairline,
-the actions, which wrap.
+`relativeLabel` is drawn in the status's text colour. The app computes it ("in 3 days",
+"10 days ago"); the card never reads the clock. `EVICTION_STATUS` is exported.
 
-## EvictionTimeline
+## Actions
 
-```swift
-EvictionTimeline(events: [
-  EvictionEvent(kind: .published, title: "Case published", date: "2 Aug, 09:30", source: "The organiser"),
-  EvictionEvent(kind: .dateSet, title: "Date set", date: "14 Aug, 10:00", source: "Court notice"),
-])
+- **I'll be there** is a pill toggle: `aria-pressed` on web and
+  `accessibilityState.selected` on native. Its name stays `attendLabel` in both states —
+  the pressed state carries the change, and the check icon replaces the heart.
+- **Share** and **Contact support group** are small secondary `Button`s, drawn only when
+  their handlers are set. The row wraps on narrow screens.
+
+## `EvictionTimeline`
+
+`TenancyTimeline` (from `@oxy.so/bloom/tenancy`) at comfortable density with a marker
+per `kind`: `published` file, `date-set` calendar (warning), `postponed` clock (info),
+`suspended` shield (success), `executed` house and `cancelled` x (neutral),
+`mobilisation` group, `update` info. `source` is drawn beside the date through
+`formatSource` ("Source: Court notice") so readers can weigh each claim. `upcoming`
+draws a hollow marker. The list is named "Case history" (`accessibilityLabel`).
+
+## A list with a filter
+
+There is no list component — compose the cards with a `SegmentedControl`:
+
+```tsx
+<SegmentedControl label="Show evictions" type="tabs" size="lg" value={tab} onChange={setTab}>
+  <SegmentedControlItem value="upcoming"><SegmentedControlItemText>Upcoming</SegmentedControlItemText></SegmentedControlItem>
+  <SegmentedControlItem value="past"><SegmentedControlItemText>Past</SegmentedControlItemText></SegmentedControlItem>
+</SegmentedControl>
+{reports.filter(byTab).map((r) => <EvictionReportCard key={r.id} {...r} />)}
 ```
-
-| Kind | Glyph | Tone |
-| --- | --- | --- |
-| `published` | file | primary |
-| `dateSet` | calendar | warning |
-| `postponed` | clock | info |
-| `suspended` | shield | success |
-| `executed` | house | neutral |
-| `cancelled` | × circle | neutral |
-| `mobilisation` | group | primary |
-| `update` | information | primary |
-
-`EvictionEvent(id:, kind:, title:, date:, source:, description:, upcoming:)`: an `upcoming` entry draws a hollow marker; the source sits
-beside the date as "Source: …" (`sourceWords:` says it otherwise). `label` names the list ("Case history"). It is drawn at the
-comfortable density, where a marker carries its glyph.
-
-## What each platform draws
-
-The web (the DOM renderer) and Android (Compose) draw them from the same source, with nothing of their own.

@@ -1,1 +1,0 @@
-export declare function sortedPairs(pairs: readonly (readonly [number, string])[]): readonly (readonly [number, string])[];

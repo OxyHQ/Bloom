@@ -1,134 +1,250 @@
 ---
-title: HomeSearch
-description: BloomUI's housing search — the wide bar of segments and its panel, the modes, the narrow pill and its steps, destination suggestions, the guests, property types for a search and for a listing, and a saved search — on the web, Android and iOS from one source.
-order: 106
+title: Home Search
+description: Search for every housing mode — rent, buy, vacation rentals and swap — with the mode tabs, a segmented search bar per mode, budget, move-in and property-type panels, and saved searches.
+order: 114
 ---
 
-# HomeSearch
+# Home Search
 
-`HomeSearch` (`ui/Sources/HomeSearch`, `import HomeSearch`) is the housing search of a home app (renting, buying, stays, swaps). It is
-ordinary Bloom on Bloom's bases (Button, Card, Chip, Badge, Tabs, Segmented, Grid, ListItem, TextField, Popover), so the DOM, Compose
-and SwiftUI draw the same source. The app owns every value, already formatted ("€800 – €1,200", "Oct 12 – 16"), and what a search does;
-the views draw them and say what was pressed.
+One search surface for every way to find a home. `SearchModeTabs` switches
+between Rent, Buy, Vacation rentals and Swap; `HomeSearchBar` draws that mode's
+segments; the panel parts fill the dropdown under the open segment; and
+`SavedSearchCard` / `SaveSearchButton` keep a search for later.
 
-```swift
-import HomeSearch
+The English defaults below (labels, placeholders, names) are localised via `BloomProvider locale`; a prop you pass still wins.
 
-@State private var mode = "rent"
-@State private var open: String? = none
+```tsx
+import {
+  BudgetPicker,
+  HomeSearchBar,
+  MoveInPicker,
+  PropertyTypePicker,
+  SavedSearchCard,
+  SaveSearchButton,
+  SearchModeTabs,
+  homeSearchSegments,
+  type HomeSearchMode,
+} from '@oxy.so/bloom/home-search';
+import { DestinationSuggestions, StaySearchPanel } from '@oxy.so/bloom/stay-search';
 
-VStack(alignment: .leading, spacing: .lg) {
-  SearchModeTabs(value: $mode)
-  HomeSearchBar(
-    segments: homeSearchSegments(mode, values: ["location": place, "budget": budget]),
-    activeSegment: $open,
-    onSearch: { search() },
-    panel: {
-      StaySearchPanel(width: 420) {
-        DestinationSuggestions(items: places, onSelect: { p in choose(p) }, heading: "Suggested destinations")
-      }
-    },
-  )
-}
+const [mode, setMode] = useState<HomeSearchMode>('rent');
+const [segment, setSegment] = useState<string | null>(null);
+
+<SearchModeTabs value={mode} onValueChange={(m) => { setMode(m); setSegment(null); }} />
+<HomeSearchBar
+  segments={homeSearchSegments('rent', {
+    location: area,
+    moveIn: moveInText,
+    budget: budgetText, // "€800 – €1,200", formatted by the app
+  })}
+  activeSegment={segment}
+  onActiveSegmentChange={setSegment}
+  query={query}
+  onQueryChange={setQuery}
+  onSearch={search}
+  panel={
+    segment === 'budget' ? (
+      <StaySearchPanel width={420} padding={24} accessibilityLabel="Budget">
+        <BudgetPicker value={budget} onValueChange={setBudget} formatAmount={formatEuro} />
+      </StaySearchPanel>
+    ) : segment === 'moveIn' ? (
+      <StaySearchPanel width={380} padding={24} accessibilityLabel="Move-in">
+        <MoveInPicker value={moveIn} onValueChange={setMoveIn} />
+      </StaySearchPanel>
+    ) : segment === 'location' ? (
+      <StaySearchPanel width={420} accessibilityLabel="Areas">
+        <DestinationSuggestions heading="Suggested areas" items={areas} onSelect={chooseArea} />
+      </StaySearchPanel>
+    ) : null
+  }
+/>
 ```
 
-## The wide bar
+Everything is controlled. Segment values arrive as text the app formatted; the
+panel parts that compute (budgets, property types) take numbers or keys and
+hand them back.
 
-`HomeSearchBar(segments:activeSegment:onSearch:searchLabel:query:onQueryChange:panel:dismissible:)` is one full pill split into
-`HomeSearchSegment(key:label:value:placeholder:flex:panelAlign:)`s:
+## SearchModeTabs
 
-- **The bar** is 66 tall with its hairline, on the card fill; while a segment is open the bar behind turns to the surface fill and the
-  open segment is a pill of the card fill. A segment under the pointer takes the surface fill (the next step up while one is open): a
-  change of colour only, no shadow.
-- **A segment** is as wide as its share (`flex`): its small bold label (caption 1, semibold) over its value or, while it has none, its
-  placeholder (body, muted), one line each, 32 in for the first and 24 for the others. A press writes its key to `activeSegment`, and
-  it is announced as expanded while open.
-- **The separators** are 1 by 32 between two segments and hide beside a segment that is open or under the pointer, so a filled pill
-  never has a line at its edge.
-- **The search button** is Bloom's accent Button, large (44), 10 from the trailing edge in the last segment: round with the glyph at
-  rest, the glyph and "Search" while a segment is open.
-- **The panel** (`panel`) is presented in Bloom's popover 12 under the bar while a segment is open: at the bar's start for the first
-  segment, its end for the last and its centre between, or where the segment's `panelAlign` says. A press outside it and Escape write
-  `none` to `activeSegment` (`dismissible: false` keeps it open).
-- With `onQueryChange`, the open first segment is a text field that takes the focus, its placeholder the segment's value.
-
-`homeSearchSegments(mode, values:)` gives each mode's preset segments with their values filled in by key:
-
-| Mode | Segments (keys) |
+| prop | decides |
 | --- | --- |
-| `rent` | Location (`location`), Move-in (`moveIn`), Budget (`budget`) |
-| `buy` | Location (`location`), Price (`price`), Property type (`propertyType`) |
-| `stays` | Where (`destination`), Check in (`checkIn`), Check out (`checkOut`), Who (`guests`) |
-| `swap` | Where (`destination`), Dates (`dates`), Home size (`homeSize`) |
+| `value` / `onValueChange` | the selected mode key |
+| `modes` | which modes and in what order. Default `rent`, `buy`, `stays`, `swap`; any subset works |
+| `labels` | override by key. Defaults Rent, Buy, Vacation rentals, Swap |
+| `variant` | `tabs` (default) or `segmented` |
+| `accessibilityLabel` | the tablist's name, default "Search mode" |
+| `testID` | derives `-<key>` per tab; `tabs` uses one shared `-indicator` |
 
-`segmentPanelAlign(segments, index)` and `segmentText(segment)` are the bar's rules.
+- **`tabs`** — Bloom's `Tabs` and `TabsTrigger`, with the standard accent
+  underline, focus treatment and horizontal scrolling. Search mode keys and
+  localized labels are the only housing-specific behavior.
+- **`segmented`** — Bloom's `SegmentedControl` at `large`, a full pill
+  stretched to the width. Use it on a phone above `StaySearchCompact`.
 
-## The modes
+Both are a `tablist` of `tab`s with `aria-selected`. The `tabs` variant is one
+tab stop on web (the selected tab); ArrowLeft/ArrowRight, Home and End move
+focus and selection (wrapping at the ends); Enter and Space also select.
 
-`SearchModeTabs(value:modes:labels:style:label:)`: Rent, Buy, Vacation rentals and Swap (`HOME_SEARCH_MODES`) as Bloom's underline
-`Tabs`, or with `style: .segmented` a large `Segmented` as wide as its row, for a phone. `labels` gives an app's own words by mode, and
-a mode of the app's own reads its id (`homeSearchModeLabel`).
+## HomeSearchBar
 
-## The narrow screen
+The segmented search pill for any mode — the shared implementation behind
+`StaySearchBar`, which is its vacation-rental preset (see
+[Stay Search](/docs/bloom/main/stay-search)). Its look is the same: 66 tall, a hairline and a
+soft shadow, segments that fill on hover, a raised pill for the open segment,
+and a round search button that widens to its label while a segment is open.
 
-- `StaySearchCompact(onPress:title:summary:onFilterPress:filterLabel:filterIcon:label:)`: a full pill 56 tall with a hairline, the 20
-  search glyph and a bold title ("Where to?") over the summary (caption 1, muted); pressing it opens the app's search flow. With
-  `onFilterPress`, a round outline filter button sits 8 from its trailing end, a sibling of the pill's press, never inside it.
-- `StaySearchStep(label:summary:title:expanded:onPress:content:)`: one card of that flow, the card fill with a hairline, corner 20.
-  Collapsed it is a row at least 56 tall, the label (body, medium, muted) at the leading end and the summary (body, semibold) at the
-  trailing end, one press that expands it. Expanded it is the title (title 2, semibold, a heading) over the content, 24 in, 16 apart.
-  The app keeps which step is open.
-- `StaySearchPanel(width:padding:label:content:)`: what an open bar segment drops: its content 16 in, as wide as it is or `width`. The
-  bar's popover is its surface.
+| prop | decides |
+| --- | --- |
+| `segments` | `{ key, label, value?, placeholder, flex?, panelAlign? }[]`, left to right |
+| `activeSegment` / `onActiveSegmentChange` | the open segment's key, or `null` |
+| `query` / `onQueryChange` | with the handler set, the open **first** segment is a focused text field (a typed location) |
+| `panel` | drops 12 below the bar while a segment is open |
+| `onSearch` / `searchLabel` | the search button in the **last** segment (default "Search") |
+| `dismissible` | Escape and a press outside close it on web. Default `true` |
+| `testID` | derives `-<key>`, `-separator-<i>`, `-search`, `-panel`, `-<firstKey>-input` |
 
-## Destinations
+`flex` sets a segment's relative width (default 1). The panel aligns under the
+open segment: `start` for the first, `end` for the last, `center` between —
+`panelAlign` overrides it per segment.
 
-`DestinationSuggestions(items:onSelect:heading:highlightedIndex:onHighlightedIndexChange:label:)` lists
-`DestinationSuggestion(id:title:description:icon:disabled:disabledReason:)`s as Bloom's list rows: the 48 tile (corner 12, the surface
-fill, the 22 glyph, a pin by default) and the title (body, medium) over the description. It is a listbox that takes the focus: the up
-and down arrows move one highlight (`nextSelectable`: over disabled rows, going round), the pointer moves it too, and a press or Return
-(on the web) chooses. A disabled row ("Use my location" while location is off) stays in the list at half opacity, answers no press, is
-never highlighted, and says why: `disabledReason` takes the description's place and is read after the title.
+### Presets per mode
 
-## Property types
+`HOME_SEARCH_SEGMENTS` holds each mode's segments with labels, placeholders and
+widths (in English); `homeSearchSegments(mode, values, overrides, locale?)` fills
+the values in, applies per-key overrides, and speaks `locale` (pass the app's
+language; without it, the runtime's).
 
-- `PropertyTypePicker(value:options:columns:label:disabled:)` is a search's: several kinds may be chosen and none means any type. The
-  eight kinds of `propertySearchTypes()` (apartment, house, room, studio, duplex or penthouse, coliving, hostel, land or other) are
-  toggle tiles at least 96 wide and 92 tall (room for a two-line label, so every row matches), up to four to a row in Bloom's `Grid`:
-  corner 12, 12 in, the 24 glyph over the label (body 2, medium). A chosen tile has a 2 wide edge in the text colour (its hairline and
-  a ring outside it, which takes no room, so the content never moves) over the surface fill. `toggledPropertyTypes` keeps the choice in
-  the options' order.
-- `PropertyTypeSelector(value:options:columns:label:error:disabled:)` is a listing's: exactly one of the nine kinds of
-  `propertyListingTypes()`, as radios at least 112 tall, corner 16, 16 in: the 28 glyph at the top leading corner (the check circle at
-  the trailing one while chosen) over the label (body, semibold) and the option's `description`, two to four to a row as the width
-  allows. `error` is drawn under them in the error colour and announced once.
+| mode | keys | labels |
+| --- | --- | --- |
+| `rent` | `location`, `moveIn`, `budget` | Location · Move-in · Budget |
+| `buy` | `location`, `price`, `propertyType` | Location · Price · Property type |
+| `stays` | `destination`, `checkIn`, `checkOut`, `guests` | Where · Check in · Check out · Who |
+| `swap` | `destination`, `dates`, `homeSize` | Where · Dates · Home size |
 
-A kind is a `PropertyTypeOption(id:label:icon:description:disabled:)`; `columns` fixes the tiles to a row.
+```tsx
+homeSearchSegments('buy', { location: 'Marrowfield', price: '€150K – €300K' }, { propertyType: { label: 'Type' } });
+```
 
-## Guests
+For locations, reuse `DestinationSuggestions` from `@oxy.so/bloom/stay-search`
+with a heading such as "Suggested areas" — there is no separate location list.
+For stay dates and guests, reuse `RangeCalendar`, `DateFlexibilityChips` and
+`GuestPicker`; for a swap's home size, `StepperRow` from
+`@oxy.so/bloom/stepper`.
 
-`GuestPicker(value:kinds:max:limits:maxGuests:titles:descriptions:note:onClose:closeLabel:size:)` is who is coming, over a `GuestCounts(adults:children:infants:pets:)`:
-adults, children, infants and pets as BloomUI's [StepperRow](stepper.mdx)s, a hairline under all but the last, each its kind's title
-over its line ("Ages 13 or above", "Ages 2 – 12", "Under 2", "Bringing a service animal?"). Two rules hold: while any child, infant or
-pet is counted adults cannot go under 1 (its minus is off), and adding one of them with no adults sets adults to 1 (`applyGuestCount`,
-`minimumAdults`); `maxGuests` caps adults and children together, each of their plus buttons off at the cap (`guestMax`), infants and pets
-riding free. `limits`, a `GuestLimits(adults:children:infants:pets:)`, caps one kind over `max` (`guestLimit`): `GuestLimits(pets: 2)`
-stops pets at 2. `titles` and `descriptions`, each a `GuestTexts(adults:children:infants:pets:)`, put the app's own words on a kind
-(`guestText`); a kind left out keeps BloomUI's. A `note` (body 2, muted) sits 8 under the rows, and "Close", a plain accent link at the trailing end, 12 under them when
-`onClose` is given. It is the stays bar's "Who" panel and a booking's guests popover alike.
+## BudgetPicker
 
-## A saved search
+A title, a Minimum / Maximum pair of fields and preset chips.
 
-`SavedSearchCard(title:criteria:newCount:formatNewCount:alertFrequency:alertsOffLabel:icon:onPress:onEdit:onDelete:editLabel:deleteLabel:)`:
-the card fill, corner 16. The header is a 44 tile (corner 12, the surface fill, the 22 glyph), the title (body, semibold, two lines) and,
-while there are new results, a solid accent badge ("3 new") at its trailing end; with `onPress` it is the press that opens the search,
-named "<title>, 3 new". The criteria are outline chips 6 apart, wrapping. Under a hairline, a bell (struck while alerts are off) and the
-frequency (body 2, muted), then an outline "Edit" button and an outline delete button, each named after the search ("Edit 2-bed flats
-in Old Halden").
+| prop | decides |
+| --- | --- |
+| `value` / `onValueChange` | `[min, max]`; `null` is open-ended |
+| `period` | `month` (rent, default) or `total` (sale) — picks the defaults below |
+| `presets` | `{ min, max, label? }[]`; `[]` hides the row |
+| `formatAmount` | how amounts show in the fields and preset labels (the app's currency and locale). Default `String(n)` |
+| `title` / `description` | defaults "Monthly budget" / "Rent per month, before bills", or "Price" / "Total price"; `description={null}` hides it |
+| `minLabel` / `maxLabel` | default "Minimum" / "Maximum" |
+| `step` | typed amounts snap to it. Default 50 per month, 5,000 total |
+| `presetsLabel` | names the chip group, default "Budget presets" |
 
-The words are `homeSearch.*` keys with English defaults; "Search", "Edit", "Delete" and "Close" are the standard library's common words.
+Default presets: `month` — up to 800, 800–1,200, 1,200–1,800, 1,800+; `total`
+— up to 150,000, 150,000–300,000, 300,000–600,000, 600,000+. A preset's label
+is built from `formatAmount` ("Up to €800", "€800 – €1,200", "€1,800+") unless
+it has its own.
 
-## Not drawn yet
+This part **computes**: typed text is a draft until blur or submit, then
+parsed ("€1,200" reads as 1200), snapped to `step` and kept on its own side of
+the range. An emptied field commits `null`. A preset sets both ends; pressing
+the chosen preset again clears the budget. Chips are Bloom `Chip`s (`large`,
+`outlined`, brand tone when chosen) with `aria-pressed`.
 
-- The bar has no narrow form of its own: below a tablet's width an app shows `StaySearchCompact` and its steps.
-- On a phone, Return on a hardware keyboard does not choose a destination (the web's `ListKeys`).
+## MoveInPicker
+
+A single-day `Calendar`, "Flexible" / "As soon as possible" chips, and the
+contract length.
+
+| prop | decides |
+| --- | --- |
+| `value` / `onValueChange` | `{ timing: 'date' \| 'flexible' \| 'asap', date, contractLength }` |
+| `contractLengths` | `{ value, label }[]`. Default `any` Any, `short` 1–6 months, `medium` 6–12 months, `long` 1+ year |
+| `labels` | `date`, `flexible`, `asap`, `contractLength` headings and chip labels |
+| `defaultMonth`, `minDate`, `maxDate`, `isDateUnavailable`, `weekStartsOn`, `locale` | passed to `Calendar` |
+
+There is one answer to "when": picking a day sets `timing: 'date'`; a timing
+chip sets its timing and clears the day, and pressing it again goes back to
+`date`. While a chip is chosen the calendar shows no day. The contract length
+is independent and single-select.
+
+## PropertyTypePicker
+
+A multi-select grid of icon tiles: Apartment, House, Room, Studio,
+Duplex / Penthouse, Coliving, Hostel, Land / Other. An empty selection means
+any type.
+
+| prop | decides |
+| --- | --- |
+| `value` / `onValueChange` | the selected keys, reported in option order |
+| `options` | `{ value, label, icon }[]`. Default `PROPERTY_TYPE_OPTIONS` from `@oxy.so/bloom/stay-filters` |
+| `labels` | override built-in labels by key |
+| `columns` | tiles per row. Default: as many as fit (2 to 4) |
+| `accessibilityLabel` | default "Property type" |
+
+Tiles have radius 12, a 24px icon over a `body-2-medium` label, 12 inset, at
+least 92 tall so a two-line label fits. At rest they have a 1px neutral-200
+(dark neutral-700) border; hover turns the border text-primary. **Selected** is
+a 2px text-primary border on a neutral-100 (dark neutral-800) tint — the inset
+gives back the extra pixel, so the content does not move. Each tile is a toggle
+`button` with `aria-pressed`. The same tiles, larger, are
+`PropertyTypeFilter` in [Stay Filters](/docs/bloom/main/stay-filters).
+
+## SavedSearchCard
+
+| prop | decides |
+| --- | --- |
+| `title` | the search's name, two lines at most |
+| `criteria` | short pre-formatted strings drawn as outlined chips |
+| `newCount` / `formatNewCount` | a primary `Badge` ("12 new") while above 0 |
+| `alertFrequency` / `alertsOffLabel` | the footer line with a bell; without a frequency a struck bell and "Alerts off" |
+| `icon` | the 44px tile's glyph. Default a search glyph |
+| `onPress` | opens the results; makes the header a button |
+| `onEdit` / `onDelete` | an "Edit" button and a delete icon button (`editLabel`, `deleteLabel`) |
+
+The card has radius 16, the card surface with a hairline, 16 inset. The header
+button is named "title, 12 new" and fills neutral on hover. The Edit and Delete
+buttons sit beside it, not inside it, and are named "Edit <title>" and
+"Delete <title>".
+
+## SaveSearchButton
+
+`saved`, `onSavedChange`, `label` (default "Save search"), `savedLabel`
+(default "Saved"), `disabled`. It is the 40-tall filter pill with a bell: an
+outline bell at rest, and inverted with a filled bell once saved. It is a
+toggle `button` with `aria-pressed`, named by the label it shows.
+
+## Mobile
+
+On a phone, put `SearchModeTabs variant="segmented"` above a
+`StaySearchCompact` whose `title` and `summary` describe the mode ("Find a home
+to rent", "Anywhere · Any time · Any budget"). It opens a sheet of
+`StaySearchStep` cards, one per segment, with the same panel parts inside. The
+stories show the flow for each mode at 375.
+
+## Accessibility
+
+- Mode tabs are a `tablist` with `aria-selected` on web and
+  `accessibilityState.selected` on native.
+- Bar segments are `button`s with `aria-expanded`; the typed location field is
+  named by its segment label.
+- Chips carry `aria-pressed`; property tiles and the save toggle carry
+  `aria-pressed` plus `accessibilityState.selected` for native.
+- Keyboard focus draws an accent ring on tabs, segments, tiles and the saved
+  card's header (`:focus-visible` only). Hover and selection are colour changes
+  only, and nothing scales.
+
+## Platform notes
+
+The panel drops below the bar with absolute positioning. On Android a panel
+that reaches past its parent's bounds does not receive touches, so use the
+compact trigger and a sheet on phones.
+
+
+Card-shaped panels compose Bloom `Card` for their neutral backing, gradient and rim. The shared card publishes its actual fill to descendants, including caller background overrides; content geometry and semantic status colours remain owned by this family.

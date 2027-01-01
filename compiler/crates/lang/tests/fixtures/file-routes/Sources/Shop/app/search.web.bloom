@@ -1,8 +1,0 @@
-/// The web's search: the same screen, one platform.
-struct SearchScreen: View {
-  let query: String?
-
-  var body: some View {
-    Text(query ?? "Search the web")
-  }
-}

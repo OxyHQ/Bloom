@@ -1,3 +1,5 @@
+> Historical decision. Superseded by [the React and Expo decision](0005-react-and-expo.md).
+
 # ADR 0004: Leaving React
 
 - **Status:** accepted (2026-11-30). The owner asked for it: "quiero dejar ya pronto React por
@@ -19,7 +21,7 @@ ADR 0003 decided native: `.bloom` compiles to Kotlin + Compose and to Swift + Sw
 JavaScript on the device. It left two things on React:
 
 - **The web.** `.bloom` compiles to TypeScript over the language runtime
-  (`runtime/web`). The runtime draws through React: `render.tsx` (4,385 lines) and
+  (`packages/bloom-language`). The runtime draws through React: `render.tsx` (4,385 lines) and
   `node.ts` (6,323) turn nodes into Bloom's React Native components, which react-native-web
   draws into the DOM.
 - **The app code and its libraries during the migration.** Mention is React Native + Hermes, with

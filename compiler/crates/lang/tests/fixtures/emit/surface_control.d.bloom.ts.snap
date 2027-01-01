@@ -1,6 +1,0 @@
-export type Load = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly count: number };
-export declare function describe(load: Load): string;
-export declare function first(names: readonly string[]): string;
-export declare function total(counts: readonly number[]): number;
-export declare function status(code: number): string;
-export declare function maybe(code: number): number | undefined;

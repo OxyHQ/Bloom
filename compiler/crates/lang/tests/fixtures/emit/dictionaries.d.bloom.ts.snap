@@ -1,3 +1,0 @@
-import type { Icon } from "@/ui/icons";
-export declare function icon(mode: string): Icon | undefined;
-export declare function gap(name: string): number;

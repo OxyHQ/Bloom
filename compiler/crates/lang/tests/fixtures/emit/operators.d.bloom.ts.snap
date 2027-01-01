@@ -1,2 +1,0 @@
-export declare function moved(): number;
-export declare function walked(steps: readonly number[]): number;

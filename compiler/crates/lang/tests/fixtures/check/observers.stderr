@@ -1,8 +1,0 @@
-error[B0106]: a `let` has no observers
- --> check/observers.bloom:3:29
-  |
-3 |   public let fixed: Int = 0 {
-  |                             ^ it never changes
-  |
-help: make it a `var`
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

@@ -1,162 +1,103 @@
 ---
 title: Code
-description: BloomUI's code views, in Bloom's language — inline code, highlighted lines, a block of code and the code card with its header and copy button, on the web and Android from one source.
-order: 99
+description: Inline monospace, and code cards with a header, numbered lines and JavaScript/TypeScript highlighting — as real elements rather than styled text.
+order: 53
 ---
 
 # Code
 
-`Code`, `CodeLines`, `Pre` and `CodeBlock` are the kit's code views as one BloomUI module (`ui/Sources/Code`, `import Code`). They are
-ordinary Bloom: Bloom's `Text` in its monospaced face, a row per line, a `ScrollArea` for lines that keep their width, Bloom's `Button`
-to copy, one source the DOM and Compose draw. The highlighter is plain Bloom too (`tokenizeCode`, with its tests in
-`ui/Tests/CodeTests`).
+`Code` is **inline** — an identifier, a flag, a token inside a sentence.
+`CodeBlock` is a **code card** — a file name, diff counts, a copy button and numbered, highlighted lines.
+`Pre` is the card **without a header** — a command, a snippet, a config file.
+`CodeLines` is the **lines alone**, for a surface that brings its own frame (a code panel).
 
-```swift
-import Code
+```tsx
+import { Code, CodeBlock, CodeLines, Pre } from '@oxy.so/bloom/code';
 
-// A key in a table cell.
-DataColumn(id: "key", header: "Key", value: { .text($0.key) }, cell: { row in Code(row.key) })
+<Text>
+  Pass <Code>variant="outlined"</Code> to draw the border.
+</Text>
 
-// A request id to paste into a support message: no numbers, wrapped, the copy button.
-CodeBlock(code: requestId, filename: "Request ID", lineNumbers: false, wrap: true)
+<CodeBlock code={source} language="tsx" filename="theme-toggle.tsx" additions={156} deletions={23} />
 
-// A secret shown once, its copy telling the screen's own toast.
-CodeBlock(code: secret, filename: "Secret", lineNumbers: false, wrap: true, onCopy: { code in
-  await Pasteboard.general.setString(code)
-  toast("Secret copied")
-})
+<Pre>{`bun add @oxy.so/bloom
+bun run build`}</Pre>
 
-// A file, highlighted, with its diff.
-CodeBlock(code: source, language: "tsx", filename: "theme-toggle.tsx", additions: 156, deletions: 23)
+<CodeLines code={source} language="tsx" size="md" wrap />
 ```
 
-## Code
+From the root barrel the family is the `Code` namespace: `Code.Code`, `Code.CodeBlock`, `Code.Pre`, `Code.CodeLines`, `Code.tokenizeCode`.
 
-`Code(_ code: String)`: inline code, Bloom's monospaced face in the text colour at the size of the text around it. It is a `Text`, so a
-text's modifiers reach it (`Code(key).lines(1)`).
+## They are elements, not fonts
 
-## CodeBlock
+On web `Code` renders a real `<code>`, and the lines of `CodeBlock`, `Pre` and `CodeLines` are a real `<pre><code>`. That matters for more than styling: find-in-page, copy behaviour, and assistive technology all treat it as code rather than as decoration. On native they are `Text` in JetBrains Mono (`fontFamilies.mono`; `var(--bloom-font-mono)` on web).
 
-A card (the card fill, a 1 border in the input stroke, a 16 corner, its content clipped) with a header when there is something to put
-in it, over the lines at `sm`, 12 in at the sides and 10 above and below.
+JetBrains Mono's contextual ligatures are switched off in the lines (`font-variant-ligatures: none`) — `===` and `=>` read character by character, as code is copied.
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `code` | | The code. |
-| `language` | `none` | The grammar (`js`, `jsx`, `ts`, `tsx`, `javascript`, `typescript` are highlighted; any other is plain), and, upper-cased, the header's chip. |
-| `languageLabel` | `none` | The chip's words when they differ from the upper-cased `language`. |
-| `filename` | `none` | The header's file name, or what the code is ("Request ID"). |
-| `additions`, `deletions` | `none` | The diff's counts in the header (`+156 -23`). |
-| `highlight` | `[]` | Names painted as class names wherever they appear. |
-| `lineNumbers` | `true` | Each line's number before it. |
-| `wrap` | `false` | A long line wraps under itself; otherwise the lines keep their width and scroll sideways. |
-| `copyable` | `true` | The header's copy button. |
-| `onCopy` | `none` | What copying does; the pasteboard by default. |
-| `headerContent` | `none` | More of the header, before the diff's counts. |
-| `copyLabel`, `copiedLabel` | "Copy code", "Code copied" | The copy button's words, before and after a copy. |
+## Anatomy
 
-The header is 36 tall, 10 in at the sides, a 1 rule in the input stroke under it. At its leading end, 8 apart: the language chip (14
-tall, a 6 corner, a 1 border in the input stroke on the secondary subtle fill, 6 in, the monospaced face at 10 medium in the secondary
-text) and the file name (the monospaced face at 12 on 20, the muted text, one line). At its trailing end, 8 apart: `headerContent`, the
-diff (the monospaced face at 11, the success and error texts, 4 apart) and the copy button: Bloom's compact plain icon button, its glyph
-a check in the success text for 1.6 seconds after a copy, named "Code copied" while it shows.
+- **Card** (`CodeBlock`, `Pre`) — radius 16, a 1px border (neutral-200 / dark 800), the page surface (card / dark neutral-925), shadow-xs, clipped.
+- **Header** (`CodeBlock` only, left out when empty) — 36 tall, px 10, gap 12, a 1px rule under it. The language chip (14 tall, radius 6, a purple-100 border on purple-50, px 6, JetBrains Mono 10/1 medium purple-500; dark purple-950 @50% / 800 / 400) and the file name (JetBrains Mono 12/20, secondary); on the right `+156 -23` (JetBrains Mono 11/1, success-700 / negative-600) and a 24px copy button (radius 6, hover fill) whose 14px glyph becomes a success check for 1.6s. `onCopy` replaces Bloom's clipboard (`writeClipboardText`; on native it needs the optional `expo-clipboard` peer, without which the button shows only with `onCopy`).
+- **Lines** (`CodeLines`) — each a row: the number (right-aligned, the punctuation tone, never selected) and the code. `sm` is 11/18 with 12-wide numbers 12 from the code (the card, px 12 / py 10); `md` is 13/23 with 20-wide numbers 13 from the code (a panel). `lineNumbers` defaults on for `CodeBlock` / `CodeLines`, off for `Pre`.
 
-## CodeLines and Pre
+## `Pre` keeps its whitespace and scrolls
 
-`CodeLines(code:language:highlight:lineNumbers:wrap:size:)` is the lines alone: a row per line, its number (right-aligned in the
-tertiary text, out of a selection and of what a screen reader reads) then the code, selectable. `size: .sm` is the monospaced face at 11
-on 18 rows, numbers 12 wide and 12 from the code (a card in a page or a reply); `.md` 13 on 23, numbers 20 wide and 13 from it (a full
-panel). `Pre(code:language:lineNumbers:)` is the `CodeBlock` card without its header, unnumbered by default.
+A block preserves line breaks and indentation and scrolls horizontally rather
+than wrapping. Wrapping is the wrong default for a command: a wrapped command
+is a command someone will copy wrong, and the break is invisible once pasted.
+`CodeBlock` and `CodeLines` scroll the same way unless you pass `wrap` — right
+for a narrow read-only panel, where a long line soft-wraps under itself and its
+number stays on the first row.
 
-## Highlighting
+Write the content as a template literal so the source's own indentation does
+not leak into the block.
 
-`tokenizeCode(source, language:, highlight:)` splits the code into lines of `CodeToken`s, each a `CodeTokenKind`. JavaScript,
-TypeScript and JSX are read as everyday code is: keywords (and `true`, `false`, `null`), operators, strings and template literals,
-comments, constants (ALL_CAPS names and numbers), class names (capitalised names and JSX tags), functions (a declared one, or a name
-before `(`), JSX attributes and their values, and punctuation. Any other language is plain: a grammar that half understands a language
-paints valid code as broken. The colours are the theme's (`codeTokenColor`): plain code and strings in the muted text, punctuation and
-line numbers in the tertiary text, keywords and operators in the success text, class names in the success colour, constants in the
-primary colour.
+## Use `Code` for things that are typed, not for emphasis
 
-iOS does not build BloomUI's views yet.
+`Code` means *this is a literal you would type or paste*: a prop name, a flag,
+a file path, an env var. It is not a way to make a word stand out — monospace
+in the middle of a sentence tells the reader "this is exact", and using it for
+emphasis makes the real literals unfindable.
 
-## PatchView
+## Highlighting covers JavaScript and TypeScript only
 
-One file's unified patch drawn as lines, the way the kit shows what an agent changed in a file: plain Bloom, so the DOM, Compose and
-SwiftUI draw it from one source, with nothing to install.
+`language` accepts `js`, `jsx`, `ts`, `tsx`, `javascript` and `typescript`
+(any case) and colours them with a small built-in tokenizer — keywords and
+operators lime, class names and JSX tags success-500, constants and numbers
+accent-500, strings and comments neutral-500, punctuation and line numbers in
+the tertiary tone, everything else secondary. `highlight` names identifiers to
+paint as class names wherever they appear.
 
-```swift
-import Code
+**Every other language renders plain.** Highlighting means shipping a grammar
+for every language a consumer might use, and getting it wrong is worse than not
+having it — mis-tokenised code reads as broken code. The tokenizer is not a
+parser either: it colours everyday JS/TS/JSX the way Prism's `tsx` grammar does,
+and an exotic construct (a regex literal, a generic arrow in a `.tsx` file) may
+paint as plain text. If a surface needs a real grammar, it belongs to that
+surface.
 
-PatchView(patch: change.patch)
-PatchView(patch: change.patch, wrap: true)
+`tokenizeCode(source, language, highlight)` is exported for surfaces that lay
+the tokens out themselves; it returns one array of `{ kind, text }` per line.
+Colour them with `tokenColor(kind, useCodePalette())` — the same palette the
+card paints with, so a hand-laid editor or diff mock-up and a `CodeBlock` on the
+same page cannot disagree about what a keyword looks like.
+
+```tsx
+import { tokenColor, tokenizeCode, useCodePalette } from '@oxy.so/bloom/code';
+
+const palette = useCodePalette();
+tokenizeCode(source, 'tsx').map((line) =>
+  line.map((token) => <span style={{ color: tokenColor(token.kind, palette) }}>{token.text}</span>),
+);
 ```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `patch` | | One file's unified patch (`diff --git` headers, then its hunks), or its hunks alone. |
-| `wrap` | `false` | A long line wraps under itself; otherwise every line keeps its width and the patch scrolls sideways. |
-| `selection` | `none` | The run being commented on (`DiffLineRange(from:to:)`, either order), its lines on the accent's fill. |
-| `onSelectLines` | `none` | The person picked a line: the range from the marked run's first end (or the line itself) to it. Without it the lines take no comments and their numbers are no buttons. |
-| `annotated`, `annotation` | `[]`, `none` | The lines something is drawn under (their comments, the one being written) and what: at least 280 and at most 560 wide, drawn however far down the patch the line is. |
+## Props
 
-`patchLines(patch)` reads it: the lines of its hunks with their numbers (the old file's for a removed line, the new file's for an added
-one, both for context), the headers before the first hunk left out, `\ No newline at end of file` kept as a note, a second file's
-`diff --git` ending it. A line is its number (the monospaced face at 12 on 18, the muted text, right-aligned in a column 9 a digit and
-12 wide, 6 in at each side), its sign (14 wide: `+`, `−`, a space) and its code (the monospaced face at 12 on 18, the text colour,
-selectable), with 12 of room after it; an added line is on the success subtle fill, a removed one on the error subtle fill. A hunk's
-header and a note are the monospaced face at 12 in the muted text on the muted fill, 12 in and 4 above and below. 400 lines are drawn
-(`PATCH_LINES_PAGE`), then "Show N more lines" (a compact outline Button in the neutral tint, centred, 8 above and below) draws the next
-400, so a patch of thousands of lines costs what the person reads. `patchHunkStarts`, `patchDigits`, `patchVisible` and `patchSign` are
-the plain functions the view draws with (`ui/Tests/CodeTests/Patch.test.bloom`).
-
-Choosing lines to comment on is the kit's `diff-comments.ts`: a line is named by its side and its number there (`DiffLinePoint`: a
-removed line by its old number, any other by its new one), a number is a button ("Comment on line 12", "Comment on removed line 12"),
-and a second line picked while the first is marked extends the run to it (`diffPick`). `selectDiffLines(patch, range)` reads the run
-back as the app's comment needs it: its ends in the patch's order, the lines as a person names them (`DiffLineSpan`: the new file's
-numbers where any picked line is in it, else the old file's) and the excerpt (each line behind its `+`, `-` or space), at most 200 lines
-(`DIFF_COMMENT_MAX_LINES`). The app owns the comments and where they go.
-
-## ChangesViewer
-
-The files an agent changed, ported from the kit's FileChangesViewer, ChangedFileSection and FileTree: the content, which the app presents
-where it likes (a sheet, a panel), its changes the app's own.
-
-```swift
-import Code
-
-ChangesViewer(changes: turn.changes.map { c in
-  ChangedFile(key: c.key, path: c.path, operation: .update, additions: c.additions, deletions: c.deletions, patch: c.patch)
-})
-ChangesViewer(changes: changes, header: { CheckpointControls(turn) }, onCopyPath: { path in copy(path) })
-```
-
-- **Toolbar**, 8 apart and wrapping, 12 above the files: the layout (`Unified`, `Split`: a `Segmented`), "Wrap lines" (a filter `Chip`)
-  and "Collapse all" / "Expand all" (a compact plain `Button` in the neutral tint, with its glyph).
-- **Tree**, with more than one file (`ChangesFileTree`, `fileTreeRows`): folders first then files, each by name, a folder holding only
-  one folder one row (`src/lib/chat`), 14 in a level; a folder folds and a file's row shows that file's diff alone; its `+X −Y`.
-- **Section** (`ChangedFileSection`): a 1 rule above it; its mark (`A`, `M`, `D`, `R`, 12 bold, 16 wide, in the success, warning, error or
-  info colour), its path (renamed: "Renamed from …" under it), `DiffStat` (`+X −Y`, 12 semibold, the success and error texts, 6 apart),
-  a compact plain icon `Button` that copies its path, the chevron; pressing it folds its patch (`PatchView`), drawn only while open. A
-  binary file, a patch not recorded, one too large to keep and one with no change to its contents say so instead (`changedFileNotice`).
-- **Opening**: a file with an annotated line opens, then files open in order until 600 changed lines are spent
-  (`CHANGES_OPEN_BUDGET`, `changesInitiallyOpen(changes, annotated:)`).
-- **Comments** on any file's lines, `PatchView`'s line API with the file's path: `selection: ChangedLines?` (the path and the
-  `DiffLineRange`), `onSelectLines: { picked in … }` (a `ChangedLines`), `annotated: [ChangedLinePoint]` (path and `DiffLinePoint`) and
-  `annotation: { at in View }`. Each section is given its own: the selection when it is in that file, its annotated lines
-  (`changedLinePoints(_:in:)`), and the pick and the annotation with its path added (`ChangedFileSection` takes `PatchView`'s own).
-
-  ```swift
-  ChangesViewer(
-    changes: changes,
-    selection: picked,
-    onSelectLines: { lines in picked = lines },
-    annotated: comments.map { c in ChangedLinePoint(path: c.path, point: c.at) },
-    annotation: { at in CommentThread(comments.filter { $0.path == at.path && $0.at == at.point }) },
-  )
-  ```
-- **Split**: `PatchView(layout: .split)` puts the file before the change beside the file after it (`patchSplitRows`): an unchanged line on
-  both sides, a run of removed lines beside the added lines that follow it, the rest of the longer run against the muted fill; each
-  half wraps its lines, and comments are taken in the unified layout.
-
-A turn's own controls (Gemies' checkpoints: the turn's changes or the conversation's, reverting a turn) are the app's, in `header`.
+| Component | Prop | Default | |
+| --- | --- | --- | --- |
+| `CodeBlock` | `code`, `language`, `languageLabel`, `filename`, `additions`, `deletions`, `highlight` | — | Content and header. The chip is `languageLabel` or the upper-cased `language`. |
+| | `lineNumbers` / `wrap` / `copyable` | `true` / `false` / `true` | |
+| | `onCopy`, `headerAccessory`, `labels` (`copy`, `copied`) | Localised via `BloomProvider locale` | `labels` wins. |
+| `CodeLines` | `code`, `language`, `highlight`, `lineNumbers` (`true`), `wrap` (`false`), `size` (`'sm'`) | | `style` is the scroll box — padding there scrolls with the code. |
+| `Pre` | `children`, `language`, `lineNumbers` (`false`), `containerStyle`, `style` | | A string child is laid out as lines; any other child renders as monospace text in the same card. |
+| `Code` | Text props | | |
