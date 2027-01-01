@@ -7259,12 +7259,13 @@ html.bl-root-chat > body {
     overflow: visible;
     --bl-title-veil: "";
   }
-  .bl-top-toolbar-title-text:has(> .bl-top-toolbar-title-subtitle[data-open]) {
+  /* A capsule already owns both pseudo-elements for its glass surface. */
+  .bl-top-toolbar-title-text:not(.bl-glass):has(> .bl-top-toolbar-title-subtitle[data-open]) {
     position: relative;
     isolation: isolate;
     overflow: visible;
   }
-  .bl-top-toolbar-title-text::before {
+  .bl-top-toolbar-title-text:not(.bl-glass)::before {
     content: var(--bl-title-veil, none);
     position: absolute;
     inset: -12px;

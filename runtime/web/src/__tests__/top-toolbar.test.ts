@@ -327,6 +327,21 @@ test('a floating status keeps contrast behind its text without covering controls
   expect(heading.matches(selector)).toBe(false);
 });
 
+test('the floating status mask cannot replace the glass layer of a stacked title', () => {
+  const toolbar = m$presentation(m$subtitle(TopToolbar('Paris'), 'People'), 'floating');
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  const mask = css.match(/([^{}]+)::before\s*\{\s*content:\s*var\(--bl-title-veil/)?.[1]?.trim();
+  const text = toolbar.querySelector('.bl-top-toolbar-title-text');
+  if (!mask || !text) throw new Error('Missing title mask');
+  expect(text.matches(mask)).toBe(true);
+  toolbar.dataset.titleAppearance = 'capsule';
+  toolbar.dataset.titleLayout = 'stacked';
+  text.classList.add('bl-glass');
+  expect(text.matches(mask)).toBe(false);
+  m$subtitle(toolbar, undefined);
+  expect(text.matches(mask)).toBe(false);
+});
+
 test("a subtitle is the title's second line, in the same capsule, and the title keeps its line", async () => {
   const [handle, setHandle] = $signal<string | undefined>('@pepe');
   const bar = m$subtitle(
