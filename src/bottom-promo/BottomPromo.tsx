@@ -1,6 +1,7 @@
 import { memo, useContext } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useMeasuredSizeClass } from '../hooks/use-width-class';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { Button } from '../button';
 import { Text } from '../typography';
@@ -13,6 +14,18 @@ import type { BottomPromoProps } from './types';
 const COMPACT_HEIGHT = 320;
 const REGULAR_HEIGHT = 440;
 const SIDE_PADDING = 16;
+
+/**
+ * Whether an optional invitation fits at the foot of this window. The shell can
+ * keep its regular navigation in a shorter window, without first mounting the
+ * invitation and moving the page. Only a change of tier re-renders the shell.
+ */
+export function useBottomPromoFits(): boolean {
+  const insets = useContext(SafeAreaInsetsContext);
+  const minimum = COMPACT_HEIGHT + (insets?.top ?? 0) + (insets?.bottom ?? 0);
+  const { height } = useMeasuredSizeClass([], [minimum]);
+  return height >= minimum;
+}
 
 /**
  * A bottom-of-screen call to action: a fade into the surface, then a solid
