@@ -1,5 +1,36 @@
 # Changelog
 
+## 24.8.0
+
+### Added
+
+- `AppShell safeArea="adaptive"` lets a compact feed paint behind both system bars while its controls clear the physical edges. This is the default for `layout="feed"`. Other layouts and explicit booleans retain their prior ownership.
+- Let the shell check `useBottomPromoFits()` before placing an optional invitation over a short window. It accounts for both safe areas and uses the same height threshold as `BottomPromo`.
+- In a short window, `BottomBar` keeps its automatic action beside the tabs while each destination can still receive a 44-point target.
+- `FloatingSection` anchors an action over a feed below the measured header and sticky strip. Expanding, folding or recycling tabs keeps the action reachable without adding a list row.
+- `PageHeader.tabs` measures an edge-to-edge tab strip with the header while preserving the side insets of its search field and actions.
+- `AppShell` can prepare a native reveal drawer during idle time with `drawerPreload`. Presses and edge swipes uncover the same destinations without waiting for the navigation rows to mount. While closed, the prepared navigation stays outside touch and accessibility and reports its screen as inactive.
+- Keep sleep timers and up-next choices through presentation changes with `VideoControls.renderSurface`. Use `VideoFullscreen` for a native dialog that can follow wide videos into landscape and restore the previous orientation.
+- Fill the entire viewport in fullscreen dialogs during rotation. Keep the previous landscape sidebar out of the first portrait frame and center the replay action when playback ends.
+
+### Changed
+
+- Underlined tabs now follow the label with a 3px accent, rounded upper corners and a two-edge glide. The press target and pill variants retain their full width.
+
+### Fixed
+
+- Keep animated web list jumps on target when incoming rows change height during the scroll.
+- Float corner actions above the full-height web context column. Keep sticky search inside its own scrollport and let the last row scroll clear of the action.
+- Fade the outgoing fullscreen layer over the returning Android video while the inline view receives its first frame. Respect reduced motion and explicit transition timing.
+- Native panel overlays stay in place across tab transitions. Swiping between pages keeps one footer visible and reserves the same measured height on both pages.
+- A floating panel footer fades into the focused screen’s background even when a media page paints a different color from its panel.
+- Keep theme preferences in memory when the browser blocks local storage. Bloom now reuses the first asynchronous storage read and applies the app defaults if that read fails.
+- Restore the last selected caption track when the viewer turns captions back on with CC or the C key. Keep the choice across track reordering and fall back to an available track when the source changes.
+- Keep arrow seeking available after using a playback button. Expose web shortcuts in the media controls and restore sound when explicitly unmuting at zero volume.
+- Keep the exit button and the F shortcut available after a fullscreen video fails, including sources without a retry action.
+- Keep the video toolbar neutral inside colored cards and fullscreen dialogs.
+- Return a wide video to its original portrait layout without showing the landscape sidebar. Keep `VideoFullscreen` mounted and toggle `open` to coordinate the return.
+
 ## 24.7.0
 
 ### Added
