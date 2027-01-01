@@ -312,6 +312,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A text's box trimmed to its capitals' top and its baseline (`text-box`).
     "textBoxTrim",
     "lines",
+    "truncation",
     "tracking",
     "textCase",
     "underline",

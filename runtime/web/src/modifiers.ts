@@ -5,6 +5,7 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
+import { splitLine } from './text-truncation';
 import { selectionStarts } from './selection-drag';
 export { m$selectionItem, m$onSelectionDrag } from './selection-drag';
 import { glass } from './glass';
@@ -1190,31 +1191,58 @@ export function m$textBoxTrim(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-/** `.lines(n)`: at most `n` lines, the last one ellipsized. */
+interface TextLimit {
+  lines?: number;
+  cut?: string;
+  restore?: () => void;
+  last?: Css;
+}
+const textLimits = new WeakMap<HTMLElement, TextLimit>();
+
+function limitText(e: BloomElement, change: TextLimit): void {
+  const state = textLimits.get(e) ?? {};
+  textLimits.set(e, state);
+  Object.assign(state, change);
+  const { lines, cut } = state;
+  if (lines == null) return;
+  state.restore?.();
+  state.restore = undefined;
+  if (state.last) {
+    for (const key of Object.keys(state.last)) e.style.removeProperty(key);
+  }
+
+  // As wide as its column at most, and free to shrink inside a flex row.
+  const css: Css = { overflow: 'hidden', 'max-width': '100%', 'min-width': '0' };
+  if (lines === 1) {
+    const split = cut === 'middle' || cut === 'head';
+    css.display = split ? 'flex' : 'block';
+    css['white-space'] = 'nowrap';
+    css['text-overflow'] = cut === 'clip' ? 'clip' : 'ellipsis';
+    if (split) state.restore = splitLine(e, cut === 'middle');
+  } else if (cut === 'clip') {
+    // A line clamp always adds its own ellipsis. Use the actual line height instead.
+    css.display = 'block';
+    css['max-block-size'] = `${lines}lh`;
+  } else {
+    css.display = '-webkit-box';
+    css['-webkit-box-orient'] = 'vertical';
+    css['-webkit-line-clamp'] = String(lines);
+  }
+  state.last = css;
+  style(e, css);
+  styleChanged(e);
+}
+
+/** `.lines(n)`: at most `n` lines, the last one ellipsized by default. */
 export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);
-  if (ownCall(e.$control ?? e, 'lines', [v])) return e;
-  // `max-width` and `min-width`: a text in a column that aligns its children to the start is as wide as it is long, so it is held to
-  // its column's width, and a flex child may shrink below its text; either way the cut is the ellipsis, not the container's edge.
-  bindStyle(e, v, (n) =>
-    n === 1
-      ? {
-          overflow: 'hidden',
-          'text-overflow': 'ellipsis',
-          'white-space': 'nowrap',
-          display: 'block',
-          'max-width': '100%',
-          'min-width': '0',
-        }
-      : {
-          overflow: 'hidden',
-          display: '-webkit-box',
-          '-webkit-box-orient': 'vertical',
-          '-webkit-line-clamp': String(n),
-          'max-width': '100%',
-          'min-width': '0',
-        },
-  );
+  if (!ownCall(e.$control ?? e, 'lines', [v])) bind(v, (lines) => limitText(e, { lines }));
+  return e;
+}
+
+export function m$truncation(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bind(v, (cut) => limitText(e, { cut }));
   return e;
 }
 

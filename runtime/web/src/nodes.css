@@ -255,6 +255,28 @@
   white-space: inherit;
   overflow-wrap: inherit;
 }
+/* One line cut at its start or between two runs. Only the clipping box
+   reads backwards. Its words keep the label's own reading direction. */
+.bl-line-start,
+.bl-line-end {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-line-start + .bl-line-end {
+  text-overflow: clip;
+}
+.bl-line-end:dir(ltr),
+.bl-line-end:dir(rtl) > .bl-line-words {
+  direction: rtl;
+}
+.bl-line-end:dir(rtl),
+.bl-line-end:dir(ltr) > .bl-line-words {
+  direction: ltr;
+}
+.bl-line-words {
+  unicode-bidi: isolate;
+}
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
   font-size: var(--bl-text-size, 13px);
