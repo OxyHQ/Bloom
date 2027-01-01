@@ -33,7 +33,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeShell } from '../bottom-sheet/BottomSheet';
 import { SheetKeyboardProvider } from '../bottom-sheet/context';
 import type { BottomSheetRef, DismissAttemptReason } from '../bottom-sheet/types';
-import { bloomShadowStyle } from '../design-tokens/shadows';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 import { ScreenScope } from '../layout';
@@ -47,6 +46,7 @@ import { surfaceStyle } from '../shapes/surface-style';
 import { pointerEventsStyles } from '../styles/pointer-events';
 import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { useTheme } from '../theme/use-theme';
 import {
@@ -100,7 +100,7 @@ export interface CenteredCardProps {
  * The centred modal card: the desktop presentation of a native modal surface,
  * the counterpart of the web `Dialog`'s centred card with its numbers — the
  * width cap, the height cap as a share of the window, the 20px gutter, the
- * hairline border, `shadow-m`, the zoom-in and the backdrop that fades in
+ * one hairline border, the zoom-in and the backdrop that fades in
  * first.
  *
  * It presents in the same RN `<Modal>` as `BottomSheet` (`NativeShell`): its
@@ -269,6 +269,7 @@ export const CenteredCard = forwardRef(
     );
 
     const flatStyle = StyleSheet.flatten(style as StyleProp<ViewStyle>);
+    const materialEdge = surfaceMaterial !== 'flat' && !hasOverlayBorder(flatStyle);
     const material = resolveSurfaceMaterial({
       fill: String(backgroundFill ?? flatStyle?.backgroundColor ?? theme.colors.background),
       parentFill: theme.colors.background,
@@ -324,7 +325,7 @@ export const CenteredCard = forwardRef(
                 {
                   maxWidth,
                   maxHeight: Math.round(windowHeight * maxHeightRatio),
-                  borderColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+                  borderColor: materialEdge ? 'transparent' : theme.colors.border,
                 },
                 cardMotion,
                 style,
@@ -334,6 +335,8 @@ export const CenteredCard = forwardRef(
               {surfaceMaterial === 'flat' ? null : (
                 <SurfacePaint
                   floating
+                  rim={materialEdge}
+                  outset={materialEdge ? 1 : 0}
                   fill={paintFill}
                   shape={{ curve: SURFACE_SHAPES.dialog.curve }}
                   radius={radius}
@@ -377,7 +380,6 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     borderWidth: 1,
-    ...bloomShadowStyle('m'),
   },
   clip: {
     flexShrink: 1,

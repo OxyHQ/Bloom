@@ -147,13 +147,13 @@ describe("a menu bar's one panel changing from one menu into the next (web)", ()
     expect(panel.getAttribute('aria-label')).toBe('File');
     // At rest: sized by its menu, no transition of its place.
     expect(panel.style.width).toBe('');
-    expect(panel.style.transitionProperty).toBe('box-shadow');
+    expect(panel.style.transitionProperty).toBe('none');
 
     pointerOver('edit');
     // The same element, now Edit's menu; changing, its place and size transition.
     expect(panels()).toEqual([panel]);
     expect(panel.getAttribute('aria-label')).toBe('Edit');
-    expect(panel.style.transitionProperty).toBe('box-shadow, left, top, width, height');
+    expect(panel.style.transitionProperty).toBe('left, top, width, height');
     expect(panel.style.transitionTimingFunction).toContain('cubic-bezier(0,0,0.2,1)');
     expect(panel.style.width).not.toBe('');
     expect(panel.style.height).not.toBe('');
@@ -170,7 +170,7 @@ describe("a menu bar's one panel changing from one menu into the next (web)", ()
     // However long it takes: it rests only when its transitions have ended, never on a timer.
     wait(1000);
     expect(layerOf('New')).not.toBeNull();
-    expect(panel.style.transitionProperty).toBe('box-shadow, left, top, width, height');
+    expect(panel.style.transitionProperty).toBe('left, top, width, height');
     // A row's own transition ending is not the panel's.
     transitions(layerOf('Undo') as HTMLElement, 'transitionend', ['opacity']);
     expect(layerOf('New')).not.toBeNull();
@@ -181,7 +181,7 @@ describe("a menu bar's one panel changing from one menu into the next (web)", ()
     expect(layerOf('New')).toBeNull();
     expect(panels()).toEqual([panel]);
     expect(panel.style.width).toBe('');
-    expect(panel.style.transitionProperty).toBe('box-shadow');
+    expect(panel.style.transitionProperty).toBe('none');
   });
 
   it('from the keys: → changes the panel into the next menu, its first row focused', () => {
@@ -225,7 +225,7 @@ describe("a menu bar's one panel changing from one menu into the next (web)", ()
     expect(layerOf('New')).not.toBeNull();
     transitions(panel, 'transitioncancel', ['left', 'width', 'height']);
     expect(layerOf('New')).toBeNull();
-    expect(panel.style.transitionProperty).toBe('box-shadow');
+    expect(panel.style.transitionProperty).toBe('none');
   });
 
   it("rests at once when the new menu is at the old one's place and size: no transition runs", () => {
@@ -248,7 +248,7 @@ describe("a menu bar's one panel changing from one menu into the next (web)", ()
       expect(panels()).toEqual([panel]);
       expect(panel.getAttribute('aria-label')).toBe('Edit');
       expect(layerOf('New')).toBeNull();
-      expect(panel.style.transitionProperty).toBe('box-shadow');
+      expect(panel.style.transitionProperty).toBe('none');
       expect((layerOf('Undo') as HTMLElement).style.opacity).toBe('1');
     } finally {
       values.mockRestore();

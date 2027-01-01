@@ -74,7 +74,10 @@ describe.each([
         </Select>
       </BloomThemeProvider>,
     );
-    expect(field(getByTestId('trigger'))).toMatchObject({
+    const trigger = getByTestId('trigger');
+    expect(field(trigger).boxShadow).toBeUndefined();
+    expect(trigger.find((node) => node.props.rim !== undefined).props.rim).toBe(false);
+    expect(field(trigger)).toMatchObject({
       flexDirection: 'row',
       alignItems: 'center',
       borderWidth: 1,

@@ -180,7 +180,6 @@ function MenubarRoot(props: MenubarProps & { Viewport: ComponentType }) {
   const palette = useMenuPalette();
   const barPaint = {
     borderColor: palette.trigger.border,
-    boxShadow: palette.trigger.shadow,
   };
 
   if (menuBar) {
@@ -195,8 +194,6 @@ function MenubarRoot(props: MenubarProps & { Viewport: ComponentType }) {
 
   return (
     <MenubarProvider value={context}>
-      {/* `shadow-s` — the bar is a raised control, not an overlay, so it takes
-          the lighter of Bloom's two elevation roles, through `barPaint`. */}
       <View
         ref={barRef}
         collapsable={false}
@@ -207,6 +204,7 @@ function MenubarRoot(props: MenubarProps & { Viewport: ComponentType }) {
       >
         {StyleSheet.flatten(style)?.backgroundColor === undefined ? (
           <SurfacePaint
+            rim={false}
             fill={palette.trigger.background}
             radius={MENUBAR_RADIUS - FIELD_REST_BORDER_WIDTH}
             composite

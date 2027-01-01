@@ -8,7 +8,7 @@
  *
  * What it adds to `FloatingPanel`:
  *
- *  - The MENU surface (radius 16, 1px border, dropdown shadow, 150ms fade +
+ *  - The MENU surface (radius 16, one outline, 150ms fade +
  *    `scale-95` + 2px blur), NON-modal: nothing is laid over the app, so the
  *    page under a hover card stays scrollable and clickable, and an outside
  *    press or Escape dismisses it.

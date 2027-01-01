@@ -8,11 +8,10 @@ const styles = {
   bands: 'bloom-detail-dialog-bands',
   genie: 'bloom-detail-dialog-genie',
   panel: 'bloom-detail-dialog-panel',
-  shadow: 'bloom-detail-dialog-shadow',
   surface: 'bloom-detail-dialog-surface',
 };
 const CSS =
-  '/* React Aria keeps the panel mounted for the shared Genie timeline.\n * Its pixels bend into the bottom-right dock; the shell never slides. */\n.bloom-detail-dialog-panel[data-entering], .bloom-detail-dialog-panel[data-exiting] { animation: bloom-detail-dialog-detail-presence 560ms linear both; }\n.bloom-detail-dialog-panel[data-exiting] { pointer-events: none; }\n@keyframes bloom-detail-dialog-detail-presence {\n  from { opacity: 0.9999; }\n  to { opacity: 1; }\n}\n.bloom-detail-dialog-genie, .bloom-detail-dialog-surface { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }\n.bloom-detail-dialog-genie { isolation: isolate; }\n/* Start the chart\'s own drawing animation only after the visual bands hand\n * back to the live panel, so it never flashes a completed copy first. */\n.bloom-detail-dialog-genie:not([data-entered="true"]) [data-bloom-detail-deferred] svg {\n  visibility: hidden;\n}\n.bloom-detail-dialog-shadow {\n  position: absolute;\n  inset: 0;\n  border-radius: 24px;\n  pointer-events: none;\n  transform-origin: right bottom;\n  box-shadow: -10px 0 34px rgb(0 0 0 / 0.05), -10px 0 250px rgb(0 0 0 / 0.25);\n}\n.bloom-detail-dialog-bands { position: absolute; inset: 0; pointer-events: none; opacity: 0; }\n.bloom-detail-dialog-band {\n  position: absolute;\n  top: 0;\n  left: 0;\n  overflow: hidden;\n  contain: strict;\n  transform-origin: 0 0;\n  will-change: transform;\n  backface-visibility: hidden;\n}\n@media (prefers-reduced-motion: reduce) {\n  .bloom-detail-dialog-panel[data-entering], .bloom-detail-dialog-panel[data-exiting] { animation: none; }\n}\n';
+  '/* React Aria keeps the panel mounted for the shared Genie timeline.\n * Its pixels bend into the bottom-right dock; the shell never slides. */\n.bloom-detail-dialog-panel[data-entering], .bloom-detail-dialog-panel[data-exiting] { animation: bloom-detail-dialog-detail-presence 560ms linear both; }\n.bloom-detail-dialog-panel[data-exiting] { pointer-events: none; }\n@keyframes bloom-detail-dialog-detail-presence {\n  from { opacity: 0.9999; }\n  to { opacity: 1; }\n}\n.bloom-detail-dialog-genie, .bloom-detail-dialog-surface { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }\n.bloom-detail-dialog-genie { isolation: isolate; }\n/* Start the chart\'s own drawing animation only after the visual bands hand\n * back to the live panel, so it never flashes a completed copy first. */\n.bloom-detail-dialog-genie:not([data-entered="true"]) [data-bloom-detail-deferred] svg {\n  visibility: hidden;\n}\n.bloom-detail-dialog-bands { position: absolute; inset: 0; pointer-events: none; opacity: 0; }\n.bloom-detail-dialog-band {\n  position: absolute;\n  top: 0;\n  left: 0;\n  overflow: hidden;\n  contain: strict;\n  transform-origin: 0 0;\n  will-change: transform;\n  backface-visibility: hidden;\n}\n@media (prefers-reduced-motion: reduce) {\n  .bloom-detail-dialog-panel[data-entering], .bloom-detail-dialog-panel[data-exiting] { animation: none; }\n}\n';
 
 const DURATION = 480;
 const FRAMES = 32;
@@ -180,7 +179,6 @@ export function DetailDialogMotion({ children }: { children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const bandsRef = useRef<HTMLDivElement>(null);
-  const shadowRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(1);
   const reducedMotion = usePrefersReducedMotion();
   const [entered, setEntered] = useState(reducedMotion);
@@ -189,13 +187,11 @@ export function DetailDialogMotion({ children }: { children: ReactNode }) {
     const root = rootRef.current;
     const surface = surfaceRef.current;
     const bands = bandsRef.current;
-    const shadow = shadowRef.current;
-    if (!root || !surface || !bands || !shadow) return;
+    if (!root || !surface || !bands) return;
     if (reducedMotion) {
       root.dataset.entered = 'true';
       setEntered(true);
       surface.style.visibility = 'visible';
-      shadow.style.opacity = '1';
       bands.replaceChildren();
       progressRef.current = 0;
       return;
@@ -291,15 +287,6 @@ export function DetailDialogMotion({ children }: { children: ReactNode }) {
         { duration: DURATION, fill: 'both', easing: 'linear' },
       );
       animations.push(clock);
-      animations.push(
-        shadow.animate(
-          progress.map((value) => ({
-            transform: `translate(${dockX * phase(0, 0.72, value)}px, ${dockY * phase(0, 0.42, value)}px) scale(${1 - phase(0, 0.72, value) * 0.65}, ${1 - phase(0.32, 1, value) * 0.9})`,
-            opacity: 1 - phase(0.08, 0.72, value),
-          })),
-          { duration: DURATION, fill: 'both', easing: 'linear' },
-        ),
-      );
       void clock.finished
         .then(() => {
           if (cancelled) return;
@@ -308,8 +295,6 @@ export function DetailDialogMotion({ children }: { children: ReactNode }) {
             root.dataset.entered = 'true';
             setEntered(true);
             surface.style.visibility = 'visible';
-            shadow.style.opacity = '1';
-            shadow.style.transform = 'none';
             bands.style.opacity = '0';
             bands.replaceChildren();
             animations.forEach((animation) => animation.cancel());
@@ -340,12 +325,6 @@ export function DetailDialogMotion({ children }: { children: ReactNode }) {
   return (
     <DetailDialogEnteredContext.Provider value={entered}>
       <div ref={rootRef} className={styles.genie}>
-        <div
-          ref={shadowRef}
-          aria-hidden
-          className={styles.shadow}
-          style={{ opacity: reducedMotion ? 1 : 0 }}
-        />
         {/* Hidden, never faded: an opacity here would be the backdrop root of
             the material inside, which the live panel hands back at full blur. */}
         <div

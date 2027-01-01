@@ -10,7 +10,7 @@ import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
  * owns the whole row and this file is not involved.
  *
  THE LOOK is a notification card: radius 16,
- * 1px border/button/default, card surface, `shadow-dropdown`, padding 16, a 40px
+ * one card outline, padding 16, a 40px
  * tinted status disc with a 20px Remix glyph, body-medium title, body-regular
  * description, small `Button`s for the actions and an xs CloseButton at
  * top 12 / right 12. Toast-only adaptations:
@@ -25,10 +25,6 @@ import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
  * - No countdown bar. The engine pauses and resumes a row's timer (hover, app
  *   background, stack expansion); a bar that kept shrinking through a pause
  *   would state a lifetime the row does not have.
- *
- * W11 — the elevation is a `boxShadow` string, which react-native-web emits as
- * CSS and React Native (0.76+) draws natively. Upstream hardcodes iOS-only
- * `shadowOpacity`/`shadowRadius` values, so its toast has no shadow on web.
  */
 import * as React from 'react';
 import { SurfaceLevelProvider, surfaceFillVars, useSurfaceFill } from '../styles/surface-levels';
@@ -43,6 +39,7 @@ import {
 } from 'react-native';
 
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { parseRgba } from '../theme/color-utils';
 import { Button } from '../button';
 import { NOTIFICATION_GEOMETRY as G } from '../notification/shared';
@@ -123,17 +120,6 @@ export function ToastContent({
   const visualSize = COMPACT_VISUAL;
   const hasVisual = Boolean(variant || icon || isLoading);
 
-  const surfaceStyle: WebCssStyle | undefined = unstyled
-    ? undefined
-    : {
-        backgroundColor: 'transparent',
-        borderColor: colors.border,
-        boxShadow: colors.shadow,
-        paddingTop: COMPACT_PADDING,
-        paddingBottom: COMPACT_PADDING,
-        paddingRight: showsClose ? G.paddingRight : G.padding,
-      };
-
   const customSurface = StyleSheet.flatten([styleOverrides?.toast, style]);
   const parentFill = useSurfaceFill();
   const fill = customSurface?.backgroundColor ?? colors.surface;
@@ -146,6 +132,17 @@ export function ToastContent({
   const publishedFill = paintsSurface
     ? resolveSurfaceMaterial({ fill: fill, parentFill: parentFill }).publishedFill
     : undefined;
+  const materialEdge = paintsSurface && !hasOverlayBorder(customSurface);
+  const surfaceStyle: WebCssStyle | undefined = unstyled
+    ? undefined
+    : {
+        backgroundColor: 'transparent',
+        borderColor: materialEdge ? 'transparent' : colors.border,
+        paddingTop: COMPACT_PADDING,
+        paddingBottom: COMPACT_PADDING,
+        paddingRight: showsClose ? G.paddingRight : G.padding,
+      };
+
   const textProps = { allowFontScaling, maxFontSizeMultiplier };
 
   const actions = hasActions ? (
@@ -201,7 +198,13 @@ export function ToastContent({
       ]}
     >
       {paintsSurface ? (
-        <SurfacePaint floating fill={fill} radius={customSurface?.borderRadius ?? G.radius} />
+        <SurfacePaint
+          floating
+          fill={fill}
+          radius={customSurface?.borderRadius ?? G.radius}
+          rim={materialEdge}
+          outset={materialEdge ? 1 : 0}
+        />
       ) : null}
       {backgroundComponent}
       <View

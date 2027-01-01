@@ -4,7 +4,7 @@
  * Three things are pinned here, each at the boundary jest can actually see:
  *
  *  1. `surface.ts` — the resolved chrome (266 / 16 / 1px / p-2.5 /
- *     `shadow-dropdown`, menu-palette colours in light AND dark).
+ *     single outline, menu-palette colours in light AND dark).
  *  2. `Popover.web.tsx` hands `FloatingPanel` that chrome FIRST and the caller's
  *     `style` after it, at the panel's 8px offset — asserted on a mocked
  *     `FloatingPanel`, since the real one needs a measured anchor.
@@ -94,11 +94,13 @@ describe('resolvePopoverSurfaceStyle', () => {
       paddingRight: POPOVER_PADDING,
       borderRadius: POPOVER_RADIUS,
       borderWidth: 1,
-      borderColor: palette.border,
+      borderColor: 'transparent',
       backgroundColor: palette.surface,
-      boxShadow: palette.shadow,
       overflow: 'hidden',
     });
+    const flat = resolvePopoverSurfaceStyle(palette, 1000, POPOVER_PADDING, true);
+    expect(flat.borderColor).toBe(palette.border);
+    expect(flat.boxShadow).toBeUndefined();
     expect([POPOVER_WIDTH, POPOVER_RADIUS, POPOVER_PADDING, POPOVER_SIDE_OFFSET]).toEqual([
       266, 16, 10, 8,
     ]);

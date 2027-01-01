@@ -237,6 +237,37 @@ describe('ToastContent', () => {
       expect(discsOf(renderContent({ icon: <Text>mine</Text> }))).toHaveLength(1);
     });
 
+    it('uses one material edge and honours a styled toast host', () => {
+      const screen = renderContent();
+      const host = screen.UNSAFE_root.findAll(
+        (node) => hostName(node) === 'View' && flat(node.props.style).borderRadius === 16,
+      )[0];
+      expect(flat(host?.props.style).borderColor).toBe('transparent');
+      expect(flat(host?.props.style).boxShadow).toBeUndefined();
+      expect(
+        screen.UNSAFE_root.find(
+          (node) => node.props.rim !== undefined && typeof node.props.fill === 'string',
+        ).props,
+      ).toMatchObject({
+        rim: true,
+        outset: 1,
+      });
+      const style = { borderColor: '#fe9a32', borderWidth: 2, boxShadow: '0 2px 4px black' };
+      const custom = renderContent({ style });
+      const item = custom.UNSAFE_root.findAll(
+        (node) => hostName(node) === 'View' && flat(node.props.style).borderRadius === 16,
+      )[0];
+      expect(flat(item?.props.style)).toMatchObject(style);
+      expect(
+        custom.UNSAFE_root.find(
+          (node) => node.props.rim !== undefined && typeof node.props.fill === 'string',
+        ).props,
+      ).toMatchObject({
+        rim: false,
+        outset: 0,
+      });
+    });
+
     it('opens the 44px close lane only when the close button renders', () => {
       const surface = (r: ReturnType<typeof renderContent>) =>
         flat(

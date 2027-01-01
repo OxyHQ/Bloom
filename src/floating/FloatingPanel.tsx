@@ -637,8 +637,8 @@ export function FloatingPanel({
             styles.panel,
             PANEL_CURVE,
             surfaceFillVars(publishedFill),
-            // `bg-background-primary-default border-border-button-default
-            // shadow-dropdown`, resolved from the theme. Inline, and BEFORE the
+            // `bg-background-primary-default border-border-button-default`,
+            // resolved from the theme. Inline, and BEFORE the
             // caller's `style`, which still overrides it.
             // A desktop platform's menu: a 10px corner and no 266px floor (its
             // rows set its width), before the caller's own.
@@ -652,10 +652,6 @@ export function FloatingPanel({
               ? {
                   backgroundColor: palette.surface,
                   borderColor: surfaceMaterial === 'flat' ? palette.border : 'transparent',
-                  boxShadow: present ? palette.shadow : 'none',
-                  transitionProperty: 'box-shadow',
-                  transitionDuration: `${still ? 0 : chrome.duration}ms`,
-                  transitionTimingFunction: 'ease-out',
                 }
               : null,
             {

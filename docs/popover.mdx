@@ -50,10 +50,10 @@ import { Button } from '@oxy.so/bloom/button';
 | width | `266` (`w-[266px]`), capped at the viewport minus 32 |
 | height | At most the viewport minus 16, optionally reduced by `maxHeight`; placement keeps 8px from viewport edges |
 | corner | `16` (`rounded-2xl`) |
-| border | 1px semantic menu border plus the shared Surface rim |
+| border | One material outline or the flat panel's semantic menu border |
 | surface | Shared Surface material over the resolved menu fill and actual parent backing; light/dark colours follow the theme |
 | inset | `6` on desktop; `8` on native or coarse-pointer web |
-| elevation | `shadow-dropdown` |
+| shadow | None by default. Pass `style.boxShadow` for an explicit shadow. |
 | motion | 150ms `ease-out`: fade + `scale-95` + 2px blur, in and out, from the corner nearest the trigger |
 | offset | `8` from the trigger |
 
@@ -155,8 +155,8 @@ step off the PAGE and land on exactly the panel's own fill (1.000:1, no shell).
 `PopoverContent material="flat"` omits the floating panel's material: its tint, blur
 and edge light. Its authored `style.backgroundColor` paints directly and is
 published as the descendant surface backing. On native the owning bottom sheet
-uses the same flat fill. Padding, radius, shadow and keyboard/placement behavior
-are unchanged; the default `material="surface"` preserves the standard treatment.
+uses the same flat fill. Padding, radius, explicit shadows, keyboard behavior and placement
+are unchanged. The default `material="surface"` uses the shared material outline.
 
 On web, closing with Escape or an action inside the panel returns focus to its trigger without scrolling. Focus deliberately moved to another control is preserved. This also applies when the caller conditionally unmounts `PopoverContent` on close; the native sheet retains its existing focus lifecycle.
 

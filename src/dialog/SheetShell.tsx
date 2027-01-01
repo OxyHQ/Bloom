@@ -1,3 +1,4 @@
+import { splitOverlayStyle } from '../styles/overlay-edge';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 /**
@@ -130,13 +131,15 @@ export function SheetShell({
 
   const context = useMemo(() => ({ close, isWithinDialog: true }), [close]);
 
+  const panel = useMemo(() => splitOverlayStyle(contentStyle), [contentStyle]);
   const sheetStyle = useMemo(
     () => ({
       maxWidth: 500,
       backgroundColor: 'transparent',
       ...surfaceStyle(SURFACE_SHAPES.panel),
+      ...panel.edge,
     }),
-    [theme.colors.background],
+    [panel.edge],
   );
 
   const content = (
@@ -156,7 +159,11 @@ export function SheetShell({
         onAccessibilityEscape={() => close()}
         accessibilityLabel={label}
         testID={contentTestID}
-        style={[styles.body, { backgroundColor: 'transparent' }, contentStyle]}
+        style={[
+          styles.body,
+          { backgroundColor: 'transparent' },
+          panel.edge ? panel.body : contentStyle,
+        ]}
       >
         {children}
       </View>
@@ -167,9 +174,8 @@ export function SheetShell({
     return (
       <CenteredCard
         material={material}
-        backgroundFill={String(
-          StyleSheet.flatten(contentStyle)?.backgroundColor ?? theme.colors.background,
-        )}
+        backgroundFill={String(panel.body?.backgroundColor ?? theme.colors.background)}
+        style={panel.edge}
         ref={ref}
         onDismiss={handleDismiss}
         accessibilityLabel={label}
@@ -185,9 +191,7 @@ export function SheetShell({
       // Always the panel's tint: the sheet style clears the host's own
       // background, and the sheet would otherwise take that `transparent` as
       // its material's fill and paint no panel at all.
-      backgroundFill={String(
-        StyleSheet.flatten(contentStyle)?.backgroundColor ?? theme.colors.background,
-      )}
+      backgroundFill={String(panel.body?.backgroundColor ?? theme.colors.background)}
       ref={ref}
       onDismiss={handleDismiss}
       enablePanDownToClose

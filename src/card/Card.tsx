@@ -25,7 +25,7 @@ import { resolveBloomColors } from '../appearance/colors';
  * not in what a card IS — so the axes are props drawn from the token scales
  * rather than more variants:
  *
- *   appearance the preset (`plain` is the bare surface; the other three add one axis)
+ *   appearance the preset (`plain` is bare and `outline` adds a thin border)
  *   radius    a rung of `RADIUS` — never a free number
  *   border    `none` | `hairline` (0.5px) | `thin` (1px)
  *   elevation `none` | `s` | `m`, resolved through the platform-forked `bloomShadowStyle`
@@ -55,7 +55,6 @@ import { usePanelShape } from '../styles/panel-chrome';
 import type {
   CardProps,
   CardBorder,
-  CardElevation,
   CardHeaderProps,
   CardBodyProps,
   CardFooterProps,
@@ -74,17 +73,14 @@ const BORDER_PX: Record<Exclude<CardBorder, 'none'>, number> = {
   medium: 2,
 };
 
-/** What each preset means on the two axes an explicit prop can override. */
-const VARIANT_DEFAULTS: Record<BloomAppearance, { border: CardBorder; elevation: CardElevation }> =
-  {
-    plain: { border: 'none', elevation: 'none' },
-    // `shadow-s` IS the "subtle raise — cards, chips" role, and the token is
-    // already platform-forked, so a hand-rolled `Platform.OS` branch would be one
-    // more copy of the split with slightly different numbers.
-    solid: { border: 'none', elevation: 's' },
-    outline: { border: 'thin', elevation: 'none' },
-    subtle: { border: 'none', elevation: 'none' },
-  };
+// Elevation is opt-in for every appearance. Outline owns its border and the
+// other filled cards use the material's single rim.
+const DEFAULT_BORDER: Record<BloomAppearance, CardBorder> = {
+  plain: 'none',
+  solid: 'none',
+  outline: 'thin',
+  subtle: 'none',
+};
 
 const CardRootComponent = React.forwardRef<ComponentRef<typeof View>, CardProps>(
   function CardRootComponent(
@@ -96,7 +92,7 @@ const CardRootComponent = React.forwardRef<ComponentRef<typeof View>, CardProps>
       cornerCurve: cornerCurveProp,
       clipContent = false,
       contentStyle,
-      elevation,
+      elevation = 'none',
       border,
       style,
       onPress,
@@ -131,7 +127,7 @@ const CardRootComponent = React.forwardRef<ComponentRef<typeof View>, CardProps>
       cornerCurve,
     );
     const appearance = appearanceProp ?? 'solid';
-    const borderRole = border ?? VARIANT_DEFAULTS[appearance].border;
+    const borderRole = border ?? DEFAULT_BORDER[appearance];
     const concentric = useConcentricGeometry({
       radius:
         radius === 'concentric'
@@ -173,21 +169,17 @@ const CardRootComponent = React.forwardRef<ComponentRef<typeof View>, CardProps>
     const hostRef = useSurfacePresenceRef(ref, presence);
 
     const containerStyle = useMemo((): ViewStyle => {
-      const defaults = VARIANT_DEFAULTS[appearance];
-      const resolvedBorder = border ?? defaults.border;
-      const resolvedElevation = elevation ?? defaults.elevation;
-
       return {
         backgroundColor:
           tone === 'neutral' && appearance !== 'plain' ? layer.fill : paint.background,
         ...resolvedGeometry.style,
-        ...(resolvedBorder !== 'none'
+        ...(borderRole !== 'none'
           ? {
-              borderWidth: BORDER_PX[resolvedBorder],
+              borderWidth: BORDER_PX[borderRole],
               borderColor: tone === 'neutral' ? theme.colors.border : paint.border,
             }
           : null),
-        ...(resolvedElevation !== 'none' ? bloomShadowStyle(resolvedElevation) : null),
+        ...(elevation !== 'none' ? bloomShadowStyle(elevation) : null),
       };
     }, [
       appearance,
@@ -196,7 +188,7 @@ const CardRootComponent = React.forwardRef<ComponentRef<typeof View>, CardProps>
       paint,
       radius,
       cornerCurve,
-      border,
+      borderRole,
       elevation,
       theme,
       layer.fill,

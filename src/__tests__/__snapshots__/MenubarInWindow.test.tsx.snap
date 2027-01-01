@@ -36,8 +36,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
       "padding": 4
      },
      {
-      "borderColor": "rgb(130 186 196)",
-      "boxShadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)"
+      "borderColor": "rgb(130 186 196)"
      },
      null
     ]
@@ -64,7 +63,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         {
          "overflow": "hidden",
          "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
         }
        ],
        {
@@ -317,8 +316,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
       "padding": 4
      },
      {
-      "borderColor": "rgb(130 186 196)",
-      "boxShadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)"
+      "borderColor": "rgb(130 186 196)"
      },
      null
     ]
@@ -345,7 +343,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         {
          "overflow": "hidden",
          "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
         }
        ],
        {
@@ -1089,8 +1087,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
       "padding": 4
      },
      {
-      "borderColor": "rgb(130 186 196)",
-      "boxShadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)"
+      "borderColor": "rgb(130 186 196)"
      },
      null
     ]
@@ -1117,7 +1114,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         {
          "overflow": "hidden",
          "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
         }
        ],
        {
@@ -2152,8 +2149,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
       "padding": 4
      },
      {
-      "borderColor": "rgb(130 186 196)",
-      "boxShadow": "0 1px 2px 0 rgb(0 0 0 / 0.05)"
+      "borderColor": "rgb(130 186 196)"
      },
      null
     ]
@@ -2180,7 +2176,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
         {
          "overflow": "hidden",
          "backgroundColor": "rgb(179 236 247)",
-         "boxShadow": "inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
+         "boxShadow": "inset 0 8px 5.18px -5.18px rgba(255, 255, 255, 0.14), inset 0 -8px 5.18px -5.18px rgba(255, 255, 255, 0.14)"
         }
        ],
        {

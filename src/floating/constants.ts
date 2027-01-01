@@ -210,7 +210,7 @@ export const MENUBAR_RADIUS = 10;
 /**
  * The bar: a 40px row, 4px padding and gap, a 1px border, a 10px corner
  * (concentric with the 6px triggers inside its 4px padding). Its colours — the
- * select trigger's white field, `border-button-default` and `shadow-xs` — are
+ * select trigger's field and `border-button-default` — are
  * inline from `MenuPalette.trigger`, as every other menu surface's.
  */
 export const MENUBAR_STYLE = {

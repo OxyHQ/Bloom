@@ -50,10 +50,19 @@ describe('Notification', () => {
     });
   });
 
-  it('uses the theme surface and dropdown shadow, light and dark', () => {
+  it('shows one material outline in light and dark', () => {
     for (const mode of ['light', 'dark'] as const) {
       const paint = resolveNotificationPaint(buildTheme('blue', mode));
-      const card = cardOf(renderNotification({}, mode));
+      const screen = renderNotification({}, mode);
+      const card = cardOf(screen);
+      expect(
+        screen.UNSAFE_root.find(
+          (node) => node.props.rim !== undefined && typeof node.props.fill === 'string',
+        ).props,
+      ).toMatchObject({
+        rim: true,
+        outset: 1,
+      });
       const style = flat(card?.props.style);
       expect({
         mode,
@@ -63,10 +72,24 @@ describe('Notification', () => {
       }).toEqual({
         mode,
         bg: paint.surface,
-        border: paint.border,
-        shadow: paint.shadow,
+        border: 'transparent',
+        shadow: undefined,
       });
     }
+  });
+
+  it('keeps an author stroke and shadow and suppresses the inset outline', () => {
+    const style = { borderColor: '#207aad', borderWidth: 2, boxShadow: '0 2px 4px black' };
+    const screen = renderNotification({ style });
+    expect(flat(cardOf(screen)?.props.style)).toMatchObject(style);
+    expect(
+      screen.UNSAFE_root.find(
+        (node) => node.props.rim !== undefined && typeof node.props.fill === 'string',
+      ).props,
+    ).toMatchObject({
+      rim: false,
+      outset: 0,
+    });
   });
 
   it('defaults the live-region role from the status, and honours an override', () => {

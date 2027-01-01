@@ -7,7 +7,7 @@ import type { NotificationPresence, NotificationStatus } from './types';
  * `Notification` and the toast's default renderer so the two cannot drift
  * apart.
  *
- *   card         radius 16, 1px border/button/default, surface, shadow-dropdown,
+ *   card         radius 16, one surface outline,
  *                padding 16 (right 44 — the close button's lane), gap 12
  *   visual       40×40 full-round disc, 20px status glyph
  *   content      column, gap 4; header row wraps, gap 8 × 2, baseline-aligned
@@ -58,6 +58,7 @@ export interface NotificationStatusPaint {
 export interface NotificationPaint {
   surface: string;
   border: string;
+  /** Optional elevation token for consumers. The card does not apply it. */
   shadow: string;
   title: string;
   timestamp: string;

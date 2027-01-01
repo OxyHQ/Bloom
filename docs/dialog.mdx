@@ -115,6 +115,13 @@ Pass `open` + `onClose` to drive the dialog from external state instead of `useD
 />
 ```
 
+## Panel outline
+
+A dialog or drawer uses a single material outline and has no default shadow.
+Set `panelStyle.borderColor` and `panelStyle.borderWidth` for a custom edge.
+An explicit `panelStyle.boxShadow` remains on the outer host while the content
+clips to its corners. The detail animation also keeps the panel shadow-free by default.
+
 ## Side-sheet (drawer)
 
 ```tsx
@@ -507,7 +514,7 @@ bottom placements on both platforms, including responsive placement changes.
 uses its theme background. Descendants receive that exact backing through the
 surface context. The navigation header uses the same solid backing rather than
 a fading scrim (an explicit image-tone header keeps its image treatment).
-Geometry, shadow, focus, dismissal and motion contracts are unchanged.
+Geometry, explicit shadows, focus, dismissal and motion are preserved.
 
 The default `material="surface"` keeps the existing optical treatment. Buttons
 and other controls inside the panel retain their own material choices.

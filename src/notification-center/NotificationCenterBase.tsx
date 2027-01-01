@@ -41,7 +41,7 @@ import type { BloomIconComponent } from '../icons/icon-component';
  * The notification center.
  *
  *   section     max-width 430, radius 24, 1px border-button-default,
- *               notification-center-background, shadow-dropdown, clipped
+ *               notification-center-background, clipped
  *   header      p16 / pb6, gap 12: title-3-medium + "N unread" body-regular,
  *               ghost small "Mark all read" (disabled at 0), then a full-width
  *               segmented control whose segments carry a count pill
@@ -236,7 +236,6 @@ export function createNotificationCenter({
       borderWidth: 1,
       borderColor: palette.border,
       backgroundColor: palette.section,
-      boxShadow: palette.shadow,
     };
 
     const scrollStyle: ViewStyle = { maxHeight: 516, backgroundColor: palette.well };
