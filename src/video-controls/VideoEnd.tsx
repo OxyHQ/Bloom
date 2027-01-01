@@ -8,8 +8,44 @@ import { Text } from '../typography';
 import type { VideoLabels } from './video-model';
 import type { VideoControlsProps } from './video-types';
 
-interface EndProps
-  extends Pick<VideoControlsProps, 'suggestions' | 'onSuggestionPress' | 'autoplay'> {
+// The player owns the countdown. A portal may remount the end card when
+// entering or leaving fullscreen, including after the viewer cancelled.
+export function useVideoCountdown({
+  suggestions,
+  onSuggestionPress,
+  ended,
+  autoplay,
+}: Pick<VideoControlsProps, 'suggestions' | 'onSuggestionPress' | 'ended' | 'autoplay'>) {
+  const [cancelled, setCancelled] = useState(false);
+  const [seconds, setSeconds] = useState(5);
+  const first = suggestions?.[0];
+  const targetId = first?.id;
+  const countdown = !!(ended && first && onSuggestionPress && autoplay && !cancelled);
+  const next = useRef({ first, onSuggestionPress });
+  next.current = { first, onSuggestionPress };
+  useEffect(() => {
+    if (!ended) {
+      setCancelled(false);
+      return;
+    }
+    if (!countdown) return;
+    setSeconds(5);
+    let remaining = 5;
+    const timer = setInterval(() => {
+      remaining -= 1;
+      setSeconds(remaining);
+      if (remaining > 0) return;
+      clearInterval(timer);
+      const item = next.current.first;
+      if (item && item.id === targetId) next.current.onSuggestionPress?.(item);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [ended, countdown, targetId]);
+  return { seconds: countdown ? seconds : undefined, cancel: () => setCancelled(true) };
+}
+
+interface EndProps extends Pick<VideoControlsProps, 'suggestions' | 'onSuggestionPress'> {
+  countdown: ReturnType<typeof useVideoCountdown>;
   words: Required<VideoLabels>;
   onReplay: () => void;
   compact: boolean;
@@ -23,7 +59,7 @@ interface EndProps
 export function VideoEnd({
   suggestions,
   onSuggestionPress,
-  autoplay,
+  countdown: { seconds, cancel },
   words: w,
   onReplay,
   compact,
@@ -31,37 +67,18 @@ export function VideoEnd({
   sideInset,
   narrow,
 }: EndProps) {
-  const [cancelled, setCancelled] = useState(false);
-  const [seconds, setSeconds] = useState(5);
   const first = suggestions?.[0];
-  const countdown = !!(first && onSuggestionPress && autoplay && !cancelled);
-  const next = useRef({ first, onSuggestionPress });
-  next.current = { first, onSuggestionPress };
-  useEffect(() => {
-    if (!countdown) return;
-    setSeconds(5);
-    let remaining = 5;
-    const timer = setInterval(() => {
-      remaining -= 1;
-      setSeconds(remaining);
-      if (remaining > 0) return;
-      clearInterval(timer);
-      const item = next.current.first;
-      if (item) next.current.onSuggestionPress?.(item);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [countdown, first?.id]);
 
   return (
     <View style={[styles.content, shallow && styles.shallow, { paddingHorizontal: sideInset }]}>
-      {countdown && first ? (
+      {seconds !== undefined && first ? (
         <>
           <Text
             numberOfLines={1}
             style={styles.title}
           >{`${w.upNext} (${seconds}) · ${first.title}`}</Text>
           <View style={styles.row}>
-            <Button material="lens" onPress={() => setCancelled(true)}>
+            <Button material="lens" onPress={cancel}>
               {w.cancel}
             </Button>
             <Button
@@ -69,7 +86,7 @@ export function VideoEnd({
               accessibilityLabel={w.playNext}
               {...(narrow ? { iconOnly: true, icon: OxyPlayFill } : { leadingIcon: OxyPlayFill })}
               onPress={() => {
-                setCancelled(true);
+                cancel();
                 onSuggestionPress?.(first);
               }}
             >
@@ -99,13 +116,15 @@ export function VideoEnd({
               ))}
             </View>
           )}
-          <Button
-            material="lens"
-            iconOnly
-            icon={RiRefreshLine}
-            accessibilityLabel={w.replay}
-            onPress={onReplay}
-          />
+          <View style={styles.row}>
+            <Button
+              material="lens"
+              iconOnly
+              icon={RiRefreshLine}
+              accessibilityLabel={w.replay}
+              onPress={onReplay}
+            />
+          </View>
         </>
       )}
     </View>

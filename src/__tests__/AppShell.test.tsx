@@ -120,6 +120,29 @@ describe('AppShell', () => {
     );
   });
 
+  it('drops the landscape sidebar before the first portrait layout event', () => {
+    const view = () => (
+      <BloomThemeProvider mode="light" colorPreset="teal">
+        <PortalProvider>
+          <AppShell testID="shell" navFrom={768} title="Home" sidebar={{ items: NAV }} />
+          <PortalOutlet />
+        </PortalProvider>
+      </BloomThemeProvider>
+    );
+    mockWindowSize({ width: 914, height: 411 });
+    const screen = render(view());
+    fireEvent(screen.getByTestId('shell'), 'layout', {
+      nativeEvent: { layout: { width: 914, height: 411 } },
+    });
+    expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
+
+    // During an Android rotation, the window resizes before onLayout is delivered.
+    mockWindowSize({ width: 411, height: 914 });
+    screen.rerender(view());
+    expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
+    expect(screen.getByTestId('shell-header-menu')).toBeTruthy();
+  });
+
   it('narrow overlay: the menu button opens the drawer, the close button shuts it', () => {
     setWidth(700);
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);

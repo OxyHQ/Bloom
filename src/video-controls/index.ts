@@ -1,4 +1,6 @@
 export { VideoControls } from './VideoControls';
+export { VideoFullscreen, type VideoFullscreenProps } from './VideoFullscreen';
+export type { VideoOrientation } from './video-orientation';
 export type {
   VideoControlsProps,
   VideoTrackChoice,

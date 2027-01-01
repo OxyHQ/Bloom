@@ -594,7 +594,8 @@ function DialogPanel({
   });
   const theme = useTheme();
   const customPanel = StyleSheet.flatten(style);
-  const materialEdge = surfaceMaterial !== 'flat' && !hasOverlayBorder(customPanel);
+  const fullscreen = presentation === 'fullscreen';
+  const materialEdge = !fullscreen && surfaceMaterial !== 'flat' && !hasOverlayBorder(customPanel);
   // Keep the layout border, but only the material paints the default outline.
   const presenceStyle: WebCssStyle | undefined =
     presentation === 'custom'
@@ -678,10 +679,14 @@ function DialogPanel({
       style={[
         {
           position: 'relative',
-          ...(presentation === 'custom' ? {} : surfaceStyle(SURFACE_SHAPES.dialog)),
+          ...(fullscreen
+            ? { borderRadius: 0 }
+            : presentation === 'custom'
+              ? {}
+              : surfaceStyle(SURFACE_SHAPES.dialog)),
           width: '100%',
-          maxWidth: presentation === 'fullscreen' ? undefined : maxWidth,
-          height: presentation === 'fullscreen' ? '100%' : undefined,
+          maxWidth: fullscreen ? undefined : maxWidth,
+          height: fullscreen ? '100%' : undefined,
           // The Dialog OWNS the size cap + scroll boundary (its content renders
           // bare, edge-to-edge). Short content stays natural; tall content is
           // capped at `maxHeightRatio` of the viewport and scrolls inside the
@@ -699,7 +704,7 @@ function DialogPanel({
           // inside the dialog reads the dialog's colour and not the colour of
           // whatever surface it was opened over.
           ...material.vars,
-          borderWidth: presentation === 'custom' ? 0 : 1,
+          borderWidth: fullscreen || presentation === 'custom' ? 0 : 1,
           zIndex: Z_INDEX.raised,
         },
         presentation === 'custom' ? undefined : isClosing ? ZOOM_OUT : ZOOM_IN,
@@ -708,7 +713,7 @@ function DialogPanel({
         // Drives `height` (and `maxWidth`) only while a morph is in flight; at
         // rest it resolves to `height: 'auto'` — the natural sizing above. Placed
         // before `style` so a consumer's explicit size still wins.
-        presentation === 'fullscreen' ? undefined : morphState.panelStyle,
+        fullscreen ? undefined : morphState.panelStyle,
         style,
         { backgroundColor: surfaceMaterial === 'flat' ? paintFill : 'transparent' },
       ]}
@@ -719,7 +724,7 @@ function DialogPanel({
           outset={materialEdge ? 1 : 0}
           fill={paintFill}
           shape={{ curve: SURFACE_SHAPES.dialog.curve }}
-          radius={customPanel?.borderRadius ?? SURFACE_SHAPES.dialog.radius}
+          radius={customPanel?.borderRadius ?? (fullscreen ? 0 : SURFACE_SHAPES.dialog.radius)}
         />
       )}
       <SurfaceLevelProvider level={material.level} fill={surfaceFill}>

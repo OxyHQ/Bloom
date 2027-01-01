@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { VideoChapter, VideoLabels, VideoSkipRange } from './video-model';
 
 /** A choice supplied by the current decoder. IDs survive reordering of the tracks. */
@@ -44,6 +44,9 @@ export interface VideoControlsProps {
   onPlaybackRateChange?: (rate: number) => void;
   loop?: boolean;
   onLoopChange?: (loop: boolean) => void;
+  /** Keep controls mounted above a moving surface, including full-screen native portals.
+   * Wrap the supplied overlay with the picture, rendering each exactly once. */
+  renderSurface?: (overlay: ReactElement) => ReactElement;
   fullscreen?: boolean;
   onFullscreenChange?: (fullscreen: boolean) => void;
   pictureInPicture?: boolean;

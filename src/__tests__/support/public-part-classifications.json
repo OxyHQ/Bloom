@@ -1354,6 +1354,7 @@
       "src/media-controls/PlayButton.tsx#PlayButton",
       "src/media-controls/PlaybackProgress.tsx#PlaybackProgress",
       "src/video-controls/VideoControls.tsx#VideoControls",
+      "src/video-controls/VideoFullscreen.tsx#VideoFullscreen",
       "src/media-controls/VolumeControl.tsx#VolumeControl",
       "src/media-flight/MediaFlightHost.tsx#MediaFlightHost",
       "src/media-flight/MediaFlightLayer.tsx#MediaFlightLayer",

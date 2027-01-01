@@ -39,7 +39,7 @@ import {
 } from './video-model';
 import type { VideoControlsProps } from './video-types';
 import { VideoChapters, VideoOptions, type SleepTimer } from './VideoOptions';
-import { VideoEnd } from './VideoEnd';
+import { useVideoCountdown, VideoEnd } from './VideoEnd';
 import { VideoTimeline } from './VideoTimeline';
 import { VolumeControl, volumeIconFor } from '../media-controls/VolumeControl';
 
@@ -126,6 +126,15 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const { visible, reveal, hide } = useVisibleControls(
     !playing || !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
   );
+  const countdown = useVideoCountdown({
+    ended: ended && !failed,
+    autoplay: props.autoplay && sleep !== 'end' && !props.loop,
+    suggestions: props.suggestions,
+    onSuggestionPress: props.onSuggestionPress,
+  });
+  useEffect(() => {
+    if (props.fullscreen) reveal();
+  }, [props.fullscreen, reveal]);
   const duration = Number.isFinite(props.duration) && props.duration > 0 ? props.duration : 0;
   const time = Number.isFinite(props.currentTime) ? Math.max(0, props.currentTime) : 0;
   const shown = drag ?? time;
@@ -288,7 +297,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
         },
       }
     : undefined;
-  return (
+  const overlay = (
     <FullscreenAnchor.Provider value={root}>
       <BloomColorScope mode="dark" colorPreset="mono" asChild>
         <View
@@ -501,7 +510,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                     narrow={width < 352}
                     onReplay={replay}
                     words={words}
-                    autoplay={props.autoplay && sleep !== 'end' && !props.loop}
+                    countdown={countdown}
                     suggestions={props.suggestions}
                     onSuggestionPress={props.onSuggestionPress}
                   />
@@ -513,6 +522,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       </BloomColorScope>
     </FullscreenAnchor.Provider>
   );
+  return props.renderSurface ? props.renderSurface(overlay) : overlay;
 });
 
 const styles = StyleSheet.create({
