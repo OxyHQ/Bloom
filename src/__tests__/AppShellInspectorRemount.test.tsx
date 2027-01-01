@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import * as Native from 'react-native';
 import { render } from '@testing-library/react-native';
 import { AppShell } from '../app-shell';
@@ -25,11 +25,19 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 const mounts = jest.fn();
 const unmounts = jest.fn();
 function Main() {
+  const owner = useContext(Native.ScrollView.Context);
   useEffect(() => {
     mounts();
     return unmounts;
   }, []);
-  return <Native.Text testID="main">main</Native.Text>;
+  return (
+    <Native.Text
+      testID="main"
+      accessibilityHint={owner ? (owner.horizontal ? 'horizontal' : 'vertical') : 'page'}
+    >
+      main
+    </Native.Text>
+  );
 }
 const main = <Main />;
 
@@ -153,4 +161,16 @@ it('keeps one scroll host for a group that does not scroll, whatever its axis', 
   expect(before.length).toBeGreaterThan(0);
   screen.rerender(<Shell layout={layout(true, true)} />);
   expect(hosts()).toEqual(before);
+});
+
+it('passes the real scroll owner through a fixed split and preserves the page', () => {
+  const screen = render(<Shell layout={layout(false, false)} />, { wrapper });
+  const owner = () => screen.getByTestId('main').props.accessibilityHint;
+  expect(owner()).toBe('page');
+  screen.rerender(<Shell layout={{ ...layout(false, true), mode: 'deck', axis: 'horizontal' }} />);
+  expect(owner()).toBe('horizontal');
+  screen.rerender(<Shell layout={layout(true, true)} />);
+  expect(owner()).toBe('page');
+  expect(mounts).toHaveBeenCalledTimes(1);
+  expect(unmounts).not.toHaveBeenCalled();
 });
