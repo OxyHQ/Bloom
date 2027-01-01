@@ -46,10 +46,8 @@ export interface ContentPanelProps {
   /**
    * The panel's EDGE, when it is framed.
    *
-   * - `'elevated'` (DEFAULT) — the hairline plus the floating-panel shadow the
-   *   `Sidebar` wears (`styles/panel-chrome.ts`), so the panel reads as a
-   *   surface lifted off the page rather than a box drawn on it.
-   * - `'border'` — the hairline alone, which is what this panel drew before.
+   * - `'elevated'` (default) draws one hairline and accepts an explicit `shadow`.
+   * - `'border'` draws the hairline alone.
    * - `'none'` — no edge at all: a flat surface that still clips and rounds,
    *   without material rim or sheen, for an app whose page background separates the two.
    *
@@ -58,8 +56,7 @@ export interface ContentPanelProps {
    */
   chrome?: ContentPanelChrome;
   /**
-   * Overrides the shadow `chrome="elevated"` draws (any `box-shadow` string).
-   * For an app that wants its own elevation without giving up the hairline.
+   * Optional outer shadow for `chrome="elevated"`. Omit for a flat frame.
    */
   shadow?: string;
   /**

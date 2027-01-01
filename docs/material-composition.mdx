@@ -5,7 +5,7 @@ description: Shared component bases, migrated surfaces and intentional exception
 
 # Material composition
 
-Surface has one shared material: a frosted body (72% of an opaque fill over a blurred backdrop) and an edge of light along its top and bottom. There is no material selector. A component keeps its layout, interaction and accessibility semantics; only its paint is shared. Semantic actions keep their fill and foreground pairs with the same subtle transparency. BottomBar's optional blur band remains independent.
+Surface has one shared material: a frosted body (72% of an opaque fill over a blurred backdrop) and a continuous one-point outline. There is no material selector. A component keeps its layout, interaction and accessibility semantics; only its paint is shared. Semantic actions keep their fill and foreground pairs with the same subtle transparency. BottomBar's optional blur band remains independent.
 
 ## Choose the existing base
 
@@ -40,16 +40,13 @@ A painted host keeps its background transparent and renders `SurfacePaint` as it
 
 Never give a material's host or any ancestor `opacity < 1` or a `filter` (even `blur(0px)`): on the web it becomes the backdrop root and the blur vanishes, then pops back. Disabled controls dim their content, strokes and the material's own presence (`SurfacePaint presence`, `--bloom-surface-presence`); hosts that appear and leave move with `transform` and fade the material through `--bloom-surface-presence` and their content in wrappers of its own (Notification, Announcement). Native keeps dimming the host: it has no backdrop filter.
 
-## Android decorative paint caching
+## Native decorative paint
 
-On Android, `SurfacePaint` requests a hardware texture for its childless rim/sheen
-layer. Scrolling can reuse that rasterized decoration instead of redrawing inset
-shadows on every frame. Content, layout, hit targets and accessibility remain on
-the normal host; plain fills without optical decoration do not request a texture.
-Changes to fill, geometry and optical props invalidate the paint layer. This
-trades some graphics memory for less RenderThread work, so device comparisons
-must include memory, rapid scrolling and theme/pressed-state changes. Web and iOS
-keep their existing rendering paths.
+`SurfacePaint` puts a continuous 1dp outline directly on the absolute tint view.
+A component that supplies its own border passes `rim={false}`. For example, an
+admonition keeps the outline for its status, and a framed panel keeps the same
+hairline as its sidebar. A joined button group has one outer stroke. The paint
+never changes the touch region, clipping, accessibility tree or layout.
 
 ## Verification
 

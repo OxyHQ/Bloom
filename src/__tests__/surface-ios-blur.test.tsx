@@ -62,7 +62,8 @@ describe('on iOS', () => {
     expect(blur?.props.intensity).toBe(100);
     const tint = resolvedStyle(tree.getByTestId('paint-tint').props.style);
     expect(parseRgba(String(tint.backgroundColor))?.a).toBeCloseTo(SURFACE_TINT_OPACITY, 2);
-    expect(tint.boxShadow).toEqual(expect.any(String));
+    expect(tint.boxShadow).toBeUndefined();
+    expect(tint.borderWidth).toBe(1);
     const host = resolvedStyle(tree.getByTestId('paint').props.style);
     expect(host.overflow).toBe('hidden');
     expect(host.backgroundColor).toBeUndefined();

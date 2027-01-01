@@ -147,7 +147,7 @@ it('paints an exact flat brand fill without surface layers, keeping disabled and
   expect(button.className).not.toContain('bloom-btn--surface');
   expect(button.style.getPropertyValue('--bloom-btn-bg')).toBe('#123456');
   expect(button.style.getPropertyValue('--bloom-btn-fg')).toBe('#ffffff');
-  expect(button.style.getPropertyValue('--bloom-btn-shadow')).toBe('none');
+  expect(button.style.getPropertyValue('--bloom-btn-shadow')).toBe('');
   act(() => button.click());
   expect(onPress).toHaveBeenCalledTimes(1);
   act(() =>

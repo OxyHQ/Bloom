@@ -1614,7 +1614,6 @@ export function createAppShellEngine() {
               flexShrink: 0,
               '--bloom-nav-overlay-surface': navigationChrome.surface,
               '--bloom-nav-overlay-border': navigationChrome.border,
-              '--bloom-nav-overlay-shadow': navigationChrome.shadow,
             } as WebCssStyle,
             doc ? stickyRail(navFlush ? rowPadTop : gutter) : null,
             navPeekLayer,
