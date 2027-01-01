@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,10 @@ import so.oxy.bloom.ui.GlassMenu
 import so.oxy.bloom.ui.Icons
 import so.oxy.bloom.ui.LocalBloomButtonStyle
 import so.oxy.bloom.ui.LocalChromeStack
+import so.oxy.bloom.ui.LocalContentBackdrop
+import so.oxy.bloom.ui.LocalStackNavigator
+import so.oxy.bloom.ui.NavigationStack
+import so.oxy.bloom.ui.Navigator
 import so.oxy.bloom.ui.ScreenBackdrop
 import so.oxy.bloom.ui.ScreenChrome
 import so.oxy.bloom.ui.ScrollArea
@@ -174,6 +179,36 @@ class ChromeGlassLayeringTest {
     }
     assertTrue("leading and nested actions share glass", leading == ButtonStyle.glass && trailing == leading)
     assertTrue("the screen keeps its normal action", body == ButtonStyle.solid)
+  }
+
+  @Test fun aSharedGlassHostHidesRetainedControlsUntilBackExposesTheirScreen() {
+    lateinit var viewport: ScreenBackdrop
+    lateinit var stack: Navigator
+    show {
+      viewport = checkNotNull(rememberScreenBackdrop(Color.White))
+      CompositionLocalProvider(LocalContentBackdrop provides viewport) {
+        NavigationStack(root = "home") { page ->
+          stack = checkNotNull(LocalStackNavigator.current)
+          if (page == "list") {
+            Box(Modifier.size(48.dp).bloomGlass())
+            Box(Modifier.size(40.dp).bloomGlass())
+          }
+        }
+      }
+    }
+    compose.runOnIdle { stack.push("list") }
+    compose.runOnIdle {
+      assertTrue("both actions belong to the list", viewport.glass.size == 2 && viewport.glass.all { it.visible() })
+      stack.push("detail")
+    }
+    compose.runOnIdle {
+      assertTrue("the controls are retained", viewport.glass.size == 2)
+      assertTrue("the list's actions cannot cover the detail", viewport.glass.none { it.visible() })
+      stack.back()
+    }
+    compose.runOnIdle {
+      assertTrue("Back restores both actions once", viewport.glass.size == 2 && viewport.glass.all { it.visible() })
+    }
   }
 
   @Test fun aViewportWithTwoEmbeddedSurfacesReturnsToDirectDrawingOnlyAfterBothLeave() {
