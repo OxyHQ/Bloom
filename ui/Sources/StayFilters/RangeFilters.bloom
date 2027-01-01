@@ -1,0 +1,397 @@
+// The range filters: a price (its histogram, Bloom's `RangeSlider` whose rail meets the bars' baseline, and a Minimum and a Maximum
+// field) and an area (the fields, a slider over them when asked, either end open).
+//
+//     PriceRangeFilter(buckets: counts, min: 0.0, max: 4000.0, value: $price, formatPrice: { p in "€\(Int(p))" }, step: 50.0)
+//     AreaRangeFilter(value: $area, slider: true)
+//
+//   histogram  as wide as the slider, 64 tall: a bar per bucket, 2 apart, its top corners rounded, as tall as its share of the
+//              tallest (a bucket with any listing at least 2), in the chart's sixth series colour while its middle price is in the
+//              range and in the tertiary text colour outside it; decorative, the slider under it says the same in numbers
+//   slider     the buckets split the slider's span evenly, so each bar stands over the prices it counts
+//   fields     two floating-label fields 16 apart, 24 under the slider: at rest `format(value)`, focused the bare number; the typed
+//              text is a draft until the field is left or submitted, then parsed, snapped to `step` and held to its own side of
+//              the range. An area's emptied field is an open end ("no minimum"); a price's draft that does not parse restores it
+//   log scale  `scale: .log` for sale prices: equal slider distance is an equal ratio over 200 positions (from a minimum above 0
+//              geometric, from 0 offset by one so 0 stays reachable), every price the slider gives snapped to `step` in price space
+
+import RangeSlider
+
+/// A range whose ends may be open: none is "no minimum" or "no maximum".
+public struct OpenRange: Equatable {
+  public let lower: Double?
+  public let upper: Double?
+}
+
+/// How the price slider spreads its span.
+public enum PriceScale: Equatable {
+  /// Equal distance is an equal amount.
+  case linear
+  /// Equal distance is an equal ratio, for prices that span orders of magnitude.
+  case log
+}
+
+/// How many slider positions a log scale runs over.
+public let PRICE_SCALE_POSITIONS: Double = 200.0
+
+/// The histogram's height by default.
+public let PRICE_HISTOGRAM_HEIGHT: Double = 64.0
+
+/// A typed amount ("$1,200" is 1200); none when there is no number in it.
+public func parseAmountInput(_ text: String) -> Double? {
+  var cleaned = ""
+  for c in text.characters { if c == "." || (c >= "0" && c <= "9") { cleaned = cleaned + c } }
+  if cleaned.isEmpty || cleaned == "." { return none }
+  return Double(cleaned)
+}
+
+/// `value` snapped to the steps from `origin`, keeping the step's decimals.
+public func snapToStep(_ value: Double, origin: Double, step: Double) -> Double {
+  if step <= 0.0 { return value }
+  let snapped = origin + ((value - origin) / step).rounded() * step
+  let scale = 1000000.0
+  return (snapped * scale).rounded() / scale
+}
+
+/// Where a typed amount lands in field `index` (0 the lower): snapped, then held between its bound and the range's other end.
+public func commitRangeField(
+  _ range: OpenRange,
+  _ index: Int,
+  _ typed: Double,
+  min: Double,
+  max: Double,
+  step: Double,
+) -> OpenRange {
+  let snapped = snapToStep(typed, origin: min, step: step)
+  if index == 0 {
+    let ceiling = range.upper ?? max
+    return OpenRange(
+      lower: snapped < min ? min : (snapped > ceiling ? ceiling : snapped),
+      upper: range.upper,
+    )
+  }
+  let floor = range.lower ?? min
+  return OpenRange(
+    lower: range.lower,
+    upper: snapped > max ? max : (snapped < floor ? floor : snapped),
+  )
+}
+
+/// A price's place on the slider: itself on a linear scale, its position of 200 on a log one.
+public func pricePosition(_ price: Double, scale: PriceScale, min: Double, max: Double) -> Double {
+  if scale == .linear || max <= min { return price }
+  let p = price < min ? min : (price > max ? max : price)
+  let geometric = min > 0.0
+  let span = geometric ? log(max / min) : log(max - min + 1.0)
+  let t = geometric ? log(p / min) / span : log(p - min + 1.0) / span
+  return (t * PRICE_SCALE_POSITIONS).rounded()
+}
+
+/// The price at a slider position: itself on a linear scale; on a log one snapped to `step` and held in the span.
+public func priceAtPosition(
+  _ position: Double,
+  scale: PriceScale,
+  min: Double,
+  max: Double,
+  step: Double,
+) -> Double {
+  if scale == .linear || max <= min { return position }
+  if position <= 0.0 { return min }
+  if position >= PRICE_SCALE_POSITIONS { return max }
+  let geometric = min > 0.0
+  let span = geometric ? log(max / min) : log(max - min + 1.0)
+  let t = position / PRICE_SCALE_POSITIONS
+  let raw = geometric ? min * exp(t * span) : min + exp(t * span) - 1.0
+  let snapped = snapToStep(raw, origin: min, step: step)
+  return snapped < min ? min : (snapped > max ? max : snapped)
+}
+
+/// Which buckets are in the range, by their middle.
+public func histogramSelection(
+  _ count: Int,
+  min: Double,
+  max: Double,
+  lower: Double,
+  upper: Double,
+) -> [Bool] {
+  if count <= 0 { return [] }
+  let width = (max - min) / Double(count)
+  return Array(0..<count).map { i in
+    let middle = min + (Double(i) + 0.5) * width
+    return middle >= lower && middle <= upper
+  }
+}
+
+/// A bar's height: its share of the tallest, at least 2 for a bucket with any listing, none for an empty one.
+public func histogramBarHeight(_ count: Double, tallest: Double, height: Double) -> Double {
+  if count <= 0.0 || tallest <= 0.0 { return 0.0 }
+  let h = count / tallest * height
+  return h < 2.0 ? 2.0 : h
+}
+
+/// How many listings sit at each price, as bars.
+public struct PriceHistogram: View {
+  public let buckets: [Double]
+  public let min: Double
+  public let max: Double
+  public let lower: Double
+  public let upper: Double
+  public var height: Double = PRICE_HISTOGRAM_HEIGHT
+
+  public var body: some View {
+    let tallest = buckets.reduce(0.0) { a, b in a > b ? a : b }
+    let chosen = histogramSelection(buckets.count, min: min, max: max, lower: lower, upper: upper)
+    HStack(alignment: .bottom, spacing: .xxs) {
+      for (index, count) in buckets.enumerated() {
+        VStack(alignment: .leading, spacing: .none) {}
+        .frame(height: histogramBarHeight(count, tallest: tallest, height: height))
+        .background(chosen[index] ? .chart6 : .textTertiary)
+        .corner(.xs, .top)
+        .flex("1")
+        .id(index)
+      }
+    }
+    .frame(width: .full, height: height)
+    .accessibilityHidden(true)
+  }
+}
+
+/// The Minimum and Maximum fields of a range, each a draft while it is typed in.
+struct RangeFields: View {
+  let range: OpenRange
+  let onCommit: (OpenRange) -> Void
+  let format: (Double) -> String
+  let lowerLabel: String
+  let upperLabel: String
+  let min: Double
+  let max: Double
+  let step: Double
+  /// An emptied field commits an open end.
+  let nullable: Bool
+  let disabled: Bool
+
+  @State private var editing: Int = -1
+  @State private var draft: String = ""
+
+  func end(_ index: Int) -> Double? { index == 0 ? range.lower : range.upper }
+
+  func commit(_ index: Int, _ text: String) {
+    editing = -1
+    if let typed = parseAmountInput(text) {
+      onCommit(commitRangeField(range, index, typed, min: min, max: max, step: step))
+      return
+    }
+    if nullable && text.isBlank {
+      onCommit(
+        index == 0 ? OpenRange(lower: none, upper: range.upper) : OpenRange(
+          lower: range.lower,
+          upper: none,
+        ),
+      )
+    }
+  }
+
+  /// A field taken: its bare number becomes the draft.
+  func edit(_ index: Int, _ raw: String) {
+    draft = raw
+    editing = index
+  }
+
+  /// A field left: its draft is committed.
+  func leave(_ index: Int) { if editing == index { commit(index, draft) } }
+
+  func field(_ index: Int) -> View {
+    let label = index == 0 ? lowerLabel : upperLabel
+    let shown = end(index).map { v in format(v) } ?? ""
+    let raw = end(index).map { v in sliderNumber(v) } ?? ""
+    return TextField(
+      Binding(get: editing == index ? draft : shown, set: { text in draft = text }),
+      label,
+    )
+      .floatingLabel()
+      .inputMode(.decimal)
+      .keyboard(.decimalPad)
+      .submitLabel(.done)
+      .editable(!disabled)
+      .focused(
+        Binding(
+          get: editing == index,
+          set: { on in if on { edit(index, raw) } else { leave(index) } },
+        ),
+      )
+      .onSubmit { commit(index, draft) }
+      .grow()
+      .shrink(.normal)
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      field(0)
+      field(1)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A price range: the histogram, the slider and the fields.
+public struct PriceRangeFilter: View {
+  /// Listings per price bucket, lowest first; empty draws no histogram.
+  public var buckets: [Double] = []
+  public let min: Double
+  public let max: Double
+  @Binding public var value: SliderRange
+  /// Once a drag lets go, or a field is committed.
+  public var onCommit: ((SliderRange) -> Void)? = none
+  /// A price in the fields at rest (the app owns the currency and the locale): the number by default.
+  public var formatPrice: ((Double) -> String)? = none
+  public var step: Double = 1.0
+  public var scale: PriceScale = .linear
+  public var minLabel: String? = none
+  public var maxLabel: String? = none
+  /// The slider's name ("Price range" by default).
+  public var label: String? = none
+  public var histogramHeight: Double = PRICE_HISTOGRAM_HEIGHT
+  public var disabled: Bool = false
+
+  func positions() -> SliderRange {
+    SliderRange(
+      lower: pricePosition(value.lower, scale: scale, min: min, max: max),
+      upper: pricePosition(value.upper, scale: scale, min: min, max: max),
+    )
+  }
+
+  func prices(_ at: SliderRange) -> SliderRange {
+    let low = priceAtPosition(at.lower, scale: scale, min: min, max: max, step: step)
+    let high = priceAtPosition(at.upper, scale: scale, min: min, max: max, step: step)
+    return SliderRange(lower: low, upper: high < low ? low : high)
+  }
+
+  public var body: some View {
+    let lower = minLabel ?? FilterText.minimum()
+    let upper = maxLabel ?? FilterText.maximum()
+    let linear = scale == .linear
+    let spanMin = linear ? min : 0.0
+    let spanMax = linear ? max : PRICE_SCALE_POSITIONS
+    let slider = RangeSlider(
+      value: Binding(get: positions(), set: { next in value = prices(next) }),
+      min: spanMin,
+      max: spanMax,
+      step: linear ? step : 1.0,
+      label: label ?? FilterText.priceRange(),
+      lowerLabel: lower,
+      upperLabel: upper,
+      formatValue: {
+        v, _ in
+        (formatPrice ?? sliderNumber)(
+          priceAtPosition(v, scale: scale, min: min, max: max, step: step),
+        )
+      },
+      onCommit: { next in onCommit?.(prices(next)) },
+      disabled: disabled,
+    )
+    VStack(alignment: .leading, spacing: .xxl) {
+      if buckets.isEmpty {
+        slider
+      } else {
+        // The bars end where the slider's rail begins: the slider stands at the foot of the histogram's box, the box's bars that
+        // far above it.
+        ZStack {
+          PriceHistogram(
+            buckets: buckets,
+            min: spanMin,
+            max: spanMax,
+            lower: positions().lower,
+            upper: positions().upper,
+            height: histogramHeight,
+          )
+          .padding(.bottom, .xl)
+          slider
+        }
+        .alignment(.bottom)
+        .frame(width: .full)
+      }
+      RangeFields(
+        range: OpenRange(lower: value.lower, upper: value.upper),
+        onCommit: { next in
+          let committed = SliderRange(lower: next.lower ?? min, upper: next.upper ?? max)
+          if committed != value { value = committed }
+          onCommit?.(committed)
+        },
+        format: formatPrice ?? sliderNumber,
+        lowerLabel: lower,
+        upperLabel: upper,
+        min: min,
+        max: max,
+        step: step,
+        nullable: false,
+        disabled: disabled,
+      )
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A floor area's range, either end open.
+public struct AreaRangeFilter: View {
+  public var min: Double = 0.0
+  public var max: Double = 500.0
+  @Binding public var value: OpenRange
+  public var onCommit: ((OpenRange) -> Void)? = none
+  public var step: Double = 5.0
+  /// A slider over the fields.
+  public var slider: Bool = false
+  /// An area in the fields at rest: "120 m²" by default.
+  public var formatArea: ((Double) -> String)? = none
+  public var minLabel: String? = none
+  public var maxLabel: String? = none
+  /// The group's and the slider's name ("Area" by default).
+  public var label: String? = none
+  public var disabled: Bool = false
+
+  /// A slider range with its ends at the bounds read as open ends.
+  func opened(_ range: SliderRange) -> OpenRange {
+    OpenRange(
+      lower: range.lower <= min ? none : range.lower,
+      upper: range.upper >= max ? none : range.upper,
+    )
+  }
+
+  public var body: some View {
+    let lower = minLabel ?? FilterText.minimum()
+    let upper = maxLabel ?? FilterText.maximum()
+    VStack(alignment: .leading, spacing: .xxl) {
+      if slider {
+        RangeSlider(
+          value: Binding(
+            get: SliderRange(lower: value.lower ?? min, upper: value.upper ?? max),
+            set: { next in value = opened(next) },
+          ),
+          min: min,
+          max: max,
+          step: step,
+          label: label ?? FilterText.area(),
+          lowerLabel: lower,
+          upperLabel: upper,
+          onCommit: { next in onCommit?.(opened(next)) },
+          disabled: disabled,
+        )
+      }
+      RangeFields(
+        range: value,
+        onCommit: { next in
+          if next != value { value = next }
+          onCommit?.(next)
+        },
+        format: formatArea ?? { a in "\(sliderNumber(a)) m²" },
+        lowerLabel: lower,
+        upperLabel: upper,
+        min: min,
+        max: max,
+        step: step,
+        nullable: true,
+        disabled: disabled,
+      )
+    }
+    .frame(width: .full)
+    .label(label ?? FilterText.area())
+  }
+}

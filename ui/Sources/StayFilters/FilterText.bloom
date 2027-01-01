@@ -1,0 +1,105 @@
+// The filters' words: the features, the floors, the group names, the range fields and what assistive technology reads, in English by
+// default and in an app's language through its catalogs (`stayFilters.*` keys). "Show more" is the standard library's common word.
+// The values (a price, an area) are the app's, formatted by its own functions.
+
+/// The filters' fixed words, looked up once per draw.
+public struct FilterText {
+  public static func filters() -> String {
+    String(localized: "stayFilters.filters", defaultValue: "Filters")
+  }
+  public static func filtersApplied(_ label: String, _ count: Int) -> String {
+    String(
+      localized: "stayFilters.filtersApplied",
+      args: ["label": label, "count": "\(count)"],
+      defaultValue: "{label}, {count} applied",
+    )
+  }
+  public static func clearAll() -> String {
+    String(localized: "stayFilters.clearAll", defaultValue: "Clear all")
+  }
+  public static func showLess() -> String {
+    String(localized: "stayFilters.showLess", defaultValue: "Show less")
+  }
+  public static func any() -> String { String(localized: "stayFilters.any", defaultValue: "Any") }
+  public static func minimum() -> String {
+    String(localized: "stayFilters.minimum", defaultValue: "Minimum")
+  }
+  public static func maximum() -> String {
+    String(localized: "stayFilters.maximum", defaultValue: "Maximum")
+  }
+  public static func priceRange() -> String {
+    String(localized: "stayFilters.priceRange", defaultValue: "Price range")
+  }
+  public static func area() -> String {
+    String(localized: "stayFilters.area", defaultValue: "Area")
+  }
+  public static func featuresGroup() -> String {
+    String(localized: "stayFilters.features", defaultValue: "Features")
+  }
+  public static func floor() -> String {
+    String(localized: "stayFilters.floor", defaultValue: "Floor")
+  }
+  public static func availableNow() -> String {
+    String(localized: "stayFilters.availableNow", defaultValue: "Available now")
+  }
+  public static func availableNowDescription() -> String {
+    String(localized: "stayFilters.availableNowDescription", defaultValue: "Ready to move in today")
+  }
+  public static func availableFrom() -> String {
+    String(localized: "stayFilters.availableFrom", defaultValue: "Available from")
+  }
+  public static func anyDate() -> String {
+    String(localized: "stayFilters.anyDate", defaultValue: "Any date")
+  }
+  public static func elevator() -> String {
+    String(localized: "stayFilters.feature.elevator", defaultValue: "Elevator")
+  }
+  public static func parking() -> String {
+    String(localized: "stayFilters.feature.parking", defaultValue: "Parking")
+  }
+  public static func terrace() -> String {
+    String(localized: "stayFilters.feature.terrace", defaultValue: "Terrace")
+  }
+  public static func garden() -> String {
+    String(localized: "stayFilters.feature.garden", defaultValue: "Garden")
+  }
+  public static func pool() -> String {
+    String(localized: "stayFilters.feature.pool", defaultValue: "Pool")
+  }
+  public static func furnished() -> String {
+    String(localized: "stayFilters.feature.furnished", defaultValue: "Furnished")
+  }
+  public static func pets() -> String {
+    String(localized: "stayFilters.feature.pets", defaultValue: "Pets allowed")
+  }
+  public static func airConditioning() -> String {
+    String(localized: "stayFilters.feature.airConditioning", defaultValue: "Air conditioning")
+  }
+  public static func heating() -> String {
+    String(localized: "stayFilters.feature.heating", defaultValue: "Heating")
+  }
+  public static func accessible() -> String {
+    String(localized: "stayFilters.feature.accessible", defaultValue: "Accessible")
+  }
+  public static func storage() -> String {
+    String(localized: "stayFilters.feature.storage", defaultValue: "Storage room")
+  }
+  public static func ground() -> String {
+    String(localized: "stayFilters.floor.ground", defaultValue: "Ground")
+  }
+  public static func middle() -> String {
+    String(localized: "stayFilters.floor.middle", defaultValue: "Middle")
+  }
+  public static func top() -> String {
+    String(localized: "stayFilters.floor.top", defaultValue: "Top")
+  }
+  public static func withElevator() -> String {
+    String(localized: "stayFilters.floor.elevator", defaultValue: "With elevator")
+  }
+  public static func previousCategories() -> String {
+    String(localized: "stayFilters.previousCategories", defaultValue: "Previous categories")
+  }
+  public static func nextCategories() -> String {
+    String(localized: "stayFilters.nextCategories", defaultValue: "Next categories")
+  }
+}

@@ -1,0 +1,87 @@
+---
+title: StayFilters
+description: Shared BloomUI controls for rental and sale prices, floor area, features, availability and housing offers.
+order: 109
+---
+
+# StayFilters
+
+Import `StayFilters` to compose a housing search in Bloom. The app supplies its own
+search criteria, price and area formatters, and handlers for applying and clearing
+filters. The same source draws on the web, Android and iOS.
+
+```bloom
+import RangeSlider
+import StayFilters
+
+@State private var price = SliderRange(lower: 800.0, upper: 1600.0)
+@State private var bedrooms: Int? = none
+@State private var features: [String] = []
+
+VStack(alignment: .leading, spacing: .none) {
+  ScrollView {
+    VStack(alignment: .leading, spacing: .none) {
+      FilterSection(title: "Price range", description: "Monthly rent before bills") {
+        PriceRangeFilter(buckets: counts, min: 0.0, max: 4000.0, value: $price, formatPrice: { p in "€\(Int(p))" }, step: 50.0)
+      }
+      FilterSection(title: "Rooms") { CountFilter(title: "Bedrooms", value: $bedrooms) }
+      FilterSection(title: "Features", divider: false) { FeatureFilter(value: $features) }
+    }
+    .padding(.horizontal, .xxl)
+  }
+  FilterFooter(resultsLabel: "Show 1,000+ homes", onApply: { apply() }, onClear: { clear() }, loading: counting)
+}
+```
+
+## Building the filter sheet
+
+Use `FilterTriggerButton(count:onPress:)` to open the surface. The label includes
+the number of active filters for screen readers. A zero count hides the badge.
+
+Wrap each group in `FilterSection(title:description:divider:)`. Put horizontal
+padding on the containing stack to align sections with the footer. The last
+section can omit its divider. `SwitchFilterRow(title:description:value:)` gives
+the toggle a spoken label and supports a description.
+
+Keep `FilterFooter` outside the scroll view. It takes a result label, an apply action
+and a clear action. Use `loading`, `applyDisabled` and `clearDisabled` independently
+to reflect the current search.
+
+## Ranges
+
+`PriceRangeFilter` binds to [RangeSlider](range-slider.mdx)’s `SliderRange`. Pass
+histogram counts from the search service in `buckets`. Each bar is highlighted when
+its midpoint lies in the selected range. A logarithmic scale (`scale: .log`) spans
+200 positions for sale prices. The values in the binding stay in the app’s
+currency and snap to the supplied `step`.
+
+`AreaRangeFilter` binds to an `OpenRange`. Either limit can be absent, and the
+`slider` option adds a track above the fields.
+
+Both controls show formatted amounts until a field receives focus. While editing
+they show a numeric draft. On leaving the field the control checks the amount,
+respects the opposite bound and calls `onCommit`. Clearing an area field removes
+that bound. Invalid price input restores the previous amount.
+
+## Choices
+
+| Control | What the binding holds |
+| --- | --- |
+| `ToggleChipGroup` | Selected `FilterChipOption` values in their display order. |
+| `AmenityFilter` | Selected amenities. The first six options are visible by default. Change `collapsedCount` or `defaultExpanded` to adjust the list. |
+| `CountFilter` | One number from the horizontal row, or `none` for Any. The last option is a lower bound, such as 8+. |
+| `FeatureFilter` | Selected housing features, displayed as chips or as two columns of checkboxes with `style: .checkboxes`. |
+| `FloorFilter` | Ground, middle, top and elevator options. An empty selection accepts any floor. |
+
+## Availability and offers
+
+`AvailabilityFilter(availableNow:date:)` pairs a switch with a date picker. The
+switch disables the date field and preserves the previous date for later use.
+Pass a `minDate` when only future dates are valid.
+
+`OfferingBadge(offering:)` displays a label and glyph for a long-term rental,
+sale, vacation rental or exchange. Use `style: .onMedia` over a photo. The badge
+uses fixed semantic tones across app color presets.
+
+Localize the controls with `stayFilters.*` catalog keys or the label arguments.
+The controls include English defaults and use Bloom’s shared Show more label.
