@@ -8,6 +8,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -75,6 +76,23 @@ internal val LocalOverlayLens = staticCompositionLocalOf<ChromeLayers?> { null }
  */
 internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color, val view: android.view.View? = null) : ChromeLayers() {
   val position = BackdropPosition()
+
+  // A WebView supplies one hardware draw functor. Replaying it through every lens at
+  // a different clip changes Chromium's notion of the visible tiles. Composite the
+  // existing viewport once on the GPU while it contains any such surfaces. The
+  // texture is sized to the viewport, even if a document is thousands of lines long.
+  private var surfaces = 0
+
+  @androidx.compose.runtime.Composable @androidx.compose.ui.UiComposable
+  internal fun SinglePassSurface() {
+    DisposableEffect(this) {
+      if (++surfaces == 1) layer.compositingStrategy = CompositingStrategy.Offscreen
+      onDispose {
+        if (--surfaces == 0) layer.compositingStrategy = CompositingStrategy.Auto
+      }
+    }
+  }
+
   /** The content's own glass, drawn by [ContentGlassHost] in the order it arrived. */
   internal val glass = ArrayList<ContentGlass>()
   /** Where the host is ([ContentGlassHost]). */

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import so.oxy.bloom.ui.BloomTheme
+import so.oxy.bloom.ui.LocalContentBackdrop
 
 /** The schemes a press may open outside the view. */
 private val HTML_OPENABLE = setOf("http", "https", "mailto", "tel")
@@ -71,6 +72,7 @@ internal fun htmlContentSurface(
   hosts: List<String>,
   label: String,
 ) {
+  LocalContentBackdrop.current?.SinglePassSurface()
   val context = LocalContext.current
   val palette = BloomTheme.palette
   val document = htmlDocument(
