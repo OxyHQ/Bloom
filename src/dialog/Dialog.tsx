@@ -18,6 +18,7 @@ import {
   useDialogFrameScrollReset,
 } from './DialogFrameContent';
 import { useSurfaceTransition } from '../motion/use-surface-transition';
+import { MOTION } from '../motion/tokens';
 import { MOTION_RECIPES } from '../motion/recipes';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
@@ -35,13 +36,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useDescribedByHint } from '../hooks/use-described-by-hint';
 import { useWindowSizeWhile } from '../hooks/use-width-class';
 import Animated, {
   type AnimatedStyle,
   cancelAnimation,
   Easing,
+  FadeOut,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -677,6 +679,15 @@ function SideSheet({
   const progress = useSharedValue(open ? 1 : 0);
 
   const fullscreen = presentation === 'fullscreen';
+  // When an open fullscreen panel unmounts with its presenter, the new
+  // inline view can still be acquiring a native surface. Retain only the
+  // outgoing pixels. An ordinary close already drives its own progress.
+  const fullscreenExit = useMemo(() => {
+    if (Platform.OS !== 'android' || !fullscreen || !open || motion.duration === 0) return;
+    return motion.duration === undefined
+      ? FadeOut.duration(MOTION.dismiss.duration)
+      : FadeOut.duration(motion.duration).easing(motion.easing);
+  }, [fullscreen, open, motion.duration, motion.easing]);
   const insetTop = fullscreen ? 0 : (inset?.top ?? 0);
   const insetBottom = fullscreen ? 0 : (inset?.bottom ?? 0);
   const insetLeft = fullscreen ? 0 : (inset?.left ?? 0);
@@ -832,6 +843,7 @@ function SideSheet({
           />
 
           <AnimatedView
+            exiting={fullscreenExit}
             accessibilityViewIsModal
             role={label || title ? 'dialog' : undefined}
             // A dialog keeps its children: flattened, its node would be an empty leaf beside them.

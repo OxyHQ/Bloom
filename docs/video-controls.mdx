@@ -79,6 +79,9 @@ survive opening the dialog and going back.
 `VideoFullscreen` uses Bloom's full-screen Dialog and restores the system bars
 when dismissed. Keep it mounted and toggle `open` so a video opened in
 portrait can cover the landscape layout until the device rotates back.
+On Android the outgoing panel fades over the returning inline picture. The
+decoder stays active and the dialog releases Back and focus immediately.
+Reduced motion skips the fade.
 Omitting `open` presents the dialog immediately. Pass the real picture
 ratio when the track metadata arrives.
 If the app supports rotation, it can supply its `expo-screen-orientation`
