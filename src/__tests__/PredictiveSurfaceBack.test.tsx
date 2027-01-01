@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import { act, render } from '@testing-library/react-native';
-import { BackHandler, Platform, Text } from 'react-native';
+import { BackHandler, Platform, Text, View } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
+import { SafeAreaFrameContext } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '../bottom-sheet';
 import { Dialog } from '../dialog';
@@ -11,6 +12,7 @@ import { SettingsModal } from '../settings-modal/SettingsModal';
 import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { VideoFullscreen } from '../video-controls/VideoFullscreen';
 import { mockWindowSize } from './support/window-size';
 
 jest.mock('react-native', () => ({
@@ -20,6 +22,12 @@ jest.mock('react-native', () => ({
     getViewManagerConfig: jest.fn((name) => (name === 'BloomPredictiveOverlayBack' ? {} : null)),
   },
   requireNativeComponent: jest.fn((name) => name),
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('../../__mocks__/react-native-safe-area-context'),
+  SafeAreaFrameContext: require('react').createContext(null),
+  SafeAreaView: require('react-native').View,
 }));
 
 jest.mock('../settings-modal/modal-portal', () =>
@@ -334,5 +342,123 @@ describe('Settings levels', () => {
     hardwareBack();
     expect(guard.mock.calls).toEqual([['navigation'], ['close']]);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Fullscreen video returning to portrait', () => {
+  const portrait = { x: 0, y: 0, width: 390, height: 900 };
+  const landscape = { ...portrait, width: 900, height: 390 };
+  const advance = (ms: number) =>
+    act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function player() {
+    const close = jest.fn();
+    const orientation = {
+      OrientationLock: { LANDSCAPE: 5, OTHER: 8, UNKNOWN: 9 },
+      getOrientationLockAsync: jest.fn(async () => 3),
+      lockAsync: jest.fn(async (_lock: number) => {}),
+    };
+    const picture = (open: boolean, safeFrame = landscape, child?: ReactNode) =>
+      wrapper(
+        <SafeAreaFrameContext.Provider value={safeFrame}>
+          <VideoFullscreen
+            testID="player"
+            open={open}
+            onClose={close}
+            orientation={orientation}
+            aspectRatio={16 / 9}
+          >
+            <View>
+              <Text>Film</Text>
+              {child}
+            </View>
+          </VideoFullscreen>
+        </SafeAreaFrameContext.Provider>,
+      );
+    const tree = render(picture(true, portrait));
+    mockWindowSize(landscape);
+    tree.rerender(picture(true));
+    const frame = gesture(tree);
+    const { position } = tree.UNSAFE_getByType(SurfaceBackGesture).props;
+    frame('start');
+    frame('progress', 0.75);
+    expect(position.value).toBeLessThan(1);
+    return { tree, frame, position, picture, close };
+  }
+
+  it('does not spring back or dismiss again during an accepted exit with a stale landscape frame', () => {
+    const { tree, frame, position, picture, close } = player();
+    const released = position.value;
+    frame('commit');
+    expect(close).toHaveBeenCalledTimes(1);
+    tree.rerender(picture(false));
+    advance(300);
+    expect(position.value).toBe(released);
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    frame('commit');
+    hardwareBack();
+    expect(close).toHaveBeenCalledTimes(1);
+    mockWindowSize(portrait);
+    tree.rerender(picture(false, landscape));
+    advance(300);
+    expect(position.value).toBe(released);
+    const fade = tree.getByTestId('player').props.exiting();
+    expect(fade.initialValues.opacity).toBe(released);
+    expect(fade.animations.opacity).toBe(0);
+    expect(tree.getAllByText('Film')).toHaveLength(1);
+    tree.rerender(picture(false, portrait));
+    expect(tree.queryByTestId('player')).toBeNull();
+    expect(tree.getAllByText('Film')).toHaveLength(1);
+  });
+
+  it('leaves Back to a nested fullscreen control even during the picture handoff', () => {
+    const { tree, frame, picture, close } = player();
+    const inner = jest.fn();
+    frame('commit');
+    const controls = (
+      <Dialog open presentation="fullscreen" onClose={inner}>
+        <Text>Playback options</Text>
+      </Dialog>
+    );
+    tree.rerender(picture(false, landscape, controls));
+    advance(100);
+    const active = tree.UNSAFE_getByType(Host);
+    expect(active.props.ownsBack).toBe(true);
+    gesture(tree)('commit');
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a cancelled preview or declined close and accepts a real reopen during rotation', () => {
+    const { tree, frame, position, picture, close } = player();
+    frame('cancel');
+    expect(position.value).toBe(1);
+    expect(close).not.toHaveBeenCalled();
+    frame('start');
+    frame('progress', 0.75);
+    frame('commit');
+    advance(300);
+    expect(position.value).toBe(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    frame('start');
+    frame('progress', 0.75);
+    frame('commit');
+    tree.rerender(picture(false));
+    advance(150);
+    expect(position.value).toBeLessThan(1);
+    tree.rerender(picture(true));
+    advance(2000);
+    expect(position.value).toBe(1);
+    expect(tree.getAllByText('Film')).toHaveLength(1);
+    gesture(tree)('commit');
+    expect(close).toHaveBeenCalledTimes(3);
   });
 });

@@ -43,7 +43,6 @@ import Animated, {
   type AnimatedStyle,
   cancelAnimation,
   Easing,
-  FadeOut,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -58,7 +57,7 @@ import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
-import { Context } from './context';
+import { Context, RetainedFullscreenExit } from './context';
 import { DESKTOP_ALERT_WIDTH, DialogBody, hasChildren } from './DialogContent';
 import { useDesktopPlatform } from '../platform-surface/use-desktop-platform';
 import { DialogBottomSheet } from './DialogBottomSheet';
@@ -686,15 +685,26 @@ function SideSheet({
   const customScale = useSharedValue(1);
 
   const fullscreen = presentation === 'fullscreen';
+  const retainingExit = useContext(RetainedFullscreenExit) && fullscreen;
   // When an open fullscreen panel unmounts with its presenter, the new
   // inline view can still be acquiring a native surface. Retain only the
   // outgoing pixels. An ordinary close already drives its own progress.
   const fullscreenExit = useMemo(() => {
     if (Platform.OS !== 'android' || !fullscreen || !open || motion.duration === 0) return;
-    return motion.duration === undefined
-      ? FadeOut.duration(MOTION.dismiss.duration)
-      : FadeOut.duration(motion.duration).easing(motion.easing);
-  }, [fullscreen, open, motion.duration, motion.easing]);
+    const timing =
+      motion.duration === undefined
+        ? { duration: MOTION.dismiss.duration }
+        : { duration: motion.duration, easing: motion.easing };
+    return () => {
+      'worklet';
+      // FadeOut defaults to fully opaque. Continue from the live preview
+      // instead of flashing the released picture back to full brightness.
+      return {
+        initialValues: { opacity: progress.value },
+        animations: { opacity: withTiming(0, timing) },
+      };
+    };
+  }, [fullscreen, open, motion.duration, motion.easing, progress]);
   const insetTop = fullscreen ? 0 : (inset?.top ?? 0);
   const insetBottom = fullscreen ? 0 : (inset?.bottom ?? 0);
   const insetLeft = fullscreen ? 0 : (inset?.left ?? 0);
@@ -731,6 +741,9 @@ function SideSheet({
 
   useEffect(() => {
     cancelAnimation(progress);
+    // A controlled close can retain the picture while its viewport rotates.
+    // Hold the release position until handoff, or resume on a real reopen.
+    if (retainingExit) return;
     const timing = {
       ...MOTION_RECIPES[open ? 'present' : 'dismiss'],
       duration:
@@ -749,6 +762,7 @@ function SideSheet({
     });
   }, [
     open,
+    retainingExit,
     mounted,
     progress,
     customScale,
@@ -842,7 +856,7 @@ function SideSheet({
         >
           <SurfaceBackGesture
             kind={presentation === 'custom' ? 'custom' : 'side'}
-            open={open}
+            open={open && !retainingExit}
             enabled={previewBackDismissal && motion.duration !== 0}
             onRequestClose={handleBackRequest}
             position={presentation === 'custom' ? customScale : progress}
