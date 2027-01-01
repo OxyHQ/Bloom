@@ -1466,8 +1466,8 @@ test('a static document adds public content only to its own app route', async ()
     ],
   });
   const sessionPage = async (viewer) => {
-    const request = get('/?viewer=' + viewer);
-    request.headers.set('cookie', 'viewer=' + viewer);
+    const request = get(`/?viewer=${viewer}`);
+    request.headers.set('cookie', `viewer=${viewer}`);
     const page = await worker.fetch(request, assets());
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('cache-control'), 'no-cache');
@@ -1493,6 +1493,7 @@ test('a static document adds public content only to its own app route', async ()
   const about = await other.text();
   assert.match(about, /<noscript><article>About us<\/article><\/noscript>/);
   assert.doesNotMatch(about, /Turn on JavaScript|Public home/);
+  assert.match(about, /<noscript><style>#root:empty\{display:none!important\}/);
   assert.match(about, /application\/ld\+json">\[\{"name":"About"\}\]/);
   for (const [path, status] of [
     ['/other', 200],
@@ -1508,4 +1509,29 @@ test('a static document adds public content only to its own app route', async ()
   const beta = await worker.fetch(get('/', { host: 'beta.mention.org' }), assets());
   assert.equal(beta.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal((await worker.fetch(get('/', { method: 'HEAD' }), assets())).body, null);
+});
+
+test('web.noindex can keep a crawler from following links on private pages and app 404s', async () => {
+  const routes = ['/', '/saved', '/saved/:id', '/homes/:id'];
+  const paths = ['/saved', '/saved/[...rest]'];
+  const worker = createWorker({ routes, noindex: { paths, follow: false } });
+  for (const path of ['/saved', '/saved/', '/saved/one?tab=2', '/%73aved/two', '/absent']) {
+    const response = await worker.fetch(get(path), assets());
+    assert.equal(response.status, path === '/absent' ? 404 : 200);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow', path);
+  }
+  for (const path of ['/', '/homes/a', '/entry.js']) {
+    assert.equal((await worker.fetch(get(path), assets())).headers.get('x-robots-tag'), null);
+  }
+  for (const noindex of [paths, { paths }, { paths, follow: true }]) {
+    const before = createWorker({ routes, noindex });
+    assert.equal(
+      (await before.fetch(get('/saved'), assets())).headers.get('x-robots-tag'),
+      'noindex, follow',
+    );
+    assert.equal(
+      (await before.fetch(get('/absent'), assets())).headers.get('x-robots-tag'),
+      'noindex',
+    );
+  }
 });

@@ -153,12 +153,19 @@
           }
         },
         "noindex": {
-          "description": "Addresses whose page the app keeps out of search results (`[\"/[...rest]\"]`: every page but `/`): the Worker answers the page there with `X-Robots-Tag: noindex, follow` where it writes the page's headers (a document origin's answer says its own). Written as the file routes are.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^/"
-          }
+          "description": "App pages kept out of search results. A list of file routes sends noindex, follow. An object with paths and follow: false also asks crawlers to avoid links from these pages and app 404s (noindex, nofollow). A document origin writes its own headers.",
+          "oneOf": [
+            { "type": "array", "items": { "type": "string", "pattern": "^/" } },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["paths"],
+              "properties": {
+                "paths": { "type": "array", "items": { "type": "string", "pattern": "^/" } },
+                "follow": { "type": "boolean", "default": true }
+              }
+            }
+          ]
         },
         "notFound": {
           "description": "Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them 404 with `noindex`, the body still the app. Written as the file routes are (`/clips/[id]/[index]`).",

@@ -114,6 +114,15 @@ Added for gemies.ai, whose Expo Worker did these by hand, so an app drops its ow
   `Transfer-Encoding`, `Location`, `Set-Cookie`) or `web.security` decides (its policy, framing, sniffing, referrer, HSTS, permissions,
   resource policy), a name that is no token and a value that is not one line of printable ASCII (B0811).
 
+### Indexing app pages (`web.noindex`)
+
+A list of addresses in file-route syntax, such as `["/saved", "/saved/[...rest]"]`, gives the app's pages
+there `X-Robots-Tag: noindex, follow`. To ask crawlers to avoid following their links as well, use
+`"noindex": { "paths": ["/saved", "/saved/[...rest]"], "follow": false }`. The Worker then sends
+`noindex, nofollow` for those paths and app 404s. `follow` defaults to true. A document origin owns the
+headers for its pages. Files and redirects keep their own headers. Crawlers may ignore these preferences.
+Require authorization for private data on the server.
+
 ### Public content known at build time (`web.staticDocuments`)
 
 A site can publish a readable home page and structured data even when it has no document origin.

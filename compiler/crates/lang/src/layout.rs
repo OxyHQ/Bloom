@@ -1111,6 +1111,8 @@ pub struct WebSettings {
     /// page there with `X-Robots-Tag: noindex, follow`, its links still followed. Only where the Worker writes the page's own
     /// headers: a document origin's answer says its own. In file-route syntax, in the order written.
     pub noindex: Vec<String>,
+    /// The person publishing the app has asked crawlers to avoid following links from these pages.
+    pub noindex_nofollow: bool,
     /// The security headers the Worker sends on every answer (a Content Security Policy with the hashes of the page's own
     /// inline scripts, HSTS, framing, sniffing and referrer rules); none when `web.security` is not written.
     pub security: Option<WebSecurity>,
@@ -1572,7 +1574,20 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
         }
     }
     if let Some(noindex) = value.get("noindex") {
-        match &noindex.kind {
+        let paths = if let Kind::Object(fields) = &noindex.kind {
+            unknown_keys(fields, &["paths", "follow"], "`web.noindex`", errors);
+            if let Some(follow) = noindex.get("follow") {
+                if let Kind::Bool(enabled) = follow.kind {
+                    settings.noindex_nofollow = !enabled;
+                } else {
+                    errors.push(error("B0811", follow.span, "`web.noindex.follow` is true or false"));
+                }
+            }
+            noindex.get("paths").unwrap_or(noindex)
+        } else {
+            noindex
+        };
+        match &paths.kind {
             Kind::Array(items) => {
                 for item in items {
                     let problem = match item.as_str() {
@@ -1591,9 +1606,13 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
                 }
             }
             _ => errors.push(
-                error("B0811", noindex.span, "`web.noindex` is a list of addresses")
-                    .label(format!("this is {}", noindex.describe()))
-                    .help("write `[\"/[...rest]\"]` (every page but `/`)"),
+                error(
+                    "B0811",
+                    paths.span,
+                    "`web.noindex` is a list of addresses or an object with a `paths` list of addresses",
+                )
+                .label(format!("this is {}", paths.describe()))
+                .help("write `[\"/[...rest]\"]` (every page but `/`)"),
             ),
         }
     }
@@ -1869,6 +1888,17 @@ mod web_tests {
         assert!(said(r#"{ "web": { "noindex": [1] } }"#).contains("an address is a string"));
         assert!(said(r#"{ "web": { "noindex": "/[...rest]" } }"#).contains("list of addresses"));
         assert!(web_settings(r#"{ "name": "Shop" }"#).unwrap().noindex.is_empty());
+        assert!(!settings.noindex_nofollow);
+        let private = web_settings(
+            r#"{ "web": { "noindex": { "paths": ["/saved", "/saved/[...rest]"], "follow": false } } }"#,
+        )
+        .unwrap();
+        assert!(private.noindex_nofollow);
+        assert_eq!(private.noindex, ["/saved", "/saved/[...rest]"]);
+        assert!(!web_settings(r#"{"web":{"noindex":{"paths":["/"]}}}"#).unwrap().noindex_nofollow);
+        assert!(said(r#"{"web":{"noindex":{"follow":false}}}"#).contains("paths"));
+        assert!(said(r#"{"web":{"noindex":{"paths":["/"], "follow":"false"}}}"#).contains("true or false"));
+        assert!(said(r#"{"web":{"noindex":{"paths":["/"], "folow":false}}}"#).contains("folow"));
     }
 
     #[test]
