@@ -87,10 +87,16 @@ public struct FilterTriggerButton: View {
   public var label: String? = none
   public var size: ButtonSize = .md
   public var disabled: Bool = false
+  /// Use the glyph in a narrow toolbar. The accessible name and active count stay.
+  public var iconOnly: Bool = false
 
   public var body: some View {
     let words = label ?? FilterText.filters()
-    let button = Button(Icon(.equalizer), Text(words))
+    let button = Button {
+      Icon(.equalizer)
+      if !iconOnly { Text(words) }
+    }
+      .iconOnly(iconOnly)
       .size(size)
       .style(.outline)
       .disabled(disabled)

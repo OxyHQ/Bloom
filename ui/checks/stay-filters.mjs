@@ -56,6 +56,7 @@ const has = (label) =>
   p.evaluate((label) => document.querySelector(`[aria-label="${label}"]`) !== null, label);
 
 check('the trigger names how many filters apply', await has('Filters, 3 applied'));
+check('a glyph trigger also announces how many filters apply', await has('Narrow, 2 applied'));
 
 const meet = await p.evaluate(() => {
   const thumb = document.querySelector('[aria-label^="Minimum, "]');
