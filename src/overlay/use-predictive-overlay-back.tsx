@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   type ComponentType,
   type ReactElement,
@@ -117,7 +118,10 @@ function OverlayBackGesture({
         break;
     }
   };
-  const { doDependenciesDiffer } = useHandler({ onBloomOverlayBack: handle });
+  const { doDependenciesDiffer } = useHandler(
+    { onBloomOverlayBack: handle },
+    IS_WEB ? [handle] : undefined,
+  );
   const onBack = useEvent<Frame>(handle, ['onBloomOverlayBack'], doDependenciesDiffer);
   return (
     <Host
