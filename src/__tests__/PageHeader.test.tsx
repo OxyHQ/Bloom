@@ -34,6 +34,20 @@ function renderBar(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
   return renderHeader({ presentation: 'bar', ...props }, mode);
 }
 
+it('keeps the tabs flush to the panel while the search row keeps its own insets', () => {
+  const { getByTestId } = renderBar({
+    title: 'Browse',
+    accessory: <ReactNative.View testID="query" />,
+    tabs: <ReactNative.View testID="strip" />,
+  });
+  const strip = getByTestId('h-tabs');
+  const search = getByTestId('h-accessory');
+  expect(strip).toContainElement(getByTestId('strip'));
+  expect(search).not.toContainElement(getByTestId('strip'));
+  expect(resolvedStyle(strip.props.style)).toEqual({ minWidth: 0, alignSelf: 'stretch' });
+  expect(resolvedStyle(search.props.style).paddingBottom).toBeGreaterThan(0);
+});
+
 function setWidth(width: number) {
   mockWindowSize({ width, height: 900, scale: 1, fontScale: 1 });
 }

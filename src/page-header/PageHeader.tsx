@@ -220,6 +220,7 @@ function PageHeaderComponent({
   search,
   searchActions,
   accessory,
+  tabs,
   border = 'auto',
   transparent = false,
   scrim = 'auto',
@@ -338,9 +339,10 @@ function PageHeaderComponent({
   const sideInset = embedded ? 0 : OUTER_INSET - controlInset;
   // A centred title takes the controls out of flow. Keep their footprint
   // even when the title disappears (for example a single photo in a viewer).
+  const hasSecondRow = !!accessory || !!tabs;
   const rowHeight =
     floating && centered && hasSideControls && !embedded && titleLayout !== 'stacked'
-      ? Math.max(BAR_HEIGHT, controlHeight + sideInset + (accessory ? ROW_GAP : sideInset))
+      ? Math.max(BAR_HEIGHT, controlHeight + sideInset + (hasSecondRow ? ROW_GAP : sideInset))
       : BAR_HEIGHT;
   const height =
     measuredHeight ||
@@ -1213,11 +1215,11 @@ function PageHeaderComponent({
                           paddingTop: portraitRow
                             ? `var(--bloom-page-header-portrait-inset, ${ROW_GAP}px)`
                             : 'var(--bloom-page-header-inset)',
-                          paddingBottom: accessory ? ROW_GAP : 'var(--bloom-page-header-inset)',
+                          paddingBottom: hasSecondRow ? ROW_GAP : 'var(--bloom-page-header-inset)',
                         } as WebCssStyle)
                       : {
                           paddingTop: nativeRowInset,
-                          paddingBottom: accessory ? ROW_GAP : sideInset,
+                          paddingBottom: hasSecondRow ? ROW_GAP : sideInset,
                         }),
                   navigationPresentation
                     ? { gap: 2, minHeight: windowToolbar || NAVIGATION_HEIGHT }
@@ -1354,12 +1356,23 @@ function PageHeaderComponent({
             style={[
               { minWidth: 0 },
               isWeb
-                ? ({ paddingBottom: 'var(--bloom-page-header-inset)' } as WebCssStyle)
-                : { paddingBottom: sideInset },
+                ? ({
+                    paddingBottom: tabs ? ROW_GAP : 'var(--bloom-page-header-inset)',
+                  } as WebCssStyle)
+                : { paddingBottom: tabs ? ROW_GAP : sideInset },
               !isWeb ? { paddingLeft: sideInset, paddingRight: sideInset } : undefined,
             ]}
           >
             {accessory}
+          </View>
+        ) : null}
+        {tabs ? (
+          <View
+            {...dataHook('bloomPageHeaderTabs')}
+            testID={testID ? `${testID}-tabs` : undefined}
+            style={{ minWidth: 0, alignSelf: 'stretch' }}
+          >
+            {tabs}
           </View>
         ) : null}
       </HeaderView>

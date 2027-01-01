@@ -148,10 +148,10 @@ export interface PageHeaderProps {
    * compact width. Keep component types and keys stable to preserve open dialogs.
    */
   actions?: ReactNode | ((state: PageHeaderActionsState) => ReactNode);
-  /** Full-width chrome below the title/actions row, for tabs or a toolbar.
-   * Its measured height joins Screen's header clearance and scroll effects.
-   */
+  /** Secondary controls inset to line up with the title row, e.g. a search field. */
   accessory?: ReactNode;
+  /** Edge-to-edge strip below the controls. Included in measured header clearance. */
+  tabs?: ReactNode;
   /** Search slot after the actions. Use `<Search presentation="auto" />` to adapt to its space. */
   search?: ReactNode;
   /** Persistent controls after search, such as Cancel. Remain visible when compact search takes the row. */

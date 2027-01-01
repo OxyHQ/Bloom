@@ -465,10 +465,11 @@ and a docking target exist, the explicit heading offset takes precedence.
 
 Use `overline` for a breadcrumb trail or full-width context above the title/actions row. Its height is measured by the same header; AppShellHeader maps its breadcrumb into this slot.
 
-Use `accessory` for tabs or a toolbar beneath the title/actions row. It spans the
-header width and participates in the same height measurement, Screen clearance
-and scroll scrim. This keeps actions and host dismissal in their own row on
-narrow panels without clipping the tabs or measuring breakpoints in the consumer.
+Use `accessory` for controls such as a search field that align with the title
+row. Pass the `Tabs` strip in `tabs` to span the panel edge to edge below those
+controls. Both rows contribute to the same header measurement, clearance and
+scroll scrim. The strip owns its baseline. Set `border="none"` to avoid a second
+rule under it.
 
 ### Editable title
 
