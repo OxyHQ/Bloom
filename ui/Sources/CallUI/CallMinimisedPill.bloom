@@ -28,7 +28,7 @@ public struct CallMinimisedPill: View {
         Card { CallPillLine(name: name, line: line, muted: struck) }
         .style(.plain)
         .grow()
-        .label(callReturnLabel(name, returnToCall: labels.returnToCall))
+        .label(callReturnLabel(name, returnToCall: labels.returnToCall, named: labels.returnToNamedCall))
         .onPress { expand() }
         .testID("call-pill-expand")
       } else {
