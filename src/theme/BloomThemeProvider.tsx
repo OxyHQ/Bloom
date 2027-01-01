@@ -326,7 +326,7 @@ function useThemeState({
     }
 
     let cancelled = false;
-    readPersistedTheme(persistKey, storage).then((state) => {
+    readPersistedTheme(persistKey, storage, syncResult).then((state) => {
       if (cancelled) return;
       if (state?.mode && controlledMode === undefined) {
         setModeInternal(state.mode);
@@ -345,7 +345,7 @@ function useThemeState({
     // Hydration runs once per storage instance. controlledMode/Preset are
     // captured by closure intentionally — switching controlled-ness mid-flight
     // is unsupported and would invalidate the in-flight hydration anyway.
-  }, [persistKey, storage]);
+  }, [persistKey, storage, syncResult]);
 
   const setMode = useCallback(
     (next: ThemeMode) => {
