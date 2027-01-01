@@ -40,7 +40,7 @@ The light-surface tooltip (`components/base/tooltip`), coloured from the theme (
 | corner | 8px | 10px |
 | text | 12/16 medium, +0.15px | 14/20 medium |
 
-A card-coloured bubble with the `neutral-200` hairline and `shadow-dropdown`, `text-primary`, hugging its text up to 240px, 10px from the trigger with a 12×7 caret pointing at it (filled with the surface, stroked with the hairline, joined to the bubble's border). On web it enters and leaves on a 200ms `ease-out` fade + `scale-90` + 4px blur and ignores the pointer. Dark mode takes `neutral-800` and `neutral-700`.
+The bubble follows the current menu surface. A single outline continues around its 12×7 caret and adapts to increased contrast. The bubble hugs its text up to 240px and sits 10px from the trigger. On web it enters and leaves on a 200ms `ease-out` fade, scale and 4px blur. It ignores pointer input.
 
 ```tsx
 <TooltipTextBubble size="md">Copies the link to your clipboard</TooltipTextBubble>

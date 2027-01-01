@@ -1,6 +1,5 @@
 import { useTooltipSize } from './use-tooltip-size';
-import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
-import { SurfaceLevelProvider, surfaceFillVars, useSurfaceFill } from '../styles/surface-levels';
+import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
 import {
   createContext,
   useContext,
@@ -19,7 +18,7 @@ import {
   useSurfacePresenceContent,
 } from '../surface/use-surface-presence';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
-import { useMenuPalette } from '../floating/menu-palette';
+import { useTooltipSurface } from './use-tooltip-surface';
 import type { FloatingAnchor } from '../floating/types';
 import { OverlayRoot } from '../overlay';
 import { Portal } from '../portal/index.web';
@@ -53,7 +52,7 @@ import { TooltipCaret } from './TooltipCaret';
  * make it a backdrop root and cut its own blur off (a keyframe ending on
  * `filter: none` even rests on `blur(0px)`, flat for good). Its layers fade
  * through the presence variables, its label and caret through
- * `useSurfacePresenceContent`, and its border and shadow by transition.
+ * `useSurfacePresenceContent`, and its border by transition.
  *
  * Self-injected through `adoptStyleSheet`, never a `<style>` element.
  */
@@ -150,7 +149,7 @@ export function TooltipTrigger({ children }: { children: React.ReactNode }) {
 
 /**
  * The bubble — a light-surface tooltip: `bg-background-primary-default`,
- * 1px `border-button-default`, `shadow-dropdown`, `text-primary`, hugging its
+ * 1px `border-button-default`, `text-primary`, hugging its
  * content up to 240px, with a 12×7 caret pointing at the trigger and a 10px gap
  * to it. `size` picks `sm` (12px, the default) or `md` (14px).
  *
@@ -201,16 +200,16 @@ function TooltipBubble({ children, label, size: sizeProp }: TooltipContentProps)
   // must re-read it: the React Compiler would keep a placement from the size it first saw.
   'use no memo';
   const size = useTooltipSize(sizeProp);
-  const parentFill = useSurfaceFill();
-  const palette = useMenuPalette();
-  const publishedFill = resolveSurfaceMaterial({
-    fill: palette.surface,
-    parentFill: parentFill,
-  }).publishedFill;
+  const palette = useTooltipSurface();
+  const { publishedFill } = palette;
   const materialStyle = useSurfaceMaterial(
     '[data-bloom-tooltip]',
     'bloom-tooltip-surface-css',
     palette.surface,
+    true,
+    undefined,
+    undefined,
+    false,
   );
   const { position, visible, triggerRef } = useContext(TooltipContext);
 
@@ -242,8 +241,7 @@ function TooltipBubble({ children, label, size: sizeProp }: TooltipContentProps)
     borderWidth: 1,
     borderColor: presence ? palette.border : 'transparent',
     backgroundColor: 'transparent',
-    boxShadow: presence ? palette.shadow : 'none',
-    transitionProperty: 'border-color, box-shadow',
+    transitionProperty: 'border-color',
     transitionDuration: `${presenceMs}ms`,
     transitionTimingFunction: 'ease-out',
     ...surfacePresenceVars(presence, presenceMs),
