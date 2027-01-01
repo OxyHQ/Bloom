@@ -97,11 +97,19 @@ export interface ZoomableMediaGalleryLabels {
   goTo: (index: number, total: number) => string;
   /** The share button (`"Share media"` in English). */
   share: string;
+  /** Adaptive viewer and the action that toggles its controls. */
+  viewer?: string;
+  showControls?: string;
+  hideControls?: string;
 }
 
 export interface ZoomableMediaGalleryProps {
-  /** Existing dimmed overlay (default), or an opaque page using the current theme. */
-  appearance?: 'overlay' | 'page';
+  /**
+   * A dimmed overlay (default), an opaque themed page, or an adaptive viewer.
+   * Adaptive photos toggle the controls on tap. Close remains a dedicated
+   * action and the backdrop becomes opaque when transparency is reduced.
+   */
+  appearance?: 'overlay' | 'page' | 'adaptive';
   /** Zero-based media index, emitted on opening and once per actual page change. */
   onIndexChange?: (index: number) => void;
   /**

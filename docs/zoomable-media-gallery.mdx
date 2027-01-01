@@ -184,6 +184,25 @@ transition — belong to a device build.
 Paging arrows and sharing use Bloom `Button` with neutral outline appearance, translucent Surface paint and white icons. Their positions retain safe-area offsets. Thumbnails and gesture targets keep their own hit areas.
 
 
+## Adaptive photo viewer
+
+Use `appearance="adaptive"` when readers need to inspect a photo without closing the viewer. A tap on the photo or empty space toggles the controls. Close, Escape, Android Back and dragging the photo away dismiss the viewer. On web, Tab stays inside the viewer and focus returns to the opener when it closes.
+
+```tsx
+<ZoomableMediaGallery
+  ref={gallery}
+  appearance="adaptive"
+  measureThumb={measureThumb}
+  indicatorVariant="dots"
+/>
+```
+
+The toolbar places Close and Share at the edges. A set of photos shows the current caption and count between them over a gradient. A single photo leaves that space open and shows a longer caption at the bottom. Use `alt` for the full description. The labels `viewer`, `hideControls` and `showControls` follow Bloom’s locale and accept overrides through `labels`.
+
+The dimmed backdrop becomes opaque on Android and when the reader reduces transparency. Reduced motion keeps the photo in place during opening and closing and switches pages without animated scrolling. The default `overlay` and themed `page` appearances retain their tap-to-close gesture.
+
+Keep the media list and thumbnail measurements in the same order. For a post with individually concealed photos, pass only the photos the reader revealed, including when the reader pages by keyboard.
+
 ## Page appearance and selection synchronization
 
 `appearance="page"` requires `BloomThemeProvider` and uses an opaque theme background and matching control, caption and indicator colours in both light and dark mode. The default `appearance="overlay"` retains the dimmed, blurred viewer. Both keep the same gestures, keyboard navigation and measured media transitions.

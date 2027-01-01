@@ -1658,6 +1658,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'मीडिया व्यूअर',
+  showControls: 'कंट्रोल दिखाएँ',
+  hideControls: 'कंट्रोल छिपाएँ',
   close: 'मीडिया व्यूअर बंद करें',
   previous: 'पिछला आइटम',
   next: 'अगला आइटम',

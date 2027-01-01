@@ -1618,6 +1618,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: '媒体查看器',
+  showControls: '显示控件',
+  hideControls: '隐藏控件',
   close: '关闭媒体查看器',
   previous: '上一项',
   next: '下一项',

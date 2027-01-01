@@ -1678,6 +1678,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'Medya görüntüleyici',
+  showControls: 'Denetimleri göster',
+  hideControls: 'Denetimleri gizle',
   close: 'Medya görüntüleyiciyi kapat',
   previous: 'Önceki öğe',
   next: 'Sonraki öğe',

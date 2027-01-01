@@ -1736,6 +1736,9 @@ const SELECT_MESSAGES: Translations['SELECT_MESSAGES'] = {
 };
 
 const ZOOMABLE_MEDIA_GALLERY_MESSAGES: Translations['ZOOMABLE_MEDIA_GALLERY_MESSAGES'] = {
+  viewer: 'Visualizador de mídia',
+  showControls: 'Mostrar controles',
+  hideControls: 'Ocultar controles',
   close: 'Fechar visualizador de mídia',
   previous: 'Item anterior',
   next: 'Próximo item',
