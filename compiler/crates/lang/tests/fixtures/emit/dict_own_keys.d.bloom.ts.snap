@@ -1,3 +1,0 @@
-export declare function colorOf(key: string): string | undefined;
-export declare function countOf(counts: Readonly<Record<string, number>>, key: string): number;
-export declare function hasKey(counts: Readonly<Record<string, number>> | undefined | null, key: string): boolean;

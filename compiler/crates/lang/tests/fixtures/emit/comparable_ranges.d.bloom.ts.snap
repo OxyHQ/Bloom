@@ -1,2 +1,0 @@
-export declare function supported(major: number, minor: number): boolean;
-export declare function beta(major: number, minor: number): boolean;

@@ -1,240 +1,320 @@
 ---
-title: CallUI
-description: Show a voice or video call, minimise it into the app's bottom toolbar and offer optional Android notification controls.
-order: 99
+title: Call UI
+description: Voice and video calls — the stage, the controls, the incoming banner and screen, the group grid and the call log. Presentational only.
+order: 64
 ---
 
-# CallUI
+# Call UI
 
-Import `CallUI` to display a call that your app manages. The app supplies the participants,
-media, elapsed time and control states. BloomUI draws the screen and passes each action back
-to the app. Keep the session alive outside the view so a person can minimise it and return.
-
-## Presentation and incoming calls
-
-Wrap the existing screen in `CallPresentation(content: screen, presented: full, onBack: minimise, stage: { … })`.
-The presentation keeps the route mounted and temporarily hides it from touch and accessibility while
-the call is expanded. Put the active controls in `stage` so minimising releases their video sinks.
-Keep the session with the signed-in account. Stop it when the account leaves.
-
-Use `IncomingCallScreen(name: title, subtitle: kind, poster: portrait, onAnswer: answer, onDecline: decline)`
-after checking the invitation. Both the slide gesture and a tap invoke `onAnswer`. Accept the first
-answer only. Pass translated `answerLabel`, `declineLabel` and `slideLabel`. The poster can be a
-portrait or a full image. It requires no camera access.
-
-## CallScreen
-
-Use `CallScreen` for a voice call. This example takes the microphone state, output level and
-audio route from the app's stream. The app drives the clock and handles hang-up.
-
-```bloom
-import CallUI
-
-CallScreen(
-  name: contact.name,
-  avatar: contact.avatar,
-  status: call.status,
-  duration: callDuration(call.seconds),
-  level: stream.outputLevel,
-  muted: stream.isInputMuted,
-  onMutedChange: { on in stream.setInputMuted(on) },
-  speaker: stream.activeRoute == .speaker,
-  onSpeakerChange: { on in stream.setRoute(on ? .speaker : .earpiece) },
-  onEndCall: { hangUp() },
-  onMinimise: { CallDock.shared.minimise() },
-  largeControls: true,
-)
-.safeAreaPadding(.top)
-.safeAreaPadding(.bottom)
+```tsx
+import {
+  CallScreen,
+  CallControls,
+  CallControlButton,
+  CallMinimisedPill,
+  IncomingCallBanner,
+  IncomingCallScreen,
+  GroupCallGrid,
+  GroupCallTile,
+  GroupCallBar,
+} from '@oxy.so/bloom/call-ui';
 ```
 
-For a full-window voice call, apply safe area padding at the top and bottom.
-`largeControls: true` centres the caller and uses 56-point buttons with 24-point glyphs.
-On a stage at least 380 points wide and under 430 points tall, this mode puts the avatar
-beside the caller's details. The running timer stays readable without a screen reader
-announcement on every tick. Other status changes use polite announcements.
+**Nothing here knows what WebRTC is.** A video frame arrives as a `ReactNode`
+slot, the elapsed time arrives as the string your app already formatted
+(`"00:42"`), and `speaking` arrives from whatever audio-level meter you run. The
+family draws a call; it does not place one.
 
-### Caller and status
+## The stage is dark in both modes
 
-- `name` and an optional `subtitle` identify the caller. Supply an avatar address or file ID
-  in `avatar`, or use `avatarView` for a custom portrait. The portrait occupies a 128-point
-  square. Without a picture the avatar displays initials.
-- `level` controls the halo behind the portrait. `callHaloScale(_:)` maps levels from zero to
-  one to scales from 1.0 to 1.2. Use `color` for a theme seed such as `"#386AA9"`.
-  The stage uses a dark colour scope. A decorative `backdrop` fills the stage behind the
-  controls and stays outside hit testing and the accessibility tree.
-- `status` accepts `.calling`, `.ringing`, `.connecting`, `.active`, `.reconnecting`, `.onHold`
-  or `.ended`. `callStatusLine(_:duration:statusText:labels:)` gives a nonempty `statusText`
-  priority. Otherwise it shows `duration` for an active call with a timer and the localised
-  status label in every other case.
-- `callDuration(_:)` formats elapsed seconds as `m:ss` or `h:mm:ss` and clamps negative
-  values to `0:00`. Pass `CallStatusLabels` as `statusLabels` and `CallControlLabels` as
-  `labels` to translate the default English text.
-- A nonempty `encryption` string displays a lock and the app's description of the connection.
-  The app is responsible for the accuracy of that description.
+A `CallScreen` backs a video frame Bloom does not own. White chrome over an
+unknown frame is the only thing that survives a bright kitchen and a dark
+bedroom in the same call, so the stage stays a deep neutral and the MODE picks
+the depth only — `neutral-900` in light, `neutral-950` in dark. The preset's hue
+still tints both, and the accent still comes from your theme.
 
-### CallControlsRow
+The surfaces that sit IN the app — `IncomingCallBanner`, `GroupCallBar`,
+`ListItem` call content — take the ordinary theme surface and flip with the mode
+like every other card in Bloom.
 
-`CallScreen` shows the controls below the caller while `callIsLive(status)` is true.
-The row disappears at `.ended`. To build a custom voice layout, use `CallControlsRow`
-directly. It accepts the same controls, labels and `largeControls` option.
+## `CallScreen`
 
-Each callback adds its button in the order shown below. Pass a disabled flag to keep a
-temporarily unavailable action in place. Toggles expose their pressed state.
+Call screens fill the height supplied by their host. Identity content scrolls within the remaining stage when a window is short; action controls retain their normal size in a separate bounded region. Incoming calls use the same arrangement, keeping answer and secondary actions accessible without imposing a minimum viewport height. In a short host the caller avatar, name and subtitle move into a horizontal composition so identity is visible before scrolling. Secondary text actions use the normal Button size; call answer/end controls retain their dedicated domain geometry.
 
-| Action | State | Callback | Disabled flag |
-| --- | --- | --- | --- |
-| Mute microphone | `muted` | `onMutedChange` | `muteDisabled` |
-| Route to loudspeaker | `speaker` | `onSpeakerChange` | `speakerDisabled` |
-| Mute call sound | `outputMuted` | `onOutputMutedChange` | `outputMuteDisabled` |
-| Hang up | — | `onEndCall` | `endDisabled` |
+The top chrome uses `PageHeader` with `tone="onImage"`; minimise, chat and participants are shared `Button` actions. Video uses the header’s own edge scrim. The bottom call controls retain their separate scrim and transport behavior. `CallControlButton` also delegates to `Button`, supplying only call-state colors, diameter, glyph, label and badge.
 
-The separate `onMinimise` action appears at the top of `CallScreen`.
-
-## VideoCallStage
-
-Pass the remote view and the current camera and microphone states to `VideoCallStage`.
-Here `status` is a display string. The stage puts the title and controls inside the top
-and bottom safe areas. It uses large controls for minimise, mute, camera and hang-up.
-
-```bloom
-VideoCallStage(
-  name: name,
-  status: callDuration(seconds),
-  remote: remoteParticipant,
-  local: cameraOn ? preview : none,
-  muted: muted,
-  cameraOn: cameraOn,
-  cameraLabel: cameraOn ? "Stop video" : "Start video",
-  onCameraChange: { on in setCamera(on) },
-  onMutedChange: { on in setMuted(on) },
-  onMinimise: { CallDock.shared.minimise() },
-  onEndCall: { hangUp() },
-)
+```tsx
+<CallScreen
+  mode="voice"
+  name="Ana Restrepo"
+  subtitle="Mobile"
+  avatar={avatarUrl}
+  status="active"
+  duration="00:42"
+  encryption="End-to-end encrypted"
+  onMinimise={minimise}
+  onOpenChat={openChat}
+  controls={{
+    muted,
+    onMutedChange: setMuted,
+    speaker,
+    onSpeakerChange: setSpeaker,
+    onEndCall: hangUp,
+  }}
+/>
 ```
 
-| Layout | What to pass | Where the controls appear |
-| --- | --- | --- |
-| Single participant, the default | `remote` fills the stage. An optional `local` preview sits near the bottom. | Below the preview in a narrow window and alongside it from 540 points wide. |
-| Participant grid | Set `tiled: true` and supply the entire grid in `remote`. Include the local participant in the grid if needed. This layout ignores `local`. | Below the grid, leaving the participant tiles clear. |
+| prop                  | decides                                                                  |
+| --------------------- | ------------------------------------------------------------------------ |
+| `mode`                | `'voice'` (avatar over an accent wash) or `'video'`                       |
+| `status`              | `calling · ringing · connecting · active · reconnecting · onHold · ended` |
+| `duration`            | the elapsed time, PRE-FORMATTED. Only drawn while `active`                |
+| `statusText`          | replaces the status line entirely                                         |
+| `accentColor`         | the hue the voice stage is washed with — derive it from artwork yourself  |
+| `encryption`          | a string beside a padlock, or your own node                               |
+| `backdrop`            | decorative full-stage content behind the caller and controls, hidden when remote video is on stage |
+| `remoteVideo`         | fills the stage                                                          |
+| `localVideo`          | the picture-in-picture                                                   |
+| `localVideoCorner`    | `'top-right'` by default; CONTROLLED                                      |
+| `onMoveLocal(corner)` | called with the NEXT corner when the PiP is pressed                       |
+| `controls`            | `CallControlsProps` — the bar at the foot                                 |
+| `controlsSlot`        | replaces the bar entirely                                                 |
+| `minimised`           | collapses the whole screen to `CallMinimisedPill`                         |
 
-The camera and microphone callbacks receive the requested Boolean state. Update the
-displayed state when the app applies the change. Set `cameraLabel` to describe the next
-action and use `labels` to translate the other controls. The app manages permission,
-camera capture and the lifetime of the preview. Setting `cameraOn` alone changes the
-button state.
+### The status line has a precedence, and it is a function
 
-When a camera transition is pending, pass `cameraDisabled: true`. For groups, pass a
-`GroupCallGrid(participants: participants, local: preview)` as the tiled stage. Each `GroupCallParticipant`
-needs a stable participant ID, a name and a closure that draws a track or a portrait.
-The grid reserves space for the local preview and pages remote video in groups of five or eight
-depending on the available room. Translate `previousLabel` and `nextLabel`.
+`resolveCallStatusLine({ status, duration, statusText, labels })` is exported,
+and `CallScreen` calls it rather than branching in JSX:
 
-## Media sessions
+1. `statusText` — you said exactly what to show
+2. `ended` — **never** a timer; a frozen last tick reads as a live call
+3. `reconnecting` — the timer keeps counting underneath, but saying so while
+   the media is down is a lie the user can see
+4. `active` — `duration`, or "Connected" until the first tick arrives
+5. anything else — that status's own label
 
-[PeerMedia](bloom-stdlib.mdx#peermedia) connects two peers over WebRTC.
-[GroupMedia](bloom-stdlib.mdx#groupmedia) connects participants through a LiveKit room.
-These opt-in sessions run on Android and supported web browsers. Check the relevant
-`supported` property before showing actions. Both report unavailable on iOS.
+Every label is localised via `BloomProvider locale` and overridable through
+`labels`.
 
-1. Keep a single handle from `open(onState:onVideo:)`. Capture starts only when the app
-   calls `capture(video:)` after a person starts or accepts a call. Handle refusal and cancellation.
-2. Fetch fresh ICE configuration from your service. Pass a JSON array with a `urls` array
-   per entry and TURN credentials when applicable. `relayOnly: true` requires TURN.
-3. For a direct call, run `connect` on each end. Send the caller's `offer()` over your authenticated
-   signalling channel, pass it to `answer` on the recipient and deliver the result to `accept`
-   on the caller. The descriptions include the gathered ICE candidates.
-4. For a group, obtain the room URL and token for the current participant from your service.
-   Use the authenticated device identity and a fresh per-sender key. Deliver secrets only to
-   authorised participants over the app's encrypted channel. Use `allow` with the verified
-   sender's exact identity, and `deny` when they leave. Close the room if membership can
-   no longer be verified. Keep keys, tokens and session descriptions out of logs and storage.
-5. The video callback gives the local or remote participant and an ephemeral track token.
-   Render `PeerVideo(token)` where that tile is visible. An empty token removes the video.
-   The session owns audio across view changes. Always call `close()` on hang-up, failure or
-   retirement of the account. Discard callbacks from previous attempts.
+### Immersive voice calls
 
-## Return to an app-owned call
+Set `presentation="immersive"` for a full-screen voice call. The stage uses the contact’s
+`accentColor` behind a diagonal gradient. Its header centers the name and avatar between the
+actions, and the controls clear the bottom safe area. Pass an animated avatar through
+`avatarSlot` or an image through `avatar`. The existing `status` and formatted `duration` drive
+the prominent status line. Pass a transient `notice` such as a time-limit warning to show it
+under the status.
 
-Keep an in-app return action available throughout a live call. `CallDock.shared` coordinates
-the expanded screen and its minimised pill. Use the same session for both.
+### The PiP moves by PRESS
 
-1. Call `begin(name:onExpand:onEndCall:onMutedChange:)` once at the start. The required
-   `onEndCall` callback should end the app's session. Supply `onExpand` if returning also
-   requires an app action.
-2. Call `update(status:duration:statusText:muted:)` when the displayed values change.
-3. Call `minimise()` to show the pill and `restore()` when the screen returns.
-   `expand()` restores the screen and runs the optional expansion callback.
-4. Call `end()` when the session ends. It removes the pill and clears the dock's callbacks
-   and state.
+A drag has no keyboard and no screen-reader equivalent, so pressing the local
+frame cycles the corners clockwise and reports the new one through
+`onMoveLocal`. The whole 96×140 frame is the target. If you want a real drag
+gesture, wrap the screen and report the corner it landed in — `localVideoCorner`
+is a controlled prop, so both paths drive the same state.
 
-### The screen without a route
+## `CallControls`
 
-Use `screenShows()` to present the call from the app root while the session is active and
-expanded. Dismissing the sheet minimises the call and preserves the underlying navigation.
+**A control appears when you hand it a HANDLER.** `onMutedChange` draws the mic,
+`onVideoChange` the camera, `onFlipCamera` the flip, `onEndCall` the red button.
+There is no `mode` prop and no `show*` booleans, because a list of what to show
+kept in sync with a list of what to do is two sources of truth for one row — and
+the failure is a button that does nothing.
 
-```bloom
-RootView()
-.sheet(
-  CallDock.shared.screenShows(),
-  {
-    BottomSheet(callScreen)
-    .sizing(.fullScreen)
-    .scrollable(false)
-    .label("Call")
-  },
-  { onDismiss: { CallDock.shared.minimise() } },
-)
+```tsx
+<CallControls
+  muted={muted}
+  onMutedChange={setMuted}
+  videoOn={cameraOn}
+  onVideoChange={setCameraOn}
+  onFlipCamera={flip}
+  onScreenShareChange={setSharing}
+  onEndCall={hangUp}
+  size="lg"
+  showLabels
+/>
 ```
 
-### The call kept above the bottom toolbar
+`controls` reorders and narrows the set; a key in it with no handler is still
+skipped, so it can never put a dead button back. The end button follows any custom children by default. Include `'end'` in the order to position it between other controls. For example, `controls={['output', 'end', 'mute']}` places hang up in the middle. Supply `outputMuted` and `onOutputMutedChange` to mute incoming audio independently of speaker routing. Use `disabledControls` to keep individual actions unavailable until pickup and `captions` for visible titles that differ from the accessible action names.
 
-`minimise()` registers `CallDockPill` as a bottom accessory. The shell places it above the
-bottom toolbar unless that toolbar is hidden. `shows()` indicates that the dock has a live,
-minimised call. Set `pillStatusLabels` and `pillLabels` on the dock before minimising to
-localise the pill.
+| size     | button | glyph |
+| -------- | ------ | ----- |
+| `sm`  | 40     | 20    |
+| `md` | 48     | 22    |
+| `lg`  | 56     | 26    |
+| `xl`  | 76     | 31    |
 
-For a custom placement, `CallMinimisedPill` accepts `name`, `duration`, `statusText`,
-`muted`, `onMutedChange`, `onExpand`, `onEndCall` and `labels`. A nonempty `statusText`
-replaces the timer. With `onExpand`, pressing the name or timer returns to the call.
-`callReturnLabel(_:returnToCall:)` includes the caller's name when available.
+### Toggle accessibility
 
-## CallNotification
+`CallControlButton`'s `active` prop decides the accessibility SHAPE. Passing it
+makes the button a toggle: it emits `aria-pressed` for web **and**
+`accessibilityState.selected` for native, because react-native-web reads only
+the first and React Native has no concept of the second. Leaving `active`
+undefined makes a plain action button — "flip camera" is not a state, and a
+button reporting `aria-pressed="false"` forever announces one it does not have.
 
-The standard library's [`CallNotification`](bloom-stdlib.mdx#callnotification) can add a
-silent local Android notification for one ongoing call. It displays a system timer and
-actions to return or hang up. The app still owns the media and signalling.
+The name flips with the state and says what pressing DOES: "Mute" → "Unmute".
 
-Check `CallNotification.isSupported` before offering this option. Support and permission
-are separate. On Android, check `await Permissions.status(.notifications)` and request
-permission with `await Permissions.request(.notifications)` in response to a user action
-if needed. The notification API never prompts. Keep the in-app controls available if
-permission is denied. On the web, on iOS and in Bloom tests, `isSupported` is false and
-`show` returns `none`.
+## `CallMinimisedPill`
 
-```bloom
-let notice = CallNotification.show(
-  title: name,
-  channel: "Calls",
-  startedAt: connectedAt,
-  returnToCall: "Return to call",
-  endCall: "Hang up",
-  onReturn: { CallDock.shared.expand() },
-  onEnd: { hangUp() },
-)
+```tsx
+<CallMinimisedPill
+  name="Ana Restrepo"
+  duration="00:42"
+  muted
+  onMutedChange={setMuted}
+  onExpand={reopen}
+  onEndCall={hangUp}
+  style={{ position: 'absolute', left: x, top: y }}
+/>
 ```
 
-Pass the connection time as a `Date` and provide nonempty, localised labels. Android
-advances the timer from that date. A successful `show` replaces the previous notification
-and returns a new ID. If the notification is unavailable or blocked, the result is `none`.
+The timer is in tabular figures, so a running clock does not jitter sideways.
 
-- Tapping the notification or its return action opens the app and invokes `onReturn`.
-- Hang-up removes the notification and invokes `onEnd` without opening the activity.
-  Finishing the Android activity also invokes `onEnd` for an active notification.
-- If the call ends elsewhere, use `if let notice { CallNotification.hide(notice) }`.
-  Hiding a notification invokes neither callback. An older ID cannot hide a newer call.
+**It does not drag itself.** Your app knows the safe areas, the keyboard and
+what is underneath; a component that moves itself inside a layout it cannot see
+ends up under a tab bar. Pass `style` with the offsets — an animated one is
+fine.
 
-Android uses a private, local notification in the call category. The generated app declares
-notification permission and a private hang-up receiver. This API starts no foreground
-service and registers no phone account. The notification expires if the system reclaims
-the app process.
+`<CallScreen minimised />` renders exactly this, reading `name`, `duration`,
+`mode`, `accentColor` and `controls.muted` from the screen's own props, with
+`onMinimise` becoming the pill's EXPAND press.
+
+## `IncomingCallBanner` and `IncomingCallScreen`
+
+The banner is a card for a call arriving while the app is open. Its two round
+buttons are SIBLINGS of the banner's own press target, never nested inside it: a
+button inside a button is one hit area on web and two announcements on native.
+
+```tsx
+<IncomingCallBanner
+  name="Marcel Dubé"
+  mode="video"            // "Incoming video call"
+  status="online"
+  onAccept={answer}
+  onDecline={decline}
+  onPress={openFullScreen}
+/>
+```
+
+The screen is the full-bleed version, with two answer modes:
+
+```tsx
+<IncomingCallScreen
+  name="Lucía Ferrer"
+  answerMode="slide"      // or "buttons" (the default)
+  onAccept={answer}
+  onDecline={decline}
+  onMessage={reply}
+  onRemind={snooze}
+/>
+```
+
+**The slide track answers a PRESS as well as a drag**, and that is not a
+convenience: the press is the same control's accessible path, so the knob
+carries `role="button"` and the accept name whichever way it is used. A release
+past 60% of the track answers (`SLIDE_ANSWER_THRESHOLD`); an unmeasured track
+never does, because `dx >= 0` is true for every stray touch.
+
+The chevrons behind the knob breathe on a 1.4s loop and stand still under
+reduced motion — the hint is the arrows, not the movement.
+
+## `GroupCallGrid`
+
+```tsx
+<GroupCallGrid
+  participants={people}          // { id, name, avatar?, video?, muted?, speaking?, presenting? }
+  maxTiles={9}
+  onParticipantPress={focus}
+/>
+```
+
+Columns are `ceil(sqrt(n))` — 2 side by side, 4 a square, 6 as 3×2, 9 as 3×3,
+12 as 4×3. `callGridColumns(n)` and `callGridLayout(count, maxTiles, columns?)`
+are exported and pure, so the arithmetic is testable without rendering.
+
+**Past `maxTiles` the last CELL becomes `+N`**, rather than a cell being added
+beside the grid: a 9-up that quietly becomes a 10-cell 4×3 the moment a tenth
+person joins is the failure that shape exists to stop. With `maxTiles={9}` and
+12 people you get 8 faces and a `+4`.
+
+`layout="spotlight"` draws one big tile over a strip of the rest. The big one is
+`spotlightId`, else whoever is `presenting`, else whoever is `speaking`, else the
+first — `callSpotlightIndex` is exported too.
+
+The grid MEASURES itself unless you pass `width`, and draws nothing until it has
+one: a first paint at zero stacks every tile on top of itself, and on native
+that frame is visible.
+
+### The speaking ring
+
+`GroupCallTile` draws it as an OVERLAY, never as the tile's own border — a
+border that appears changes the content box, so every tile would shift by 3px
+each time somebody started talking. It pulses by opacity on a 900ms loop and
+holds still at full opacity under reduced motion.
+
+## `GroupCallBar`
+
+```tsx
+<GroupCallBar
+  title="Saturday planning"
+  speakingName="Marcel"        // wins over statusText, with a live dot
+  statusText="4 on the call"
+  participants={people}
+  joined={joined}
+  onJoin={join}
+  onLeave={leave}
+  muted={muted}
+  onMutedChange={setMuted}
+  onPress={openCall}
+/>
+```
+
+The speaking line REPLACES the status line rather than sitting beside it: two
+lines in a 56px strip is a strip that scrolls, and "who is talking" is the only
+thing on it that changes second to second. Avatars overlap by 10px and the tail
+becomes a `+N` mark.
+
+## Call history
+
+Call history uses `List` and `ListItem`, alongside `PageHeader` for its screen title.
+
+```tsx
+<List sections={days.map(day => ({
+  id: day.id, title: day.label,
+  items: day.calls.map(call => ({
+    id: call.id, call: {...call,onCallBack:()=>ring(call.id)},
+    onPress:()=>open(call.id),
+  })),
+}))} />
+```
+
+The callback Button is a sibling of the row's navigation target, so calling back
+never opens the record as well. Repeat counts, voice/video mode, direction words
+and caller formatting remain available in the `call` display data.
+
+**Direction is two signals, not one.** The arrow says which way the call went
+(down-left arrived, up-right left) and the COLOUR says whether it connected —
+`missed` and `declined` are drawn in the negative colour. A missed call told
+apart from a received one by hue alone is a distinction one reader in twelve
+cannot make, so the second line names it in words ("Missed · Yesterday, 18:40")
+and the row's accessible name carries it too.
+
+`meta` and every section `title` arrive PRE-FORMATTED. Deciding what
+"yesterday" means needs a locale and a timezone your app has and a component
+does not. An empty section is dropped rather than drawn with a heading and
+nothing under it; `empty` covers the case where every section is empty.
+
+## What jest cannot see here
+
+The suite (`src/__tests__/CallUi.test.tsx`) reads the emitted DOM through the
+real react-native-web, so it pins every accessible name, both toggle spellings
+and the grid's geometry. It cannot see whether the stage's scrim actually keeps
+the controls legible over a bright frame, whether the PiP overlaps the top bar
+on a short screen, or whether the speaking ring reads as a ring at all. Those
+are browser and device checks.
+
+GroupCallBar uses the shared Surface container for its neutral frame. Call state colors and nested actions remain semantic controls; custom frame backgrounds are handled by Surface.
+
+Control sizes inherit `BloomScope` when omitted; explicit sizes override it. Controls with `sm`/`md`/`lg` geometry map scoped `xs` to `sm`.

@@ -1,3 +1,0 @@
-export declare function digits(n: number): number;
-export declare function firstOver(xs: readonly number[], limit: number): number;
-export declare function halves(n: number): number;

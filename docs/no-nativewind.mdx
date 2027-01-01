@@ -1,0 +1,26 @@
+---
+title: Bloom and NativeWind
+description: Using Bloom in Expo hosts with or without NativeWind.
+---
+
+# Bloom and NativeWind
+
+Bloom 23 and later use React Native styles internally. The library works in
+Expo apps that use NativeWind and in apps that use the standard Metro pipeline.
+
+## In an existing app
+
+Keep its NativeWind dependency, stylesheet entry, Metro and Babel setup and
+type declarations together. Let the app preset apply the NativeWind wrapper
+once. Host views can keep their `className` utilities. Check the host on
+native and web when changing a CSS transform or Metro resolution.
+
+## In a shared component
+
+Prefer the component's public size, density, variant and state props. Use the
+`style` prop for layout where supported. Read colours with `useColorTokens()`
+or `createTokenStyles` from `@oxy.so/bloom/theme`. This keeps nested themes,
+contrast and appearance changes consistent across hosts.
+
+See [getting started](./getting-started.mdx), [tokens](./design-tokens.mdx) and
+[app conventions](./app-conventions.mdx).

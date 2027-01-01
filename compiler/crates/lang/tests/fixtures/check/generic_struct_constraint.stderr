@@ -1,8 +1,0 @@
-error[B0202]: `U` is not a type parameter here
- --> check/generic_struct_constraint.bloom:2:28
-  |
-2 | public struct Box<T> where U: Equatable {
-  |                            ^ not declared in `<…>`
-  |
-help: declare it in the type's or function's `<…>`
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics

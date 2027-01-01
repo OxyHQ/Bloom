@@ -1,6 +1,0 @@
-/// `/deck` goes home: a redirect.
-struct DeckScreen: View {
-  var body: some View {
-    Redirect(to: "/")
-  }
-}

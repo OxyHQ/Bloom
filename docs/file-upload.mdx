@@ -1,70 +1,99 @@
 ---
 title: FileUpload
-description: BloomUI's file drop zone, in Bloom's language — a press picks a file, a drag drops one in on the web, checked and handed to the screen, which shows its upload; on the web and Android from one source.
-order: 99
+description: A drag-and-drop file zone with validation, a perimeter progress ring and a success state.
+order: 96
 ---
 
 # FileUpload
 
-`FileUpload` is the kit's upload box as one BloomUI module (`ui/Sources/FileUpload`, `import FileUpload`): a drop zone a press opens
-the platform's picker from (Bloom's `DocumentPicker`) and a file dragged in drops onto on the web (Bloom's `FileDrop`). A file is
-checked (its extension, its size) and handed to the screen, which uploads it and tells the box its progress. It is ordinary Bloom over
-the language's own nodes, so the DOM and Compose draw it from one source.
+A drop zone that validates a file, shows its upload progress as a ring running round its own edge, and confirms when it is done.
 
-```swift
-import FileUpload
+## Self-running (demo behaviour)
 
-@State private var file: PickedDocument? = none
-@State private var progress = 0.0
+```tsx
+import { FileUpload } from '@oxy.so/bloom/file-upload';
 
-FileUpload(
-  file: file,
-  progress: progress,
-  allowedExtensions: ["png", "jpg", "jpeg", "webp"],
-  maxBytes: 5 * 1024 * 1024,
-  label: "Logo",
-  onFileSelected: { picked in upload(picked) },
-  onReject: { message in toast(message, type: "error") },
-)
+<FileUpload onUploadComplete={(file) => console.log(file.name)} />
 ```
 
-## Anatomy
+With no `progress`, the progress is simulated and `onUploadComplete` fires after the success state. Useful for prototypes; real integrations control it.
 
-- **Box**: 164 tall, the whole width, a 16 corner.
-- **Idle**: the muted fill and a 2 dashed outline in the border colour (the primary under a pointer); a 40 disc on the raised fill
-  with the 24 upload glyph, 14 above the prompt ("Drag and drop to upload or select", body medium, "select" in the primary's text
-  colour), 8 above the hint ("PDF, JPG, PNG, XLSX (max 8 MB)", body-2, muted). A refused file's message takes the prompt's place in
-  the error's text colour for 2.6 seconds, and is told to `onReject`.
-- **Busy**: the card's fill and a 2 outline in the input colour, and over it the upload's progress, a 2 line in the primary running
-  round the box from the top centre clockwise (the language's `ProgressOutline`: 1 in and 15 round inside the 16 round box, round
-  capped, easing over 200 ms, linear; closed at 100); the percentage in a pill (the primary, caption medium, tabular digits), a 40
-  bordered disc with the file kind's glyph (a sheet, a picture, a document), 14 above its name (body medium, one line), 4 above
-  "Uploading 2.4 MB..." or, at 100, "Uploaded successfully!".
+## Controlled — a real upload
 
-It is fully controlled: `file` is `none` for the drop zone; with `progress` below 100 it is uploading, at 100 uploaded, and the
-screen clears `file` when it is done. Sizes read in binary steps, one decimal below ten of a unit, never under 1 KB.
+```tsx
+const [file, setFile] = useState<FileUploadFile | null>(null);
+const [progress, setProgress] = useState(0);
 
-## Parameters
+<FileUpload
+  file={file}
+  progress={progress}
+  onFileSelected={(picked) => {
+    setFile(picked);
+    setProgress(0);
+    upload(picked.raw ?? picked.uri, setProgress); // your transport
+  }}
+  onUploadComplete={() => setFile(null)}
+/>
+```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `file` | `none` | The file being uploaded. |
-| `progress` | `0` | Its upload's progress, 0 to 100. |
-| `allowedExtensions` | `pdf, jpg, jpeg, png, xlsx` | The accepted extensions, without dots: what the picker offers and the check allows. |
-| `maxBytes` | 8 MB | The most it takes. |
-| `label` | "Upload a file" | Its name. |
-| `disabled` | `false` | |
-| `onFileSelected` | `none` | Told a file that passed the checks. |
-| `onReject` | `none` | Told why a file was refused, in the person's words. |
+- `file` set (even to `null`) makes it **fully controlled**: `null` is the idle zone, a file below 100% is uploading, 100% shows the success state, holds 1.6s, calls `onUploadComplete` and waits for you to clear `file`.
+- `progress` alone (no `file`) keeps the file internal but uses your progress instead of the simulation.
+- `onFileSelected` fires only for files that pass validation; `onReject(message, file)` for the rest.
 
-## Platforms
+Inactive status lines remain mounted for their visual transition but are excluded from assistive technology immediately when they start hiding. Only the current upload phase is exposed.
 
-The web takes a press and a drop; Android a press (a phone's files come from the picker). The progress outline is drawn by the DOM (an
-SVG traced round the box's measured size before its first paint), Compose (a path along the box, cut to the share) and SwiftUI (the
-same path, trimmed). The kit's pill sat over the box's top edge, half outside it; here it is the busy column's first row, inside the
-box: pulling it over the edge takes an offset, which flow layout has no place for.
+## Picking files
 
-## Tests
+- **Web:** click / Enter / Space opens a hidden `<input type="file">` restricted to `allowedExtensions`; dropping a file on the zone works too. `file.raw` is the DOM `File`.
+- **Native:** there is no built-in picker, and Bloom adds no dependency for one. Pass `onPickFiles`, returning (or resolving) a file or array of files — typically from `expo-document-picker`:
 
-`bloom test` in `ui` runs `Tests/FileUploadTests` (the checks, the size, the hint, the phase, the glyph); `dom_file_upload` compiles
-the module for the DOM.
+```tsx
+<FileUpload
+  onPickFiles={async () => {
+    const result = await DocumentPicker.getDocumentAsync();
+    return result.canceled
+      ? null
+      : result.assets.map((a) => ({ name: a.name, size: a.size ?? 0, uri: a.uri, mimeType: a.mimeType }));
+  }}
+/>
+```
+
+`onPickFiles` also replaces the input on web when given.
+
+## Validation and copy
+
+`allowedExtensions` (default `pdf, jpg, jpeg, png, xlsx`) and `maxBytes` (default 8 MB) drive both the checks and the hint line (`PDF, JPG, PNG, XLSX (max 8 MB)` — `JPEG` is accepted but left out of the hint). A rejection replaces the prompt in the error colour for 2.6s; it is an `alert` (it answers the file the user just dropped or picked), said once, and the phase lines ("Uploading 2.4 MB...", "Uploaded successfully!") are polite `status`es, each exposed only while its phase is current. Every visible string is overridable through `labels` (`prompt`, `select`, `uploading(size)`, `uploaded`, `unsupported(exts)`, `tooLarge(max)`). On native the default prompt reads "Tap to select a file", since there is nothing to drag.
+
+`formatFileSize(bytes)` is exported (`312 KB`, `2.4 MB`, `15 MB`).
+
+## What it looks like
+
+The "Upload file" / "Upload in progress" frames, pixel-matched on web.
+
+| | |
+| --- | --- |
+| zone | 164 tall, full width, radius 16 |
+| idle | shared secondary surface, 2px **dashed** semantic border that uses primary on hover or drag-over; 40px disc with a 24px upload-cloud icon that darkens on hover; 14 below it the Body/Medium prompt with the action word in accent-500, 8 below that the Body 2 hint |
+| uploading | surface fill; the dashed border fades out and a 2px neutral outline fades in with an accent-400 stroke running **clockwise from top-centre**; an accent-400 `42%` pill (Caption 1/Medium, tabular figures) drops in over the top edge; bordered 40px disc with a file-type icon (spreadsheet / image / document, or `renderFileIcon`), the name (Body/Medium, truncated at 90%) and "Uploading 2.4 MB..." |
+| complete | the ring closes and the status line cross-fades to "Uploaded successfully!" |
+
+Motion: fills and borders ease over 300ms, the ring's dash over 200ms linear, the pill over 160/300ms. Content swaps use a staggered reveal — each line rises 12px out of a 3px blur over 500ms (`cubic-bezier(0.22, 1, 0.36, 1)`), 40ms apart, and leaves with a 200ms fade. Web runs all of it as self-injected CSS on `dataSet` hooks; native drives opacity and translate with `Animated` **without the blur** (no portable blur filter). Reduced motion removes every transition.
+
+## In a `Field`
+
+The drop zone names itself with `accessibilityLabel`, or with the field's label
+when there is one — `'Upload a file'` is the last resort. The field's `disabled`
+blocks the picker whatever the caller passed, and its error is described BY the
+zone:
+
+```tsx
+<Field label="Lease agreement" error={errors.lease} description="PDF, up to 10 MB">
+  <FileUpload onPickFiles={pick} />
+</Field>
+```
+
+## Hazards
+
+- **The progress dash is computed in real units, rather than a normalized `pathLength={100}`** — react-native-svg does not honour `pathLength` everywhere, so the length of the rounded-rect path is computed from the measured box instead. Change the inset or radius in one place only (`RING_INSET` / `RING_RADIUS`).
+- **The hidden input stops its own click propagating.** A programmatic `input.click()` bubbles to the zone's `Pressable`, which reads a detail-less click as keyboard activation and would open the picker a second time.
+- **The zone is removed from the tab order while busy** with an explicit web `tabIndex={-1}`: react-native-web's `Pressable` does not turn `focusable={false}` into a negative tab index.

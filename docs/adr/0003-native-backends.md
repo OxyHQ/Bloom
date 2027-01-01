@@ -1,3 +1,5 @@
+> Historical decision. Superseded by [the React and Expo decision](0005-react-and-expo.md).
+
 # ADR 0003: Native backends for `.bloom`
 
 - **Status:** accepted (2026-11-28; the owner chose to go all in on native: "Go: full native,
@@ -165,7 +167,7 @@ the paths below are that branch's.
   inlined as `data:` URLs (`scripts/fixture_images.py --inline`), so no network is in the
   measurement; React Native decodes them with Fresco (through `BloomImageView`), Compose with the
   runtime's pipeline. Both decode at the drawn size.
-- **Per run** (`compiler/bench/native/`: `rn-build.sh`, `compose-build.sh`,
+- **Per run** (`packages/bloom-language-compiler/bench/native/`: `rn-build.sh`, `compose-build.sh`,
   `bench.sh`, `toggle.sh`, `sum.py`): after install, one warm-up launch,
   then `cmd package compile -m speed-profile -f` (what background dexopt does after install; it
   applies Compose's baseline profiles and React Native's observed profile alike). Then 5 runs:

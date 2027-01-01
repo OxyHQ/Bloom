@@ -2,11 +2,9 @@
 import datetime
 from contextlib import redirect_stdout
 import email.utils
-import gzip
 import hashlib
 import importlib.util
 import io
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -200,6 +198,18 @@ class VerifiedDownloads(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_robolectric_cache_is_saved_under_the_path_it_is_restored_from(self):
+        # actions/cache versions an entry by the path text: `$HOME/.m2` and
+        # `~/.m2` are different entries, and the restore never found the save.
+        github = Path(__file__).parents[1]
+        # The warm job saves in validate.yml; the android job restores in its action.
+        workflow = (github / 'workflows' / 'validate.yml').read_text()
+        action = (github / 'actions' / 'android-native-check' / 'action.yml').read_text()
+        restored = re.findall(r'path: (\S*android-all-instrumented)$', action, re.M)
+        saved = re.findall(r"paths=(\S*android-all-instrumented)'?$", workflow, re.M)
+        self.assertTrue(restored and saved)
+        self.assertEqual(set(restored) | set(saved), {'~/.m2/repository/org/robolectric/android-all-instrumented'})
+
     def test_kotlin_cache_is_saved_under_the_path_it_is_restored_and_read_from(self):
         github = Path(__file__).parents[1]
         workflow = (github / 'workflows' / 'validate.yml').read_text()
@@ -208,7 +218,7 @@ class VerifiedDownloads(unittest.TestCase):
         saved = re.findall(r"paths=(\S*bloom-verified-kotlin)'?$", workflow, re.M)
         filled = re.findall(r'kotlin-cache --directory (\S+)$', workflow, re.M)
         read = re.findall(r'--cache (\S+)$', action, re.M)
-        self.assertTrue(restored and saved and filled and len(read) == 2)
+        self.assertTrue(restored and saved and filled and len(read) == 3)
         self.assertEqual(set(restored) | set(saved) | set(filled) | set(read), {'~/.cache/bloom-verified-kotlin'})
 
     def test_probe_retries_transient_failures_but_not_its_healthy_refusal(self):
@@ -539,80 +549,35 @@ class VerifiedDownloads(unittest.TestCase):
         self.assertFalse(Path([a for a in github_args if a.startswith('@')][0][1:]).exists())
 
 
-class TreeSitterCli(unittest.TestCase):
-    # Bloom #1259: tree-sitter-cli's npm install script fetched its binary with no
-    # retry, got HTTP 618, and failed Language packages, ejecting the PR.
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.binary = b'\x7fELF tree-sitter 0.27.2'
-        self.archive = gzip.compress(self.binary)
-        pin = artifact(self.archive, 'tree-sitter-linux-x64.gz')
-        pin.update(binary_size=len(self.binary), binary_sha256=hashlib.sha256(self.binary).hexdigest())
-        patcher = patch.dict(module.MANIFEST, {module.TREE_SITTER: pin})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+class RobolectricTestsUseCachedRuntimes(unittest.TestCase):
+    """Every Robolectric test pins an SDK whose runtime the verified cache holds.
+    An unpinned test runs on the target SDK's runtime, which no cache entry has,
+    so Robolectric downloads it from Maven Central inside the test and a dropped
+    connection fails the job (AvatarLoopsTest, Bloom #1272, 2026-12-01)."""
 
-    def x64(self):
-        return 'x86_64'
+    # android-all-instrumented's Android version, as in ROBOLECTRIC_RUNTIMES, to its API level.
+    API_LEVELS = {'11': 30, '12': 31, '13': 33, '14': 34, '15': 35, '16': 36}
 
-    def test_a_miss_downloads_after_retrying_then_extracts_and_verifies(self):
-        calls = []
-        def transport(url, destination):
-            calls.append(url)
-            if 'primary' in url:
-                raise module.DownloadFailure('HTTP 618')
-            destination.write_bytes(self.archive)
-        with redirect_stdout(io.StringIO()):
-            binary = module.prepare_tree_sitter(self.root / 'cache', transport, machine=self.x64)
-        self.assertEqual(calls, ['https://primary.invalid/artifact', 'https://fallback.invalid/artifact'])
-        self.assertEqual(binary.read_bytes(), self.binary)
-        self.assertTrue(binary.stat().st_mode & 0o100)
-        self.assertEqual(sorted(p.name for p in (self.root / 'cache').iterdir()), ['tree-sitter'])
-
-    def test_a_cached_copy_is_used_with_no_network(self):
-        cache = self.root / 'cache'
-        cache.mkdir()
-        (cache / 'tree-sitter').write_bytes(self.binary)
-        with redirect_stdout(io.StringIO()) as out:
-            binary = module.prepare_tree_sitter(cache, lambda *_: self.fail('downloaded'), machine=self.x64)
-        self.assertEqual(binary, cache / 'tree-sitter')
-        self.assertIn('verified copy from the Actions cache', out.getvalue())
-
-    def test_a_corrupt_cached_copy_fails_and_never_downloads(self):
-        cache = self.root / 'cache'
-        cache.mkdir()
-        (cache / 'tree-sitter').write_bytes(b'tampered')
-        with self.assertRaises(ValueError):
-            module.prepare_tree_sitter(cache, lambda *_: self.fail('downloaded'), machine=self.x64)
-
-    def test_a_binary_that_does_not_match_its_pin_is_never_installed(self):
-        def transport(url, destination):
-            destination.write_bytes(self.archive)
-        module.MANIFEST[module.TREE_SITTER]['binary_sha256'] = '0' * 64
-        with self.assertRaises(ValueError), redirect_stdout(io.StringIO()):
-            module.prepare_tree_sitter(self.root / 'cache', transport, machine=self.x64)
-        self.assertFalse((self.root / 'cache/tree-sitter').exists())
-
-    def test_other_machines_keep_the_npm_route(self):
-        with redirect_stdout(io.StringIO()):
-            self.assertIsNone(module.prepare_tree_sitter(self.root / 'cache', lambda *_: self.fail('downloaded'), machine=lambda: 'aarch64'))
-
-    def test_the_cache_key_follows_the_pins(self):
-        key = module.tree_sitter_cache_key()
-        self.assertTrue(key.startswith('tree-sitter-0.27.2-linux-x64-'))
-        module.MANIFEST[module.TREE_SITTER]['sha256'] = '1' * 64
-        self.assertNotEqual(module.tree_sitter_cache_key(), key)
-
-    def test_the_wrapper_pins_the_same_release(self):
-        # The npm route (local runs, other machines) and the pinned binary are one release.
-        scripts = Path(__file__).resolve().parents[2] / 'tools/tree-sitter-bloom/scripts'
-        version = module.TREE_SITTER.split('-')[2]
-        for script in ('tree-sitter.mjs', 'parse-repo.mjs'):
-            self.assertIn(f"'tree-sitter-cli@{version}'", (scripts / script).read_text())
-        pinned = json.loads(Path(module.__file__).with_suffix('.json').read_text())[module.TREE_SITTER]
-        self.assertIn(f'/v{version}/', pinned['primary'])
+    def test_every_robolectric_test_pins_a_cached_sdk(self):
+        import re
+        root = Path(__file__).resolve().parents[2]
+        cached = {self.API_LEVELS[v.split('-')[0]] for v in module.ROBOLECTRIC_RUNTIMES}
+        files = [p for top in ('android/src', 'scripts/native-check')
+                 for p in (root / top).rglob('*.kt') if 'RobolectricTestRunner::class' in p.read_text()]
+        self.assertGreaterEqual(len(files), 7, 'the scan found fewer Robolectric tests than exist')
+        for path in files:
+            text = path.read_text()
+            name = path.relative_to(root)
+            pins = [int(n) for group in re.findall(r'@Config\([^)]*sdk\s*=\s*\[([^\]]*)\]', text)
+                    for n in re.findall(r'\d+', group)]
+            header = text[text.index('RobolectricTestRunner::class'):]
+            class_level = re.search(r'@Config\([^)]*sdk\s*=', header[:header.index('class ')]) is not None
+            tests = len(re.findall(r'@Test\b', text))
+            pinned_tests = len(re.findall(r'@Test\b[^\n]*@Config\([^)]*sdk\s*=|@Config\([^)]*sdk\s*=[^\n]*\n\s*@Test\b', text))
+            self.assertTrue(class_level or pinned_tests == tests,
+                            f'{name}: pin @Config(sdk = [...]) on the class or every test')
+            self.assertTrue(pins and set(pins) <= cached,
+                            f'{name}: SDK {sorted(set(pins) - cached) or "none"} is not in the verified cache {sorted(cached)}')
 
 
 class RealCurlTransport(unittest.TestCase):
@@ -721,12 +686,9 @@ class RealCurlTransport(unittest.TestCase):
         self.assertEqual(delays, [3, 4])
 
     def test_untrusted_tls_still_fails_without_an_http_request(self):
-        # An unrelated trust root exercises curl's certificate validation on every host.
-        unrelated_ca = self.root / 'unrelated.pem'
-        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-                        '-days', '1', '-subj', '/CN=unrelated', '-keyout', str(self.root / 'unrelated.key'),
-                        '-out', str(unrelated_ca)], check=True, capture_output=True)
-        with patch.dict(module.os.environ, {'CURL_CA_BUNDLE': str(unrelated_ca)}):
+        # Drop only the fixture CA and let curl use the platform trust store.
+        with patch.dict(module.os.environ):
+            module.os.environ.pop('CURL_CA_BUNDLE')
             with self.assertRaisesRegex(module.DownloadFailure, 'curl 60'):
                 module.download(self.url, self.root / 'artifact', sleep=self.fail)
         self.assertEqual(self.requests, 0)

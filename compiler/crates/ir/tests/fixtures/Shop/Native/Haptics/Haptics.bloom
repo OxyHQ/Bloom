@@ -1,3 +1,0 @@
-extern native "Haptics" {
-  @extern("tap") public func tap(_ strength: Int) async throws -> Bool
-}

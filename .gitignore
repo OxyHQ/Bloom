@@ -1,14 +1,19 @@
-node_modules
+node_modules/
 lib/
 .DS_Store
 *.tsbuildinfo
+storybook-static/
 
-# Cargo's build output (the workspace is the repository root).
-/target/
-
-# Local reference harnesses and measurements are not source.
+# Local reference harnesses and measurements are not package source.
 .local/
 
-# The standard library a package writes beside itself when it loads (`.bloom/std/`), the builds of
-# the examples and the test packages, and every other `bloom` output.
-.bloom/
+# Native build output and local compilation harness.
+android/build/
+android/.gradle/
+.native-check/
+scripts/native-check/.gradle/
+scripts/native-check/build/
+scripts/native-check/legacy/.gradle/
+scripts/native-check/legacy/build/
+scripts/native-check/app/build/
+scripts/native-check/.kotlin/

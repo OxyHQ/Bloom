@@ -1,0 +1,296 @@
+---
+title: Control sizing
+description: How Apple sizes controls on iPhone, iPad, Mac and Vision Pro, how the web tells touch from a mouse, and the size system Bloom's buttons and controls follow.
+order: 13
+---
+
+# Control sizing
+
+This page explains why a Bloom control is the size it is. It covers what Apple ships
+and documents, the principles behind those numbers, and what Bloom does on each
+platform and input. The [Button](./button.mdx), [Button.Group](./button-group.mdx) and
+[PageHeader](./page-header.mdx) guides describe the current implementation. This page
+is the reasoning they follow, plus the gaps that remain.
+
+Each number is labelled with where it comes from. **Documented** means an Apple or W3C
+page states it. **Measured** means it was read from a running system or from code that
+mirrors one. Apple publishes point heights for visionOS buttons only. For iOS and macOS
+its documents name the sizes but give no heights, so this page does not invent them.
+
+## Apple's numbers
+
+### Hit targets and default control sizes (documented)
+
+These come from the HIG, [Accessibility › Mobility](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobility):
+
+| Platform | Default control size | Minimum control size |
+| --- | --- | --- |
+| iOS, iPadOS | 44×44 pt | 28×28 pt |
+| macOS | 28×28 pt | 20×20 pt |
+| visionOS | 60×60 pt | 28×28 pt |
+| watchOS | 44×44 pt | 28×28 pt |
+| tvOS | 66×66 pt | 56×56 pt |
+
+The same page asks for about 12 pt of padding around an element that has a bezel and
+about 24 pt around one that does not. [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons#Best-practices)
+puts it as one rule: "a button needs a hit region of at least 44x44 pt — in visionOS,
+60x60 pt", whatever the input (finger, pointer, eyes or remote).
+
+### Control sizes per platform
+
+| | mini | small | regular | large | extra large | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| visionOS button (documented) | 28 | 32 | 44 | 52 | 64 | [HIG Buttons › visionOS](https://developer.apple.com/design/human-interface-guidelines/buttons#visionOS) |
+| macOS push button, through macOS 15 (measured, cell frame) | 16 | 19 | 22 | — | — | AppKit cell metrics as Firefox mirrors them, [`nsNativeThemeCocoa.mm` `pushButtonSettings`](https://searchfox.org/firefox-main/source/widget/cocoa/nsNativeThemeCocoa.mm) |
+| macOS 26 Tahoe | "slightly taller" | "slightly taller" | "slightly taller" | capsule | new (`NSControl.ControlSize.extraLarge`, macOS 26.0) | [WWDC25 310](https://developer.apple.com/videos/play/wwdc2025/310/), [323](https://developer.apple.com/videos/play/wwdc2025/323/), [AppKit](https://developer.apple.com/documentation/appkit/nscontrol/controlsize-swift.enum/extralarge) |
+| iOS 26 / 27 bar button on Liquid Glass (measured by Bloom) | — | — | 44 | — | — | [PageHeader](./page-header.mdx): a 44 pt back circle and a 44 pt share-and-more capsule |
+
+Notes on the table:
+
+- **SwiftUI's `ControlSize`** has the cases `mini`, `small`, `regular` (the default),
+  `large` and `extraLarge`. Its documentation says `extraLarge` "resolves to `large` on
+  platforms other than visionOS" ([ControlSize](https://developer.apple.com/documentation/swiftui/controlsize),
+  [extraLarge](https://developer.apple.com/documentation/swiftui/controlsize/extralarge)).
+  macOS 26 then added a real extra-large size to AppKit and to SwiftUI buttons on the
+  Mac (WWDC25 [310](https://developer.apple.com/videos/play/wwdc2025/310/) and
+  [323](https://developer.apple.com/videos/play/wwdc2025/323/)), so that sentence is now
+  out of date for the Mac. `.controlSize(_:)` is an environment value: it is set once on
+  a container and every control inside takes it.
+- **macOS 26 heights.** Apple says the mini, small and medium sizes are "slightly taller,
+  providing a little more breathing room around the control label and enhancing the
+  size of the click target". It gives no numbers and tells developers to avoid
+  hard-coding heights. `NSView.prefersCompactControlSizeMetrics` is inherited down the
+  view tree and brings back the macOS 15 metrics for dense inspectors and popovers.
+- **macOS 26 shapes.** Mini, small and medium stay rounded rectangles, "which enables
+  greater horizontal density". Large and extra large are capsules
+  ([WWDC25 356](https://developer.apple.com/videos/play/wwdc2025/356/): "in dense desktop
+  environments, [capsules are] best used for standout actions").
+- **visionOS: visible size and target are separate.** The standard button is 44 pt.
+  Its eye target is 60 pt, made of the 44 pt button plus at least 8 pt of empty space on
+  each side ([WWDC23 10076](https://developer.apple.com/videos/play/wwdc2023/10076/)). A
+  28 pt mini button is fine in a section header if 60 pt of space surrounds it. Larger
+  buttons need less space. Button centres stay at least 60 pt apart
+  ([Eyes](https://developer.apple.com/design/human-interface-guidelines/eyes),
+  [Layout › visionOS](https://developer.apple.com/design/human-interface-guidelines/layout#visionOS)).
+  The reason is the eye: it makes small, quick movements even while fixed on one point,
+  and it is drawn to corners, so rounded, well-spaced targets are easier to hold
+  ([WWDC23 10073](https://developer.apple.com/videos/play/wwdc2023/10073/)).
+- **iOS heights per `controlSize`** are not documented. Measure them on a device before
+  any Bloom value is said to match one.
+
+### Pointer and touch on iPad and Mac (documented)
+
+- **On iPad a pointer does not shrink the UI.** "The iPadOS pointing system gives people
+  an additional way to interact with apps and content — it doesn't replace touch"
+  ([Pointing devices](https://developer.apple.com/design/human-interface-guidelines/pointing-devices)).
+  The layout stays touch-sized (44 pt) with a trackpad connected. What changes is the
+  pointer.
+  - iPadOS 13.4 to 18: the circular pointer snapped to a button's generous hit area and
+    morphed into its shape, a model called adaptive precision
+    ([WWDC20 10640](https://developer.apple.com/videos/play/wwdc2020/10640/)). Pointer
+    regions could extend past a view's edge for more magnetism
+    ([WWDC20 10093](https://developer.apple.com/videos/play/wwdc2020/10093/)).
+  - iPadOS 26: the pointer is an arrow that "will no longer magnetize or rubber band to
+    any target and always track your input directly". A Liquid Glass highlight appears
+    on the hovered button instead
+    ([WWDC25 208](https://developer.apple.com/videos/play/wwdc2025/208/)).
+- **Hit regions for the pointer.** Add about 12 pt of padding around bezelled elements
+  and about 24 pt around borderless ones. Too small a region "make[s] people feel that
+  they have to be extra precise"; too large a region makes it "take a lot of effort to
+  pull the pointer away". In a bar, the hit regions of adjacent buttons should be
+  contiguous, so the highlight does not drop out in the gaps
+  ([Pointing devices](https://developer.apple.com/design/human-interface-guidelines/pointing-devices)).
+- **The Mac is denser because the pointer is precise.** Mac controls default to 28 pt,
+  with a 20 pt minimum. On a Mac with a touch display Apple says to "use larger tap
+  targets and controls that expand on touch … while keeping control size and density
+  the same to stay optimized for keyboard and pointing device input"
+  ([Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)).
+  The visible size follows the density. Only the target grows.
+
+### Text size (documented)
+
+- iOS Dynamic Type runs from xSmall to AX5. Body text is 17/22 pt at the default
+  (Large), 23/29 pt at xxxLarge and 53/62 pt at AX5
+  ([Typography › Specifications](https://developer.apple.com/design/human-interface-guidelines/typography#Specifications)).
+  "macOS doesn't support Dynamic Type."
+- Content grows with the text: "table rows or other containers may need to grow in
+  height so that text isn't cropped", and side-by-side views may need to stack
+  ([Layout](https://developer.apple.com/design/human-interface-guidelines/layout)).
+- Chrome does not grow. "When people increase text size to read the content in a tabbed
+  window, they don't expect the tab titles to increase in size"
+  ([Typography](https://developer.apple.com/design/human-interface-guidelines/typography)).
+  Bar and tab items stay small, and the Large Content Viewer shows an enlarged copy on
+  long press. It is meant for items that "must remain small due to unavoidable design
+  constraints", never as a substitute for Dynamic Type
+  ([UILargeContentViewerInteraction](https://developer.apple.com/documentation/uikit/uilargecontentviewerinteraction)).
+- Interface icons grow with the text in content (SF Symbols scale with Dynamic Type).
+
+### The web (documented)
+
+- [Media Queries 4](https://www.w3.org/TR/mediaqueries-4/#pointer): `pointer: coarse`
+  means the **primary** input "includes a pointing device of limited accuracy", and
+  `fine` means an accurate one. `hover: hover` means the primary pointer "can easily
+  hover". `any-pointer` and `any-hover` are the union over every connected device. A
+  touch laptop with a trackpad is `pointer: fine` with `any-pointer: coarse`.
+- [WCAG 2.2 SC 2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html),
+  level AA: targets are at least 24×24 CSS px. A smaller target passes if a 24 px circle
+  centred on it intersects no other target and no other small target's circle. The
+  other exceptions are an equivalent control, inline text, a user-agent control and an
+  essential presentation. The rule covers every pointer, not only touch.
+- [WCAG 2.2 SC 2.5.5 Target Size (Enhanced)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html),
+  level AAA: targets are at least 44×44 CSS px. It has no spacing exception. W3C
+  suggests aiming for it on important controls.
+- Android's floor is 48 dp (Material). Bloom applies it already ([Button](./button.mdx)).
+
+## The principles Apple follows
+
+1. **One scale per control size.** A size is an environment value set on a container,
+   not a per-control number (`.controlSize`, inherited through the view tree, and
+   `prefersCompactControlSizeMetrics`, also inherited). Buttons, pop-ups, segmented
+   controls and text fields of one size share a height, so a row of mixed controls
+   lines up. In a grouped form, Apple suggests a mini switch because "the height of a
+   mini switch is similar to the height of buttons and other controls, resulting in rows
+   that have a consistent height"
+   ([Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)).
+   Apple also says to tell the preferred choice apart by style, not size: "placing two
+   buttons of different sizes near each other can make the interface look confusing"
+   ([Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons#Style)).
+2. **The hit area is separate from the visual size.** The 44 pt (iOS) and 60 pt
+   (visionOS) figures are targets. A control can be drawn smaller as long as padding or
+   empty space supplies the rest: a visionOS button is 44 pt inside a 60 pt target, and
+   a borderless image button's edges "define its clickable area even when they aren't
+   visible". Only where the control is the target, as with bar buttons on glass, do the
+   two coincide.
+3. **The platform picks the default size, from its input.** The default is 44 pt for a
+   fingertip, 28 pt for a precise pointer and 60 pt for eyes. A pointer added to a touch
+   device (iPad) does not change the layout. A touch screen added to a pointer device (a
+   touch Mac) keeps the density and grows only the targets.
+4. **Density is set per context, never by shrinking the app.** Mac inspectors and
+   popovers use smaller sizes (or compact metrics). Prominent actions get large or extra
+   large. A toolbar groups same-kind buttons onto one piece of glass and gives segmented
+   controls, pop-ups and search their own glass, all at the bar's height
+   ([WWDC25 310](https://developer.apple.com/videos/play/wwdc2025/310/)).
+5. **Shape follows size.** Dense sizes are rounded rectangles, which use horizontal
+   space well. Large sizes and touch layouts are capsules. A nested shape is concentric
+   with its container: inner radius = outer radius − padding
+   ([WWDC25 356](https://developer.apple.com/videos/play/wwdc2025/356/)).
+
+## Bloom's sizing system
+
+### The scale
+
+Bloom has one scale: `xs` 24, `sm` 32, `md` 36, `lg` 44. A control's visible height
+comes from it. `md` is the normal size of an app ([UI architecture](./ui-architecture.mdx)).
+Compact density (`BloomScope controlDensity="compact"`) is a second set of metrics on
+the same size names: xs, sm, md and lg are 24, 26, 28 and 32. It plays the role of
+`prefersCompactControlSizeMetrics`. Its `md` 28 is the Mac's 28 pt default control size.
+
+| Bloom size | Closest Apple size | Use |
+| --- | --- | --- |
+| `xs` 24 | mini/small (Mac) | Inspectors and dense tables with a pointer. 24 is WCAG 2.5.8's floor, so nothing in the scale goes below it. |
+| `sm` 32 | small (visionOS small is 32) | Secondary rows and toolbars inside content |
+| `md` 36 | regular | Every ordinary control, and floating chrome under a fine pointer |
+| `lg` 44 | iOS bar button; visionOS regular | Floating chrome on touch, and a sheet's primary action |
+| (none) | large 52 / extra large 64 | Apple's "most important action" sizes. Bloom has no rung for them; see the gaps. |
+
+### Visible size and hit area, per platform and input
+
+The input decides, never the device name. On the web Bloom reads the **primary** pointer
+(`useTouchInput()`, `(pointer: coarse)`), never `any-pointer`. A desktop platform adapter
+(`useDesktopPlatform()`, an OxyOS window) is always a pointer. Native is always touch.
+
+| Context | Page content (`md`) | Floating chrome (lens) | Hit area |
+| --- | --- | --- | --- |
+| iOS (native) | 36 visible | 44 visible; the glass is the target | Every control reaches 44 through `hitSlop` |
+| Android (native) | 36 visible | 44 visible | 48 (Material) through `hitSlop` |
+| Web, coarse pointer | 36 visible | 44 visible | A 44 CSS px layout box on the interactive host |
+| Web, fine pointer | 36 visible | 36 visible | The visual box. Within a group or bar the gaps belong to the nearest item, so the regions are contiguous. Never below 24 (WCAG 2.5.8). |
+| Desktop platform (OxyOS) | compact: 28 visible | compact | The visual box (Mac: 28 default, 20 minimum) |
+| iPad with trackpad (native) | as iOS | as iOS | as iOS. Apple keeps the touch layout. |
+| visionOS (not a Bloom target yet) | `lg` 44 visible | `lg` | 60: the 44 control plus 8 of clear space on each side, centres 60 apart |
+
+Rules that follow from the table:
+
+- **A hit area never covers what it does not own.** Native `hitSlop` and the web's 44 px
+  box grow into empty space. A floating header covers scrolling content, so a target
+  that grows past the bar reaches into the page under it. Under a fine pointer, keep a
+  floating control's target inside its own row. Under touch, the 44 visible control is
+  the target, so nothing grows.
+- **Touch adds target, never visual size, inside content.** A `md` button on a phone
+  still draws 36 (Apple's "keep control size and density the same", principle 3). Only
+  chrome on glass, where the control is the target, is drawn at 44.
+- **A pointer added to a touch device changes nothing.** On an iPad with a trackpad,
+  Safari's primary pointer is expected to stay coarse, so the web keeps 44 there, as
+  Apple's own apps do. Verify this on a device before relying on it.
+
+### How size maps to `controlSize`
+
+- `size` is Bloom's `controlSize`: an environment value that `BloomScope` sets on a
+  container. The nearest scope wins, and an explicit prop wins over the scope.
+- Region roles override it the way Apple's bars do. A floating region (the lens:
+  floating header, toolbar, bottom bar) resolves its controls' size from the input: `md`
+  under a fine pointer, `lg` under touch. A caller's `size` inside it is ignored, as a
+  bar button's is on iOS, so one glass button is never smaller than its neighbour.
+  `FLOATING_CONTROL_SIZE` should then be a function of the input, not a constant `lg`.
+- Density (`controlDensity`) is a separate environment value from size. Overlays reset
+  it, and it never changes the size name. This keeps
+  `prefersCompactControlSizeMetrics` and `.controlSize` apart, as Apple does.
+
+### How groups inherit size
+
+- A group resolves its size **once** (prop, then scope, then region) and publishes it to
+  its members through `BloomScope`. A member's own `size` never splits the group.
+  `Button.Group` already works this way.
+- Every control that sits on a line with others takes its height from the same row of
+  the scale: Button, Button.Group, SegmentedControl's track, TextField, Select's
+  trigger, Stepper, Search. A segmented control is a group whose outer track equals a
+  button's height at the same size. Its segments are inset by the track padding,
+  concentric with the track (inner radius = outer radius − padding).
+- Menu rows, list items and switches are not line controls. They follow their own
+  recipes ([UI architecture](./ui-architecture.mdx): "coherence does not mean identical
+  heights"), and a switch sits inside a row that meets the target.
+
+### Text size
+
+- **Content controls grow with the text.** At a larger font scale, a page-content Button,
+  TextField or Select keeps its size's height as a **minimum** and grows with its label's
+  line box. Its icon scales with the label. A row of buttons that no longer fits wraps
+  or stacks. It never clips.
+- **Chrome stays at its size.** Floating header, toolbar and tab or bottom bar controls
+  keep their height. Their labels and glyphs are capped (`maxFontSizeMultiplier`). A
+  long press shows a large-content view of the item, Apple's Large Content Viewer
+  pattern.
+- **Desktop platforms have no font scale**, as macOS has no Dynamic Type. The web
+  follows browser zoom, which scales CSS pixels and so the whole scale with them.
+
+## Gaps against this recommendation
+
+1. **Floating size ignores the input.** `FLOATING_CONTROL_SIZE` is a constant `lg`, so
+   every lens control is 44 even under a mouse (`src/button/shared.ts`,
+   `GroupBase.tsx`, `PageHeader.tsx`, `lens-material.ts`). The fix in progress makes
+   page-content groups `md`, and floating chrome 36 visible under a fine pointer and 44
+   on touch. That fix gives fine-pointer chrome a 44 hit area. This page recommends the
+   visual box with contiguous gaps, kept inside the bar, because Apple does not grow
+   pointer targets to 44 and the extra 4 px reaches into the content under a floating
+   header.
+2. **Button has a fixed height under font scaling.** Native Button sets `height`, not
+   `minHeight`, from the size (`src/button/Button.tsx`). At large font scales its label
+   can be clipped, the same defect [Select](./select.mdx) documents for a pinned field
+   height. This needs a device check at AX sizes. Bloom also has no chrome text cap and
+   no large-content view for bar items.
+3. **`xs` is not one height across controls.** Button `xs` is 24, while TextField `xs`
+   and SegmentedControl's `xs` track are 28. `sm`, `md` and `lg` agree (32, 36 and 44).
+   A mixed `xs` row does not line up.
+4. **Hit areas are per family.** Button and Checkbox expand their targets (`hitSlop`,
+   and the web's coarse 44 px box). The source shows no `hitSlop` or coarse minimum in
+   Switch or SegmentedControl. A shared target primitive would let every control apply
+   the same rule.
+5. **No rung above `lg`.** Apple has large (52) and extra large (64) sizes for a
+   screen's main action. Bloom's `lg` is both the touch chrome size and the biggest
+   content button. An `xl` rung, if wanted, is a published-API change and needs the
+   owner's approval first.
+6. **The iPad trackpad case is unverified.** That an iPad with a trackpad still reports
+   `pointer: coarse` in Safari, and so keeps 44, is an expectation, not a measurement.
+7. **The iOS and macOS 26 heights per size are not measured.** Apple does not publish
+   them. A measurement on device (SwiftUI `.bordered` at each `controlSize`, iOS 26 and
+   macOS 26) would turn the blank cells above into numbers.

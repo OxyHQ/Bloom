@@ -1,3 +1,0 @@
-// CameraPreview asks the browser for the stream. Opening a second stream
-// to check permission would start the hardware twice.
-public func requestCameraAccess() async -> Bool { true }

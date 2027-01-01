@@ -1,5 +1,0 @@
-export interface AppError {
-  readonly message: string;
-}
-export declare function take(e: Error): boolean;
-export declare function fits(): boolean;

@@ -1,1 +1,0 @@
-export declare function dot(size: "small" | "medium" | "large", tab: "rate" | "notes"): string;

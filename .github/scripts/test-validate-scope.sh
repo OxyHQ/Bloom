@@ -16,19 +16,15 @@ check() { # check <name> <expected families> <expected android> <paths...>
     fail=1
   fi
 }
-ALL=',build,language,android,'
-ALLA='["default"]'
+ALL=',build,tests,android,'
+ALLA='["legacy","default","predictive"]'
 check docs-only ',build,' '[]' docs/a.mdx changes/x.md README.md
-check native-only ',build,language,android,' '["default"]' compiler/crates/native/src/kotlin.rs
-check native+docs ',build,language,android,' '["default"]' compiler/crates/native/src/kotlin.rs changes/k.md
-check web-runtime ',build,language,' '[]' runtime/web/src/view.ts
-check grammar ',build,language,' '[]' tools/tree-sitter-bloom/grammar.js
-check native+web ',build,language,android,' '["default"]' compiler/crates/native/src/a.rs runtime/web/src/x.ts
-check stdlib ',build,language,android,' '["default"]' stdlib/Bloom/Text.bloom
-check ui ',build,language,android,' '["default"]' ui/Sources/Deck/Deck.bloom
+check data "$ALL" "$ALLA" packages/bloom-data/src/store.ts
+check native "$ALL" "$ALLA" android/src/main/App.kt
+check mixed "$ALL" "$ALLA" docs/a.mdx src/index.ts
+check bloom-src "$ALL" "$ALLA" src/button/Button.tsx
 check workflow "$ALL" "$ALLA" .github/workflows/validate.yml docs/a.md
 check lockfile "$ALL" "$ALLA" bun.lock
-check cargo "$ALL" "$ALLA" Cargo.lock
 check empty "$ALL" "$ALLA"
 [ "$fail" = 0 ] && echo "validate-scope: all cases pass"
 exit "$fail"

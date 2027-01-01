@@ -1,335 +1,210 @@
 ---
 title: Chart cards
-description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart, the line chart with its tiles, the daily tokens line and the price chart, on the web and Android from one source, over one drawing primitive (ChartPlot) that moves and scrubs.
-order: 100
+description: Dashboard revenue and orders cards — a year against the year before, drawn with react-native-svg on recharts' own geometry.
+order: 40
 ---
 
 # Chart cards
 
-The chart cards are one BloomUI module (`ui/Sources/ChartCards`, `import ChartCards`): the kit's dashboard cards, ported from their code into ordinary Bloom, one source the DOM and Compose draw. A card is composed of Bloom's own nodes (`Card`, `Tabs`, `Meter`, `Picker`, `Chip`, `Button`, `Text`) and one drawing primitive of the language, `ChartPlot`, in flow; the numbers it writes, the scales, ticks and stacking it draws are plain functions with their tests (`ui/Tests/ChartCardsTests`).
+`RevenueChartCard`, `OrdersChartCard`, `AreaChartCard`, and the shared chrome every card is built from, draw on recharts' geometry; Bloom rebuilds every layer in `react-native-svg` on the geometry recharts computes, so they render on native as well as web and land on the same pixels.
 
-## BarListCard
+Focused entries are available when an app needs only a bar list, line chart or
+their shared building blocks. They export the same components and prop types as
+the complete `chart-cards` entry; they do not import the complete family barrel.
 
-The breakdown list: one bar per row behind its label and value, one list or several under tabs, the rows past `limit` behind a "more" button.
-
-```swift
-import ChartCards
-
-BarListCard(
-  tabs: [
-    BarListTab(id: "requests", label: "Requests", items: byApplication.map { BarListItem(label: $0.name, value: $0.requests) }),
-    BarListTab(id: "tokens", label: "Tokens", items: byApplication.map { BarListItem(label: $0.name, value: $0.tokens) }),
-    BarListTab(id: "errors", label: "Errors", items: byApplication.map { BarListItem(label: $0.name, value: $0.errors) }),
-  ],
-  title: "By application",
-  metricLabel: "Share",
-  limit: 5,
-)
-
-// One list, its values written by the screen, each with its share beside it.
-BarListCard(
-  items: spend,
-  title: "Spend by application",
-  metricLabel: currency,
-  metric: .value,
-  showShares: true,
-  format: { "\($0.formatted(fractionDigits: 0...2)) \(currency)" },
-  limit: 5,
-)
+```tsx
+import { BarListCard, type BarListCardProps } from '@oxy.so/bloom/chart-cards/bar-list';
+import { LineChartCard, type LineChartCardProps } from '@oxy.so/bloom/chart-cards/line';
+import { ChartCardSurface } from '@oxy.so/bloom/chart-cards/surface';
+import { ChartHeader, ChartHeadline } from '@oxy.so/bloom/chart-cards/header';
+import { ChartStatTiles } from '@oxy.so/bloom/chart-cards/stat-tiles';
 ```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `tabs` | `none` | The lists, each under its tab (`BarListTab(id:, label:, items:)`); a tab may name its own `metric:` and `metricLabel:` over the card's. |
-| `items` | `[]` | The rows of a single list (`BarListItem(label:, value:)`), when there are no tabs. `highlighted: true` marks the row the reader is looking for (a listing's price band): its bar in the primary colour, a home glyph before its semibold label. |
-| `title` | "Breakdown" | The heading of a single list. |
-| `metricLabel` | "Visitors" | The caption over the values. |
-| `metric` | `.share` | `.share`: each row's share of its list's total; `.value`: the value itself. |
-| `showShares` | `false` | With `.value`, each row's share beside its value too. |
-| `format` | grouped whole number | How a value prints with `.value`. |
-| `limit` | 5 | The rows shown before the "more" button. |
+The full `@oxy.so/bloom/chart-cards` entry remains available. A consumer's
+actual bundle saving depends on its other imports and bundler.
 
-A share is whole percents, "<0.5%" under half a percent and "0%" for nothing, written the locale's way ("42 %" in Spanish). A bar is as wide as its row's value over the list's largest; an empty or all-zero list draws none. Choosing another tab shows its list from its first rows. The fixed words (Breakdown, Visitors, Show {count} more, Show fewer) are `String(localized:)` keys under `chartCards.` with their English as the default.
+```tsx
+import { OrdersChartCard, RevenueChartCard } from '@oxy.so/bloom/chart-cards';
 
-The functions: `chartShareLabel`, `chartGroupThousands`, `barListTotal`, `barListTop`, `barListFraction`, `barListVisibleCount`.
-
-### The geometry
-
-- **Card:** the card fill, a 16 corner, 4 above and 12 below its content, as tall as its content.
-- **Header:** a rule edge to edge under it (the muted fill, 1 thick), 16 in at each side: the underline `Tabs` with `.separator(.none)` (the row draws the rule; the indicator stays on the strip's foot), or for one list its title (body medium, 10 across, 8 above and below), at the leading end; the caption (caption 1 medium, 0.06em tracking, upper case, the tertiary text, 10 above the rule) at the trailing end. Tabs that outgrow the card scroll, fading the edge that hides tabs.
-- **Rows:** 12 under the header, 4 apart, 8 in from the card's sides: 36 tall, an 8 corner, 10 in at each side, the label (body regular) and the value (body medium, tabular figures) 12 apart at least, the share (caption 1 medium, muted) 8 after the value. Behind them a `Meter` as tall as the row (`.barCorner(.sm)`, a transparent track), the series colour `chart2` at 14% and its emphasis `chart2Active` at 26% under the pointer.
-- **More:** past `limit` rows the list fades over its last 44 into the card's fill (a `LinearGradient` in a `ZStack` at the list's foot) behind an outline icon `Button`, its chevron turned while open; pressing it shows every row, the button under the list.
-
-### Colours
-
-Theme roles only: the card fill (`card`), the text (`foreground`, `muted`, `textTertiary`), the rule (`mutedFill`) and the series (`chart2`, `chart2Active`, the second of the theme's nine chart colours, as the kit's list took). The nine chart series and their emphasis are colour roles of the language (`chart1` … `chart9`, `chart1Active` … `chart9Active`), drawn on the web from `--chart-<n>` and `--chart-<n>-active`, on Android and iOS from the theme's chart palette.
-
-## AreaChartCard
-
-A multi-series area chart, composition over time: stacked (`.stacked`, the default), overlapping from the floor (`.overlap`) or stacked to 100% (`.percent`).
-
-```swift
-import ChartCards
-
-@State private var period = "30"
-
-AreaChartCard(
-  title: "Requests by application",
-  ranges: [7, 30, 90].map { days in
-    AreaRange(
-      id: "\(days)",
-      label: "Last \(days) days",
-      data: usage.days(days).map { day in AreaPoint(label: day.label, values: day.requestsByApplication) },
-      series: applications.map { AreaSeries(key: $0.id, label: $0.name) },
-      delta: usage.trend(days),
-    )
-  },
-  defaultRange: period,
-  onRangeChange: { period = $0 },
-  format: { $0.formatted() },
-  accessibilityLabel: "Requests by application",
-)
-
-// One period, its pill static, the series overlapping.
-AreaChartCard(
-  title: "Total requests",
-  data: byDay.map { AreaPoint(label: $0.label, values: ["requests": $0.requests, "errors": $0.errors]) },
-  series: [AreaSeries(key: "requests", label: "Requests"), AreaSeries(key: "errors", label: "Errors")],
-  variant: .overlap,
-  range: "Last 30 days",
-)
+<View style={{ flexDirection: 'row', gap: 16 }}>
+  <RevenueChartCard data={revenueByMonth} style={{ flex: 1 }} />
+  <OrdersChartCard data={ordersByMonth} style={{ flex: 1 }} />
+</View>
 ```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `title` | "Visitors" | The header's label at rest. |
-| `data`, `series` | `[]` | The categories (`AreaPoint(label:, values:)`, each series' value by its key, a missing one 0) and the series (`AreaSeries(key:, label:)`), when there are no `ranges`. |
-| `delta` | `none` | The change against the previous period as a ratio, when there are no `ranges`. |
-| `variant` | `.stacked` | `.stacked`, `.overlap` or `.percent`. |
-| `range` | `none` | A static period pill, when there are no `ranges`. |
-| `ranges` | `none` | Selectable periods (`AreaRange(id:, label:, data:, series:, delta:)`): the pill is a `Picker`. |
-| `defaultRange`, `onRangeChange` | the first | The period chosen first, and what the screen hears when another is chosen. |
-| `format` | grouped, up to 3 decimals | How the header and the legend write a value. |
-| `formatAxisValue` | compact numbers | How the Y axis writes a tick (percents for `.percent`). |
-| `accessibilityLabel` | "<title> stacked area chart: <series>" | The plot's name. |
+`data` is one `{ label, current, previous }` per category, typically twelve months. The headline is the year's total with its delta against last year; hovering a month (web) or pressing and scrubbing (native) swaps it for that month and its year-earlier figure.
 
-The header's number is the period's total (the first series' when they overlap); the legend each series' total. Hovering a category (the pointer, or a finger pressed and drawn across the plot) shows its label and its total, hides the delta chip and moves the legend to its values; leaving the plot clears it, and so does choosing another period.
+| | `RevenueChartCard` | `OrdersChartCard` |
+|---|---|---|
+| chart | dashed last-year line, gradient area + solid line this year | paired bars, last year beside this year |
+| headline | `$152,314` | `25,162` |
+| Y axis | 44 wide, `$16k` | 40 wide, `2.7k` |
+| hover | dashed cursor rule + active dot | the month's band tinted |
 
-### The geometry
+## Props
 
-- **Card:** the card fill, a 16 corner, 16 in at the top and sides and 12 at the foot, 16 between header, plot and legend.
-- **Header:** the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip (Bloom's `Chip`, subtle, success or danger: "+5.2%", "-5%", "0.0%"), 2 apart; at the trailing end, 12 from it, the period: a static pill (a calendar glyph and the label, 32 tall, a 10 corner, the muted fill and the border) or a `Picker` of the periods.
-- **Plot:** `ChartPlot`, 167 tall, its grid lines 9 in from its top and floor and its last category 6 in from its trailing edge. Four nice ticks for an automatic axis (`chartNiceTicks`: 0 · 4.5K · 9K · 13.5K for a peak of 12,200), quarters for `.percent`.
-- **Y axis:** a 44 column beside the plot, as tall as it, its labels (12 type, the tertiary text, compact numbers) in 18 lines at its trailing end, 8 from the plot, spread from the top grid line to the floor, so each centres on its line.
-- **X axis:** 4 under the plot, the categories in 13 type, at most five (`chartAxisLabelIndices`: the first, the last, an even stride between), spread from the plot's leading edge to the card's.
-- **Legend:** centred, wrapping, 16 between items and 4 between lines: a 12 swatch (a 4 corner, the series' chart colour), the label (body regular, muted) and the value (body medium, tabular), 6 apart.
+| Prop | Default | |
+|---|---|---|
+| `data` | — | `{ label, current, previous }[]` |
+| `title` | `"Revenue"` / `"Orders"` | headline label with nothing hovered |
+| `getPointTitle` | `Jan` → `January` | headline label for a hovered point |
+| `formatValue` | `$1,234` / `1,234` | headline + caption; the count-up steps in whole units |
+| `formatAxisValue` | `$16k` / `2.7k` | Y ticks |
+| `currentLabel` / `previousLabel` | `"This year"` / `"Last year"` | legend |
+| `totalComparisonLabel` / `pointComparisonLabel` | `"last year"` / `"a year earlier"` | caption suffix |
+| `color`, `activeColor`, `previousColor` | theme | series overrides |
+| `activeIndex` / `onActiveIndexChange` | tracked | control the hovered category (`null` = none) |
+| `accessibilityLabel` | `"Revenue chart: this year against last year"` | names the plot (`role="img"`) |
 
-## LineChartCard
+The card is 344 tall and does not grow on its own — lay two out in a row of `flex-1` cards, so pass `style={{ flex: 1 }}` in a row.
 
-One series as a line over a soft fill, a period switcher (Weekly · Monthly · Yearly), a headline that follows the hovered point, and
-optional tiles under the chart: what a revenue card, a market quote or a generated chart in a conversation draws.
+## Geometry
 
-```swift
-import ChartCards
+Card: radius 16, padding 16 / 16 / 12 (longhands), gap 24 between header and chart. Header at `sm` (640) and up: label column left, legend right; below it the legend stacks under the caption (gap 12). Label `body-medium`, headline `title-1-medium` tabular, delta `Chip` (24 tall) 8px after it, caption `body-2-medium`, legend 8px dots / 6 gap / 16 between items.
 
-@State private var period = "monthly"
+The plot copies recharts 3.10, measured at 528×216 (`src/chart-cards/geometry.ts`):
 
-LineChartCard(
-  title: "Revenue",
-  ranges: [
-    LineRange(id: "weekly", label: "Weekly", data: week, headline: 4210, delta: 0.031),
-    LineRange(id: "monthly", label: "Monthly", data: months, headline: 18240, delta: 0.094),
-  ],
-  defaultRange: period,
-  onRangeChange: { period = $0 },
-)
+| | |
+|---|---|
+| plot box | margin 4 / 6 / 0 / 0, minus the Y axis width on the left and recharts' 30px X axis at the bottom |
+| Y ticks | `getTickValuesFixedDomain([0, max × 1.1], 4)`: an adaptive step (5,500 / 900), then the domain max itself; right edge 8px left of the plot |
+| X ticks | 18px under the plot (tickSize 6 + tickMargin 12), centred on the category |
+| tick culling | recharts' `preserveEnd` (Y) / `preserveStartEnd` (X), 5px min gap, bounded by the whole surface — so the last month is pulled in by its overflow and the top Y label sits at 9, not 4. A narrow card drops colliding month labels, keeping the first and last |
+| lines | category point scale, d3 `curveMonotoneX`; last year 2px dashed `5 5`, this year 2.5px |
+| area | the same curve closed on the base, gradient 35% → 0% |
+| active dot | r 7 at 25% under r 4 with a 2px ring in the card colour |
+| bars | band scale, 28% category gap, 3px between the pair, width rounded to whole pixels (not re-centred), radius 4 on the top corners clamped to half the bar |
+| cursor | line card: 1px dashed `4 4` rule; bar card: the whole band at 50% |
 
-// One series, the screen's own numbers, its point titles as the data says them, and tiles under it.
-LineChartCard(
-  title: quote.name,
-  data: quote.points.map { LinePoint(label: $0.time, value: $0.price) },
-  pointTitle: { point, _ in point.label },
-  format: { $0.formatted(currency: quote.currency) },
-  formatAxisValue: { $0.compact(currency: quote.currency) },
-  stats: [ChartStatTile(label: "Open", value: open), ChartStatTile(label: "Volume", value: volume)],
-)
+Hover follows recharts: the category only changes while the pointer is inside the plot rectangle (over the axes the last month stays), and leaving the chart clears it. Month label widths are measured on layout before culling, so the labels appear one frame after the chart.
+
+## Motion
+
+| | |
+|---|---|
+| headline | counts up 320ms ease-out cubic, fading in from 0.35 over 220ms on each change |
+| series | 450ms CSS `ease` (recharts' default): lines and area reveal left to right, bars grow from the base on mount; a data change morphs every point / bar from its old value |
+
+All of it snaps under the OS reduced-motion setting.
+
+## Colour
+
+Cards read `theme.colors.card`; labels and ticks use the semantic text roles.
+Delta badges consume the paired `successSubtle`/`successSubtleForeground` and
+`errorSubtle`/`errorSubtleForeground` colours. Inset tiles use the surface role.
+
+Series read `theme.chartColors`, generated from the same `--chart-1` through
+`--chart-9` tokens as CSS, each with a matching `-active` token. The original
+five series remain stable; four additional hues are interleaved. Monochrome
+presets separate series by lightness. Revenue uses series 2 and orders series 9.
+Explicit series colours still take precedence. Data categories are independent
+of success/warning/error; only delta and status indicators use status colours.
+
+## Accessibility
+
+The plot is one `role="img"` element named by `accessibilityLabel`; the headline, delta and caption are plain text that updates with the hovered month. There is no keyboard navigation between months (recharts' accessibility layer offers arrow keys; this port does not).
+
+## Native
+
+- A finger presses and scrubs; letting go clears the month (recharts on a touch browser leaves the last tapped month shown). A hovering pointer — an iPad trackpad — arrives as pointer events like the web.
+- Axis labels are `Text` views over the SVG rather than SVG `<text>`, so they take Bloom's font (`var(--bloom-font-sans)` / Inter) on both platforms. Their vertical placement reproduces recharts' `dy` offsets for Inter's metrics.
+
+# Area chart card
+
+`AreaChartCard`: composition over time, several series in one card.
+
+```tsx
+import { AreaChartCard } from '@oxy.so/bloom/chart-cards';
+
+<AreaChartCard
+  title="Visitors"
+  series={[{ key: 'organic', label: 'Organic' }, { key: 'referral', label: 'Referral' }, { key: 'paid', label: 'Paid' }]}
+  ranges={[{ id: 'year', label: 'This year', data: rows, delta: 0.082 }, { id: 'prev', label: 'Last year', data: lastYear }]}
+/>
 ```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `shape` | `.curved` | `.curved` (a monotone curve) or `.sharp` (straight segments). |
-| `title` | "Revenue" | The header's label at rest. |
-| `data` | `[]` | The points (`LinePoint(label:, value:)`), left to right, when there are no `ranges`. |
-| `headline` | the sum of the points | The number at rest, when there are no `ranges`. |
-| `delta` | `none` | The change against the previous period as a ratio ("+9.4%" for `0.094`); no chip without one. |
-| `ranges` | `none` | The switcher's periods (`LineRange(id:, label:, data:, headline:, delta:)`), each with its own points, number and chip. |
-| `defaultRange`, `onRangeChange` | the first | The period shown first, and what the screen hears when another is chosen. |
-| `rangesLabel` | "<title> period" | The switcher's name. |
-| `pointTitle` | the month's full name | The header's label for a hovered point (`(LinePoint, Int) -> String`); by default an English month abbreviation ("Jul") is its full name in the reader's language ("July", "julio") and any other label stays as it is. |
-| `format` | whole dollars ("$18,240") | How the header writes a value. |
-| `formatAxisValue` | compact dollars ("$6K") | How the value axis writes a tick. |
-| `hue` | 2 | The theme's chart colour of the line and its fill. |
-| `accessibilityLabel` | "<title> line chart" | The plot's name. |
-| `stats` | `[]` | Tiles under the chart (`ChartStatTile`, below). |
+`data` is one row per category — `{ label, [series.key]: number }`; `series` names the fields, bottom of the stack first.
 
-Hovering a point (the pointer, or a finger pressed and drawn across the plot) puts its title in the header and its value in the
-number and hides the chip; the cursor and the dot stand on it. Leaving the plot clears it, and so does choosing another period.
+| Prop | Default | |
+|---|---|---|
+| `variant` | `'stacked'` | `stacked` one silhouette · `overlap` translucent areas over each other (headline = first series) · `percent` 100% stacked |
+| `shape` | `'curved'` | `curved` (d3 monotone-X) or `sharp` (straight segments) |
+| `title` | `"Visitors"` | header label at rest; the hovered category's label while hovering |
+| `data`, `series` | — | rows and series; a selected range's own `data` / `series` override them |
+| `headline` | the total | resting number (sum of every series; the first series' in `overlap`) |
+| `delta` | none | ratio for the chip: `0.082` → `+8.2%` (lime), negative → rose, 0 → `0.0%` neutral |
+| `range` | — | static period pill |
+| `ranges`, `defaultRange`, `onRangeChange` | — | the pill becomes a period dropdown; a range overrides `data`, `series`, `delta`, `headline` |
+| `format` | `94,700` | headline, legend and tile values |
+| `formatAxisValue` | `4.5K` / `25%` | Y ticks |
+| `tiles` | `false` | stat tiles instead of the legend; the card grows (`height: auto`, plot fixed at 196) |
+| `activeIndex` / `onActiveIndexChange` | tracked | control the hovered category |
+| `accessibilityLabel` | `"Visitors stacked area chart: Organic, Referral, Paid"` | names the plot (`role="img"`) |
 
-The functions: `lineChartTicks` (the value axis' ticks), `lineChartY` and `lineChartYLabels` (where each tick's label sits, and which
-ones are written), `lineChartMonthTitle`, `lineChartDollars`, `lineChartCompactDollars`.
+## Geometry
 
-### The geometry
+Card 329 tall, radius 16, padding 16 / 16 / 12 (longhands), gap 16 between header, plot and legend. Header: label `body-medium` text-secondary, number `title-1-medium` tabular, delta `Chip` 8px after it (hidden — space kept — while hovering); the period pill on the right: 32 tall, radius 10, 1px `border-button`, `shadow-xs`, 16px calendar glyph, `body-medium` label, chevron that turns while open. Its menu is 188 wide with 8px padding, rows `px-2 py-1.5` and a check on the current period.
 
-- **Card:** the card fill, a 16 corner, 16 in at the top and the sides and 12 at the foot, 24 between the header and the chart; with
-  tiles, 8 at the sides and the foot around them (the header and the chart keep their 16).
-- **Header:** the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip, 2 apart; from the small
-  window up the switcher (Bloom's `Segmented`) at its trailing end, 2 from it, top-aligned; below it, under the headline, 12 apart.
-- **Chart:** 221 tall: the plot box 4 under its top, 6 in from its trailing edge and 30 over its foot for the X axis.
-- **Plot:** `ChartPlot(…).style(.line).palette(2)`, curved or sharp, no grid: the value axis runs from 0 to the highest point and a
-  tenth more.
-- **Value axis:** a 44 column beside the plot: four ticks from 0 at an adaptive step (`max − min` over three, rounded up to 1, 2,
-  2.5, 5… of its power of ten: 0 · 7K · 14K for a top of 20,064) and the axis' top itself; each label in 12 type on an 18 line, its
-  top 8 over its tick, its trailing end 8 from the plot. The top label is pulled down to 9 under the chart's top, and walking down
-  from it a label that would come closer than 5 to the one above it is dropped.
-- **X axis:** 13.5 under the plot, the categories in 13 type, at most five (`chartAxisLabelIndices`), from the plot's leading edge
-  to the card's.
+| | |
+|---|---|
+| plot box | margin 4 / 6 / 0 / 0, Y axis 44, X axis 30 — 44..442 × 4..159 on a 448 × 189 plot |
+| Y ticks | recharts' auto domain `[0, 'auto']` with 4 nice ticks — `getNiceTickValues` (`0 · 4.5K · 9K · 13.5K` for a 12,200 peak), the domain widened to the last tick; `percent` pins `0%…100%` in quarters |
+| grid | horizontal only, 1px dashed `4 4`, chart-track, at every Y tick |
+| areas | d3 stack (`expand` for percent); each band is the top curve, a drop to the base, then the base curve back (recharts' `Area` with a base line); gradient 55% → 4% (40% → 4% overlap) under `fillOpacity` 0.6; top curve 2px in the `-active` colour |
+| hover | 1px dashed `4 4` cursor (chart-cursor) and an r 4 dot per series in `-active` with a 2px card-coloured ring |
+| legend | centred wrap, 16 / 4 gaps; 12px swatch radius 4, `body-regular` label, `body-medium` value; 4px under it |
+| tiles | rows of 3 (≥ 640 viewport) or 2, 8px gaps, bleeding 8px past the card sides and 4px into its bottom; tile radius 10, padding 8 / 10, `background-inner` |
 
-## ChartStatTiles
+Hovering clears whenever recharts reports no active tooltip: over the axes the category clears (the dashboard cards keep it).
 
-The row of tiles under a chart, each a figure it sums up.
+## Colour
 
-```swift
-ChartStatTiles(items: [
-  ChartStatTile(label: "Revenue", value: "$18,240", hue: 2),
-  ChartStatTile(label: "Orders", value: "1,204", hue: 3),
-  ChartStatTile(label: "Refunds", value: "12"),
-])
+Series use the canonical nine-colour palette in token order. A series `color` overrides it; without an `activeColor`, the supplied colour is darkened 18% towards black.
+
+| Chrome | Resolved backing |
+|---|---|
+| grid / track | one neutral step from the actual card fill |
+| cursor | hairline computed on the card fill |
+| tiles | one neutral step from the card fill |
+| pill | tile fill, another step on hover, hairline on that tile |
+
+
+## Deviations
+
+- Chips are full pills (Bloom's `Chip`) rather than radius 6.
+- The hover-time reference render drops "Nov" at 480 wide because recharts measured its label widths before the web font loaded (a wider fallback). With Inter loaded the label fits, and Bloom — which measures the rendered label — shows it.
+- A data change morphs values in data units under the new domain; recharts tweens pixel positions from the old domain. Only the in-between frames differ.
+
+# Building a chart card
+
+The chrome is published for composing your own card: `ChartCardSurface`, `ChartHeader` / `ChartHeadline`, `ChartRangePill` / `ChartRangeSelect` + `useChartRange`, `ChartLegend`, `ChartStatTiles`, `ChartCenterReadout` and `CartesianPlot`. `src/chart-cards/README.md` documents each one and how a card is assembled from them.
+
+## Axis labels and captions are floored on the card
+
+`textSecondary` and `textTertiary` are read off the card's own fill (and the
+stat tiles', which are a second fill they land on) with `quietTextOver` — see
+[Styles → Quiet text](/docs/bloom/main/styles). As ramp stops they measured
+4.38:1 light / 3.78:1 dark for the label and **2.42:1 / 2.29:1** for the axis
+ticks, because `neutral-400` was chosen against the page and a chart card is not
+the page. They now clear 7:1 and 4.5:1 on every preset in both modes; the delta
+chips' labels clear 4.5:1 on their own chips. Gate:
+`surface-level-adoption.test.ts`.
+
+### Inline trends without the chart-card barrel
+
+For a standalone trend in a row or widget, import the lightweight entry:
+
+```tsx
+import { Sparkline } from '@oxy.so/bloom/chart-cards/sparkline';
+import type { SparklineProps } from '@oxy.so/bloom/chart-cards/sparkline';
 ```
 
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `items` | | The tiles: `ChartStatTile(label:, value:, hue:)`, the value as the screen writes it, `hue` the theme's chart colour of its swatch (none draws none). |
-| `activeIndex` | `none` | The active tile, when the screen owns it (a chart's hovered series). |
-| `onActiveChange` | `none` | A tile hovered (its index) or left (`none`). |
+It reuses the same themed SVG implementation exported by `chart-cards`, with
+identical props on web and native. It does not link the full-size chart cards
+or their controls in Metro, which does not tree-shake barrel exports.
 
-- **Rows:** three to a row from the small window up, two below it, 8 apart both ways; a row's tiles share its width, so the last
-  row's are as wide as it lets them (5 is 3 + 2, 4 is 3 + 1, an odd last tile spans its row): `chartStatTileRows`.
-- **Tile:** the fill a level over the card (`raisedFill`), a 10 corner, 8 in at the top and the foot and 10 at the sides; the swatch
-  (12, a 4 corner, the series' chart colour) and the label (body regular, muted, one line) 6 apart, 1 over the value (body medium,
-  tabular).
-- **Active:** hovering a tile makes it the active one: the others fade to 40% and its swatch takes its colour's emphasis
-  (`chartActiveColorRole`).
+## Shared card material
 
-## TokensChartCard
+Chart shells compose `Card`, including Tokens, Agents and Contributions. Their sizing, plot geometry and interactions remain chart-owned; Card owns the solid gradient/rim and publishes the actual backing for nested components. Neutral tracks, inset tiles and quiet labels derive from that backing, including an explicit `style.backgroundColor`. Data-series colors and positive/negative semantic pairs remain unchanged.
 
-Daily token usage: a sharp line over a fading area, every run of idle days (zero) a dashed baseline, the plot across the card's whole width.
-
-```swift
-TokensChartCard(
-  title: "Tokens per day",
-  data: days.map { TokensPoint(label: $0.label, value: $0.inputTokens + $0.outputTokens) },
-  format: { $0.formatted() },
-  startLabel: days.first?.label,
-  endLabel: "Today",
-  accessibilityLabel: "Tokens per day",
-)
-```
-
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `data` | | One `TokensPoint(label:, value:)` per day, left to right; zero is an idle day. |
-| `title` | "Tokens" | The header's label at rest. |
-| `headline` | the sum | The number at rest. |
-| `format` | "667.7M tokens" | How the number is written, at rest and hovered. |
-| `startLabel`, `endLabel` | the first day's, "Today" | The labels under the plot's edges. |
-| `accessibilityLabel` | "<title> line chart: <day> <value>, …" | The plot's name. |
-
-- **Card:** the card fill, a 20 corner, 12 in at the top and the foot only.
-- **Header:** 16 in, 4 from the top: the label (body medium, muted) over the number (title 2 medium, tabular), 2 apart.
-- **Plot:** `ChartPlot(…).style(.line).shape(.sharp).palette(6)`, 173 tall and the card's whole width, its floor 2 in, the categories edge to edge, `[0, nice max]` from five nice ticks; the area fades from the theme's sixth chart colour at 32% to nothing, the line 2 thick in it, a run of zeros 5 5 dashed in the tertiary text.
-- **Axis:** 8 under the plot, 16 in: the start and end labels (caption 2 medium, the tertiary text).
-
-Hovering picks the nearest day: its label and value in the header, the cursor and the dot (the tertiary text on an idle day) on it; outside the plot it clears.
-
-## PriceChart
-
-A price over time, as a market's page draws it (X's `$AAPL` search, Mention's `$FAIR`): the line in the colour of the way the price went since its previous close, the fill under it, the previous close a short-dashed line across, the volume as bars along the floor when there is any, and the range chips under it. The screen owns the data and its header: it loads a range's points when one is chosen, and shows the scrubbed point's price while `hovered` holds one (its latest again once the scrub ends).
-
-```swift
-import ChartCards
-
-@State private var hovered: Int? = none
-@State private var range = "1d"
-
-PriceChart(
-  points: history.map { PricePoint(label: $0.time, value: $0.price, volume: $0.volume) },
-  hovered: $hovered,
-  previousClose: market.previousClose,
-  ranges: [
-    ChartRangeOption(id: "1d", label: "1D"),
-    ChartRangeOption(id: "1w", label: "1W"),
-    ChartRangeOption(id: "1m", label: "1M"),
-    ChartRangeOption(id: "1y", label: "1Y"),
-    ChartRangeOption(id: "all", label: "ALL"),
-  ],
-  range: range,
-  onRangeChange: { range = $0 },
-  format: { $0.formatted(fractionDigits: 2...4, currency: "USD") },
-)
-```
-
-| Parameter | Default | What it is |
-| --- | --- | --- |
-| `points` | | One `PricePoint(label:, value:, volume:)` per time, oldest first; `label` is the time as the scrub writes it. |
-| `hovered` | | The point the scrub stands on (`Binding<Int?>`), none at rest. |
-| `previousClose` | the first point's | The price the change is measured from: the line's colour and the dashed line. |
-| `ranges`, `range`, `onRangeChange` | none | The range chips (`ChartRangeOption(id:, label:)`), the one shown, and what the screen hears when another is chosen. |
-| `format` | grouped, up to 3 decimals | How the scrub writes a price. |
-| `height` | 168 | The plot's height. |
-| `accessibilityLabel` | "Price chart" | The plot's name. |
-
-- **Plot:** `ChartPlot(…).style(.line).shape(.sharp)`, the whole width, `height` tall with 24 over it for the scrub's label. The prices (and the previous close) between their lowest and highest, 6% in from the plot's top and floor (`priceChartScale`); with volume, the line over the plot's top 78% and the bars under it, the largest 18% of the plot. A flat price lies on the middle line.
-- **Colour:** `.tint(.positive)` (the success text) when the last price is at or over the previous close, `.negative` (the error text) under it (`priceChartRose`); the fill fades from it at 32% to nothing.
-- **Scrub:** each point's label is its price (`format`) and its time, drawn over the plot on the cursor and read as the slider's value.
-- **Chips:** 8 under the plot, across its whole width, each an equal share: a compact Bloom `Button` per range, plain, the one shown subtle and pressed (a toggle to assistive tech), "Change period" the row's name.
-
-With no points it keeps its room and draws nothing; the line draws in when they land, and morphs when a range is chosen or a price moves.
-
-## ChartPlot
-
-The one drawing primitive the cards need, a node of the language drawn by the DOM (`chart-plot.ts`, an SVG) and by Compose (`ChartPlot.kt`, a canvas): `ChartPlot(series, $hovered)`. `series` is each series' line as fractions of the plot's height (0 its floor, 1 its top), one value per category; the cards scale and stack the data in `.bloom` (`chartNiceTicks`, `chartStack`, `chartOverlap`, `chartFraction`) and hand it the result. The categories run edge to edge across its content box: its `.padding` insets the plot, and a dot or a line may reach into the padding.
-
-- `.style(.stacked)` (each band on the series before it), `.overlap` (each from the floor) or `.line` (one fill under each line, its zeros dashed).
-- `.shape(.curved)` (a monotone cubic, never past a point) or `.sharp`.
-- `.gridLines([fractions])`: a 1 dashed (4 4) line across at each, in the muted fill.
-- `.palette(n)`: the first series' chart colour (`chart<n>`), the next series the next.
-- `.tint(.positive | .negative | .neutral | .accent)`: the first series in a sparkline's tone instead of its chart colour (the success text, the error text, the tertiary text, the chart blue): a price up or down.
-- `.referenceLine(fraction)`: a 1 short-dashed (2 3) line across there, in the tertiary text: a previous close.
-- `.bars([fractions])`: one bar per category from the floor up to its fraction of the plot, 60% of a category's step wide (1 to 6), in the tertiary text at 35%: a volume.
-- `.labels([text])`: the hovered category's words, over the plot's top (in its top padding, 4 above it) on the cursor and kept inside the plot (caption 1 medium, tabular, the muted text); also the slider's value to assistive tech.
-- `hovered` (`Binding<Int?>`): the nearest category to the pointer, or to a finger pressed and drawn across the plot (sideways: up and down still scrolls); `none` once it leaves (or the finger lifts), so the screen returns to its latest value. The screen may set it too. At the hovered category: a 1 dashed (4 4) cursor in the border colour from the plot's top to its floor, and a 4 round dot per series in its colour's emphasis, ringed 2 in the card fill, on the line where it is drawn. With it the plot is focusable: ← → move it one category (from none, the last), Home and End to the ends, Page Up and Page Down a tenth, Escape (or the focus leaving) clears it; to assistive tech it is a slider over the categories whose value is the hovered category's label (the last one's at rest). Android ticks the haptics at each category a finger crosses.
-
-A band fills with its series' colour fading down (55% to 4% at 60% stacked, 40% to 4% overlapping, 32% to nothing under a line), its top 2 thick in the colour's emphasis (in the colour itself under a line). The plot is drawn once it has its size, before its first paint, and again when its size, data or look changes.
-
-### Motion
-
-`ChartPlot` and `Sparkline` move on one implementation (the web's `plot-motion.ts`, Android's `PlotMotion.kt`, SwiftUI's `PlotMotion`), driven by Bloom's motion tokens:
-
-- **Draw-in:** a plot's first data is revealed from its leading edge to its trailing edge over `restack` (600 ms). The frame it is first painted in shows none of it, so nothing appears and then hides.
-- **Morph:** new data (a range chosen, a price that moved) moves the lines from where they are to where they go over `roll` (400 ms): each series is read at every place across either line has a point at (the union of both), on the curve the plot draws (straight, or the monotone cubic), and each height goes from the old line's to the new one's there. The first frame is the old line and the last the new one, whatever their counts; a change while one plays hands over from where the lines are. A live update that adds a point slides the line along and grows the new point.
-- **Reduced motion:** under `prefers-reduced-motion` (Android's animations off, iOS's Reduce Motion) neither plays: the plot is drawn as it ends.
-- **Cost:** each frame sets the plot's own paths (the SVG's `d`, Compose's draw phase, SwiftUI's animatable shape); no view is built or composed again.
-
-The values every runtime must reproduce (the line between its points, the morph, the scrub's hit-testing and keys, the label's place, the tokens' curves) are `runtime/plot-parity.generated.json`, written from the web's by `runtime/web/scripts/plot-parity.ts` and read by each runtime's tests.
-
-## Where it draws
-
-- **Web (DOM):** everything.
-- **Android (Compose):** everything: `ChartPlot.kt` draws the plot in a canvas and reads the pointer and a finger; `Meter` takes `.barCorner`, `Tabs` `.separator(.none)`.
-- **iOS (SwiftUI):** `ChartPlot` and `Sparkline` (`Charts.swift`, `PlotMotion.swift`): a `Canvas` in a `TimelineView` that runs only while a draw-in or a morph plays, the drag scrub with a selection haptic, VoiceOver's adjustable action; `Text(…).contentTransition` is SwiftUI's own. No iOS app imports the module yet.
-
-Not ported: the line card's look of its own beside `ChartPlot`'s line: its fill (35% to nothing, here `ChartPlot`'s 32%), its line
-(2.5 thick in the colour's emphasis, here 2 in the colour), its dashed cursor's colour and its pulsing dot (a 5 dot ringed 3 with a
-halo, here `ChartPlot`'s 4 dot ringed 2); a value axis label kept over the axes while the pointer is there; its controlled hovered
-point and its colours as values (`hue` is a chart colour); the card's fixed 329 (the chart keeps its 221 and the card is as tall as
-its content, so a header stacked on a phone makes it taller). Not ported elsewhere either, as no consumer uses it: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The cards' own motion snaps (the bars growing in, the number rolling to its value, the tokens plot's pulsing dot, the chevron's turn); their plots draw in and morph as `ChartPlot` does. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.
+The internal root palette hook resolves the upcoming card; descendant primitives read the already-published fill. This prevents both fixed page colors inside nested cards and accidental double advancement of the surface layer.

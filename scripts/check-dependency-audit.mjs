@@ -42,7 +42,7 @@ const GATED = new Set(['high', 'critical']);
 /** Where every entry below is reached from (bun.lock, 2026-12-01). */
 const TOOLING =
   'Dev, build and test tooling only: no published package of this repository ' +
-  '(@oxy.so/bloom, the language packages, bloom-text, bloom-editor, bloom-data) ' +
+  '(@oxy.so/bloom, bloom-text, bloom-editor, bloom-lens, bloom-data) ' +
   'has it in its dependency closure, and its version floor is set upstream, not here.';
 
 /**
@@ -52,6 +52,12 @@ const TOOLING =
  * record that somebody looked, so attention goes to what is NOT on the list.
  */
 export const ACKNOWLEDGED_PACKAGES = [
+  {
+    package: '@xmldom/xmldom',
+    reachedBy:
+      'expo > @expo/cli > @expo/plist; expo > @expo/config-plugins > xcode > simple-plist > plist',
+    reason: `${TOOLING} Parses the repository's own plist and Xcode project files during Expo prebuild.`,
+  },
   {
     package: 'brace-expansion',
     reachedBy:
@@ -65,10 +71,25 @@ export const ACKNOWLEDGED_PACKAGES = [
     reason: `${TOOLING} Reads the repository's own browserslist targets at build time.`,
   },
   {
-    package: 'js-yaml',
+    package: 'compression',
+    reachedBy: 'expo > @expo/cli',
+    reason: `${TOOLING} The local Expo dev server's response compression, never deployed.`,
+  },
+  {
+    package: 'image-size',
     reachedBy:
-      '@napi-rs/cli (bloom-language-compiler); expo > @expo/cli > @expo/xcpretty; babel-jest > babel-plugin-istanbul',
+      'react-native > @react-native/community-cli-plugin > metro; @react-native/metro-config > metro-config > metro',
+    reason: `${TOOLING} Metro measures the repository's own image assets while bundling.`,
+  },
+  {
+    package: 'js-yaml',
+    reachedBy: 'expo > @expo/cli > @expo/xcpretty; babel-jest > babel-plugin-istanbul',
     reason: `${TOOLING} Loads the repository's own YAML config.`,
+  },
+  {
+    package: 'node-forge',
+    reachedBy: 'expo > @expo/cli',
+    reason: `${TOOLING} The Expo CLI's local development certificates, never deployed.`,
   },
   {
     package: 'ws',

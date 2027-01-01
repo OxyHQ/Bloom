@@ -1,8 +1,0 @@
-error[B0205]: `VirtualListRow<Person>` has no field `name`
-  --> check/virtual_list_row.bloom:10:49
-   |
-10 |     VirtualList(people, { person in Text(person.name) })
-   |                                                 ^^^^ no such field
-   |
-help: match a field the type declares
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

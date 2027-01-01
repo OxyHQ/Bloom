@@ -1,1 +1,0 @@
-export declare function pickers(names: Readonly<Record<string, string>>): string;

@@ -1,3 +1,0 @@
-export declare function below(s: string): boolean;
-export declare function parsed(s: string): number;
-export declare function maybe(s: string, c: boolean): number | undefined;

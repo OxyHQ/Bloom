@@ -1,5 +1,0 @@
-
-export function sums(pairs: readonly (readonly [number, number])[]): readonly number[] {
-return pairs.map(($0: readonly [number, number]) => $0[0] + $0[1]);
-}
-

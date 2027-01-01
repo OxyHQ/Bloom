@@ -1,3 +1,0 @@
-export declare function halvings(start: number): number;
-export declare function scaled(x: number): number;
-export declare function wrapped(n: number): number;

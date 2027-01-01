@@ -1,7 +1,0 @@
-struct SearchScreen: View {
-  let query: String?
-
-  var body: some View {
-    Text(query ?? "Search")
-  }
-}

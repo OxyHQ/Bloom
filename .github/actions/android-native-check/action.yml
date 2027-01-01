@@ -1,15 +1,14 @@
 name: Android native check
 description: >-
-  Sets up the Android gate (toolchains, verified transports, SDK packages) and
-  runs it: the Kotlin backend's goldens compiled in one Compose module, and the
-  TypeScript tests' programs run on the JVM. Used by validate.yml's `android` job, which
+  Sets up one Android variant (toolchains, verified transports, SDK packages,
+  patches) and runs its Gradle gate. Used by validate.yml's `android` job, which
   gates on it, and by its `gradle-dependency-cache` job, which runs it on main to
   fill Gradle's dependency cache. The caller checks out the repository and
   restores that cache first.
 
 inputs:
   variant:
-    description: default (the one variant).
+    description: legacy, default or predictive.
     required: true
   gradle-version:
     description: The Gradle version the variant runs (gradle-dependency-cache.sh says which).
@@ -63,7 +62,7 @@ runs:
       env:
         GRADLE_VERSION: ${{ inputs.gradle-version }}
       run: python3 .github/scripts/verified-android-downloads.py gradle --version "$GRADLE_VERSION" --directory "$RUNNER_TEMP/bloom-verified-gradle"
-    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
         gradle-version: ${{ inputs.gradle-version }}
         # The caller restores Gradle's dependency cache itself, from entries the
@@ -81,35 +80,57 @@ runs:
     # version hashes it as written.
     - name: Kotlin compiler cache key
       id: kotlin
+      if: inputs.variant != 'legacy'
       shell: bash
       run: echo "key=$(python3 .github/scripts/verified-android-downloads.py kotlin-key --directory .)" >> "$GITHUB_OUTPUT"
     - name: Restore the verified Kotlin compiler artifacts
+      if: inputs.variant != 'legacy'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/bloom-verified-kotlin
         key: ${{ steps.kotlin.outputs.key }}
     - name: Prepare verified Kotlin transport fallback when required
+      if: inputs.variant != 'legacy'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
       run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.0 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
     - name: Prepare verified root Kotlin transport when required
+      if: inputs.variant != 'legacy'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
       run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.21 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+    - name: Prepare verified ReactAndroid Kotlin transport when required
+      if: inputs.variant == 'predictive'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.10 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+    # Gradle itself, offline, against the init scripts the steps above wrote: a
+    # build declaring repositories in settings (crates/native) and one declaring
+    # them per project (scripts/native-check) must each keep their own and get
+    # the exact Kotlin GAVs from the verified one. #1244's init script dropped the
+    # settings repositories and every run failed 'Could not find kotlin-stdlib'
+    # (Bloom #1259); this step fails first, and says why.
     - name: The verified Kotlin init scripts keep the build's own repositories
+      if: inputs.variant != 'legacy'
       shell: bash
       run: python3 .github/scripts/verified-android-downloads.py kotlin-init-check --directory "$RUNNER_TEMP/bloom-kotlin-init-check"
 
     - shell: bash
       run: bun install --frozen-lockfile --ignore-scripts
-    # The platforms and build tools the generated project compiles against (ANDROID_SDK_CURRENT
-    # in validate.yml).
-    - name: The SDK packages
+    # The platforms and build tools each variant compiles against: legacy the
+    # declared minimum React Native toolchain, the others the current SDK
+    # (ANDROID_SDK_MINIMUM and ANDROID_SDK_CURRENT in validate.yml).
+    - name: The variant's SDK packages
       id: sdk
       shell: bash
-      run: bash .github/scripts/android-sdk-cache.sh "$ANDROID_SDK_CURRENT" >> "$GITHUB_OUTPUT"
+      env:
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        if [ "$VARIANT" = legacy ]; then packages="$ANDROID_SDK_MINIMUM"; else packages="$ANDROID_SDK_CURRENT"; fi
+        bash .github/scripts/android-sdk-cache.sh "$packages" >> "$GITHUB_OUTPUT"
     - name: Restore the SDK packages
       id: sdk-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -123,65 +144,101 @@ runs:
         PACKAGES: ${{ steps.sdk.outputs.packages }}
       # Word splitting is the package list.
       run: bash .github/scripts/install-android-sdk-packages.sh $PACKAGES
-    - name: Rust toolchain for the Kotlin backend
+    # Robolectric's runtimes (android-all-instrumented, ~420 MB): restored,
+    # verified, and fetched with retries only when missing, so the unit tests
+    # never download one themselves (Robolectric's own fetch has no retry).
+    - name: Robolectric runtime cache key
+      id: robolectric
+      if: inputs.variant != 'legacy'
       shell: bash
-      run: |
-        rustup toolchain install 1.99.0 --profile minimal
-        rustup default 1.99.0
-    - name: The Kotlin backend's goldens compile, and its programs run on the JVM
+      run: echo "key=$(python3 .github/scripts/verified-android-downloads.py robolectric-key --directory .)" >> "$GITHUB_OUTPUT"
+    - name: Restore Robolectric runtimes
+      if: inputs.variant != 'legacy'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/robolectric/android-all-instrumented
+        key: ${{ steps.robolectric.outputs.key }}
+    - name: Verified Robolectric runtimes
+      if: inputs.variant != 'legacy'
+      shell: bash
+      run: python3 .github/scripts/verified-android-downloads.py robolectric --directory ~/.m2/repository
+    # Only predictive compiles native code (React Native and Hermes from
+    # source); Bloom's own Android library has no native build.
+    - name: The cached NDK is the one the fixture builds with
+      if: inputs.variant == 'predictive'
+      shell: bash
+      run: grep -qxF "  ndkVersion = '${ANDROID_NDK_VERSION}'" scripts/native-check/build.gradle
+    # The same entry the Warm Android caches job saves (its `native` entry).
+    - name: NDK and CMake cache entry
+      id: native
+      if: inputs.variant == 'predictive'
+      shell: bash
+      run: bash .github/scripts/android-sdk-cache.sh "ndk;${ANDROID_NDK_VERSION} cmake;${ANDROID_CMAKE_VERSION}" >> "$GITHUB_OUTPUT"
+    - name: Restore NDK and CMake
+      id: native-toolchain
+      if: inputs.variant == 'predictive'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.native.outputs.paths }}
+        key: ${{ steps.native.outputs.key }}
+    - name: Install NDK and CMake
+      if: inputs.variant == 'predictive' && steps.native-toolchain.outputs.cache-hit != 'true'
       shell: bash
       env:
-        GOLDEN_DIR: ${{ runner.temp }}/bloom-native-goldens
-      run: |
-        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
-        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
-        native=compiler/crates/native
-        sh "$native/scripts/compile-goldens.sh" --max-workers=2 \
-          -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
-        bash "$native/scripts/jvm-programs.sh"
-    # Whole apps, not one construct each: the examples and an app of every BloomUI and BloomSocial module, generated and their
-    # Kotlin compiled (about a minute locally, warm). `bloom check --platform android` runs no kotlinc: a BloomSocial function
-    # returning a `Length` and `Video(player:)` given `.autoplay()` passed it, and the goldens, and broke Mention's APK.
-    - name: The example apps and BloomUI's modules compile on Android
+        PACKAGES: ${{ steps.native.outputs.packages }}
+      # Word splitting is the package list.
+      run: bash .github/scripts/install-android-sdk-packages.sh $PACKAGES
+    - name: Prepare verified Hermes source transport when required
+      if: inputs.variant == 'predictive'
+      shell: bash
+      run: python3 .github/scripts/verified-android-downloads.py hermes --react-native node_modules/react-native --directory "$RUNNER_TEMP/bloom-verified-hermes"
+    - name: Hermes source prerequisites
+      if: inputs.variant == 'predictive'
       shell: bash
       run: |
-        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
-        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
-        bash compiler/crates/native/scripts/compile-apps.sh --max-workers=2 \
-          -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
-
-    # Mention's Android app (its main, with oxy, Allo, Gemies and Clarity at the commits Mention pins, as scripts/check-apps-against-bloom.sh
-    # lays them out), generated by this Bloom and its Kotlin compiled: the apps job checks every app with `bloom check`, which runs no
-    # kotlinc, and a standard library view only an app draws (QRCodeView's dots style, Bloom#2057) broke Mention's Android build with
-    # that job green. Here, where the toolchain and Gradle's dependency cache are; the cache warmer runs it on main, so Mention's
-    # dependencies are in the entry every run restores.
-    - name: Mention's Android app compiles against this Bloom
+        if dpkg-query -W -f='${Status}\n' libicu-dev 2>/dev/null | grep -qx 'install ok installed'; then
+          echo 'The runner already provides the ICU development files.'
+        else
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libicu-dev
+        fi
+    - name: Apply exact public API source backport
+      if: inputs.variant == 'predictive'
       shell: bash
       run: |
-        export GRADLE_USER_HOME="$HOME/.gradle"
-        # Bloom invokes a single executable from the generated project. Retry a failed
-        # dependency download there, keeping the completed checks and downloaded files.
-        export BLOOM_GRADLE="$GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
-        started=$SECONDS
-        BLOOM=target/debug/bloom APPS=Mention ANDROID_KOTLIN_APPS=Mention bash scripts/check-apps-against-bloom.sh
-        echo "Mention's Android compile against this Bloom: $((SECONDS - started)) s" >> "$GITHUB_STEP_SUMMARY"
-
-    # The runtime's Compose tests on Robolectric (no emulator): a handler's task completes after its view leaves (Oxy's sign-out and
-    # sign-in stopped half way on Android when it did not), and no layout throws where its parent leaves it no bound (Mention 2.3.0
-    # closed on a profile). Robolectric fetches its Android jar from Maven Central on first use; it is kept between runs.
-    - name: Robolectric's Android jars
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.m2/repository/org/robolectric
-        key: robolectric-4.15.1-android-all-34
-    - name: The runtime's Compose tests pass on Robolectric
+        echo '16b6577b14184ca971fb19692930ab85936103880bf42ccbaafce8e93ccf0a51  scripts/native-check/patches/react-native-0.88.0.patch' | sha256sum -c -
+        patch --batch --forward --fuzz=0 -p1 -d node_modules/react-native < scripts/native-check/patches/react-native-0.88.0.patch
+        echo '5b4e3d2eb483c5c4fca1b96abf17f11eabef45aa572b08b38bdd9df80670daf0  scripts/native-check/patches/react-native-screens-4.30.0.patch' | sha256sum -c -
+        patch --batch --forward --fuzz=0 -p1 -d node_modules/react-native-screens < scripts/native-check/patches/react-native-screens-4.30.0.patch
+    - name: Verify public build capability contract
+      if: inputs.variant == 'default'
       shell: bash
+      run: python3 scripts/native-check/test-capability-contract.py
+    - name: Compile production native source and run AndroidX callback tests
+      shell: bash
+      env:
+        VARIANT: ${{ inputs.variant }}
       run: |
-        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
-        export GRADLE_USER_HOME="$HOME/.gradle"
-        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
-        cargo test -p bloom_native --test native_robolectric -- --ignored
+        gradle=.github/scripts/gradle-retrying-downloads.sh
+        if [ "$VARIANT" = legacy ]; then
+          bash "$gradle" -p scripts/native-check/legacy :bloom:compileDebugKotlin :bloom:processDebugManifest --console=plain --max-workers=2
+          python3 scripts/native-check/legacy/verify-manifest.py
+        else
+          if [ "$VARIANT" = predictive ]; then
+            bash "$gradle" -p scripts/native-check -Pbloom.predictiveBackEnabled=true -Prnscreens.nativeBackOwnershipEnabled=true :bloom:testDebugUnitTest :screensWithCustomAutolinkName:compileDebugKotlin :screensWithCustomAutolinkName:compileDebugJavaWithJavac --console=plain --max-workers=2
+          else
+            bash "$gradle" -p scripts/native-check :bloom:testDebugUnitTest --console=plain --max-workers=2
+          fi
+        fi
 
+    - name: Prove unresolved-target host regression coverage
+      if: inputs.variant == 'predictive'
+      shell: bash
+      run: python3 scripts/native-check/verify-host-regression.py
+    - name: Remove temporary Hermes source
+      if: always() && inputs.variant == 'predictive'
+      shell: bash
+      run: python3 .github/scripts/verified-android-downloads.py cleanup-hermes --directory "$RUNNER_TEMP/bloom-verified-hermes"
     - name: Remove the temporary Kotlin artifact repository's init scripts
       if: always()
       shell: bash

@@ -1,2 +1,0 @@
-export declare function run(): number;
-export declare function ids(): readonly [number, number, number];

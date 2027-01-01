@@ -1,6 +1,0 @@
-export interface Profile {
-  nickname?: string | undefined;
-  bio?: string | undefined;
-}
-export declare function shown(name: string | undefined | null): string | undefined;
-export declare function describe(count: number | undefined | null): string;
