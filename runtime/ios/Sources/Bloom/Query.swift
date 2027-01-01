@@ -4,8 +4,7 @@
 // rules; its tests are QueryCacheTests.swift (the data conformance's `mutations` and `update-where` scenarios, and the package
 // tests of a mutation's outcome and of reconcile/rollback).
 //
-// The keyed readers (`@Query` of a key, paged queries, invalidation and refetch) are the web's and Android's only for now: the
-// cache here holds values, edits them and lists the mutations in flight.
+// The keyed readers in QueryReader.swift share these values and observe an optimistic change and its rollback.
 import Foundation
 import Observation
 
@@ -73,6 +72,7 @@ public final class QueryCache {
   public static let shared = QueryCache()
 
   private var entries: [String: QueryEntry] = [:]
+  @ObservationIgnored var reads: [String: QueryRead] = [:]
   private var pendingMutations: [String: [QueryPending]] = [:]
   /// The optimistic change being recorded (`Mutation`'s `optimistic:` runs synchronously on the main actor).
   @ObservationIgnored private var recording: QueryRecord?
@@ -80,7 +80,12 @@ public final class QueryCache {
   public init() {}
 
   /// The value held for `key`, or `none`.
-  public func get<T>(_ key: QueryKey) -> T? { entries[hashKey(key)]?.value as? T }
+  public func get<T>(_ key: QueryKey) -> T? {
+    // Casting Optional.none directly to Any or an optional T would turn a
+    // missing entry into a successful read whose payload happened to be nil.
+    guard let held = entries[hashKey(key)]?.value else { return nil }
+    return held as? T
+  }
 
   /// Holds `value` for `key`.
   public func set<T>(_ key: QueryKey, _ value: T) { update(key) { (_: T?) in value } }
@@ -89,7 +94,7 @@ public final class QueryCache {
   /// back when the mutation throws.
   public func update<T>(_ key: QueryKey, _ change: (T?) -> T?) {
     let hash = hashKey(key)
-    guard let next = change(entries[hash]?.value as? T) else { return }
+    guard let next = change(get(key)) else { return }
     write(hash, key, next)
   }
 
@@ -105,6 +110,19 @@ public final class QueryCache {
   /// Forgets every key starting with `key`.
   public func remove(_ key: QueryKey) {
     for (hash, entry) in entries where startsWith(entry.key, key) { entries.removeValue(forKey: hash) }
+    for (hash, read) in reads where startsWith(read.key, key) {
+      read.discard()
+      if read.isIdle { reads.removeValue(forKey: hash) }
+      else if let active = read.active { read.run(active, cache: self) }
+    }
+  }
+
+  func expire(_ read: QueryRead) {
+    let hash = hashKey(read.key)
+    guard reads[hash] === read, read.isIdle else { return }
+    read.discard()
+    reads.removeValue(forKey: hash)
+    entries.removeValue(forKey: hash)
   }
 
   /// The inputs of the mutations with key `key` in flight.
@@ -141,6 +159,7 @@ public final class QueryCache {
   func rollback(_ record: QueryRecord) {
     for hash in record.order {
       guard let before = record.snapshots[hash] else { continue }
+      reads[hash]?.received(before.value)
       if before.value == nil {
         entries.removeValue(forKey: hash)
       } else {
@@ -159,6 +178,7 @@ public final class QueryCache {
       recording.snapshots[hash] = old ?? QueryEntry(key: key, value: nil)
       recording.order.append(hash)
     }
+    reads[hash]?.received(value)
     if let held = old?.value, same(held, value) { return }
     entries[hash] = QueryEntry(key: key, value: value, revision: (old?.revision ?? 0) + 1)
   }
@@ -171,10 +191,10 @@ private final class QueryPending {
 }
 
 /// A key as the cache holds it: its JSON text.
-private func hashKey(_ key: QueryKey) -> String { JSON.stringify(.array(key)) }
+func hashKey(_ key: QueryKey) -> String { JSON.stringify(.array(key)) }
 
 /// Whether `key` starts with `prefix`.
-private func startsWith(_ key: QueryKey, _ prefix: QueryKey) -> Bool {
+func startsWith(_ key: QueryKey, _ prefix: QueryKey) -> Bool {
   prefix.count <= key.count && zip(key, prefix).allSatisfy { $0 == $1 }
 }
 

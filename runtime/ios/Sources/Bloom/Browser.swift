@@ -136,6 +136,9 @@ public struct Browser: Sendable {
   /// The fragment of the page's address: `none` off the web.
   public static var fragment: String? { nil }
 
+  /// Native apps have no page address to edit when consuming a web-only link.
+  public static func clearFragment() {}
+
   // These are facts about a document served by the web host. A native view has
   // no first web frame and its locale and current account are independent.
   public static var interfaceLanguage: String? { nil }

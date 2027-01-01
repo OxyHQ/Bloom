@@ -51,6 +51,19 @@ impl Emitter<'_> {
         let outer_renames = std::mem::replace(&mut self.method_renames, renames);
         let mut props: Vec<Param> = Vec::new();
         let mut hooks_of_view: Vec<(String, String)> = Vec::new();
+        // The parser already lowers a keyed query to the checked fetch and
+        // its options. The surface property is not SwiftData's @Query.
+        let mut queries = Vec::new();
+        for member in &v.members {
+            if let Member::Let(binding) = member
+                && let PatternKind::Bind(name) = &binding.pattern.kind
+                && let ExprKind::Call(call) = &binding.value.kind
+                && let ExprKind::Name(reader) = &call.callee.kind
+                && matches!(reader.as_str(), "useKeyedQuery" | "useSelectedQuery" | "useQuerySpec")
+            {
+                queries.push((&name.name, binding, call, reader));
+            }
+        }
         let has_init = surface
             .members
             .iter()
@@ -182,6 +195,38 @@ impl Emitter<'_> {
                                 props.push(prop(name, binding_of(t), None, true));
                             }
                         }
+                        Some("Query") if queries.iter().any(|(n, ..)| *n == &name.name) => {
+                            let (_, binding, call, reader) =
+                                queries.iter().find(|(n, ..)| *n == &name.name).unwrap();
+                            let state = binding
+                                .ty
+                                .as_ref()
+                                .map(|t| self.ty(t))
+                                .or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)));
+                            let Some(inner) = state
+                                .as_deref()
+                                .and_then(|s| s.strip_prefix("QueryState<"))
+                                .and_then(|s| s.strip_suffix('>'))
+                            else {
+                                self.unsupported(name.span, "a keyed query with an unknown result type");
+                                continue;
+                            };
+                            let request = self.query_request(call, reader, inner);
+                            let n = &name.name;
+                            let _ = writeln!(
+                                out,
+                                "  @State private var __reader_{n} = Bloom.QueryReader<{inner}>()"
+                            );
+                            let _ = writeln!(
+                                out,
+                                "  private var __query_{n}: Bloom.QueryRequest<{inner}> {{ {request} }}"
+                            );
+                            let _ = writeln!(
+                                out,
+                                "  {mvis}var {}: Bloom.QueryState<{inner}> {{ __reader_{n}.state(__query_{n}) }}",
+                                kw(n)
+                            );
+                        }
                         Some(attr_name @ ("Environment" | "Query")) => {
                             let a = attr.expect("an attribute");
                             // Bloom's built-in environment values are BloomUI's (`\.disabled` is
@@ -308,7 +353,16 @@ impl Emitter<'_> {
                 }
                 TypeMemberKind::Computed { name, body, .. } if name.name == "body" => {
                     let mvis = self.member_visibility(m.visibility, "body");
-                    let drawn = self.view_block(&body.stmts, 2);
+                    let drawn = if queries.is_empty() {
+                        self.view_block(&body.stmts, 2)
+                    } else {
+                        let inner = self.view_block(&body.stmts, 3);
+                        let mut drawn = format!("    Group {{\n{inner}    }}\n");
+                        for (name, ..) in &queries {
+                            let _ = writeln!(drawn, "    .bloomQuery(__reader_{name}, __query_{name})");
+                        }
+                        drawn
+                    };
                     let builder = if body.stmts.len() > 1 { "@ViewBuilder " } else { "" };
                     let _ = write!(out, "\n  {builder}{mvis}var body: some View {{\n{drawn}  }}\n");
                 }
@@ -374,6 +428,41 @@ impl Emitter<'_> {
             };
         }
         format!("{vis}struct {}{generics}: {} {{\n{out}", kw(&v.name.name), conforms.join(", "))
+    }
+
+    // Keep an omitted signal (which the parser gives an anonymous parameter), a named
+    // fetch or an SDK's query descriptor. Swift requires options in declaration order.
+    fn query_request(&mut self, call: &Call, reader: &str, inner: &str) -> String {
+        if reader == "useQuerySpec" {
+            return format!("Bloom.QueryRequest<{inner}>({})", self.args(call));
+        }
+        let mut options = Vec::new();
+        for label in [
+            "key",
+            "select",
+            "enabled",
+            "staleTime",
+            "gcTime",
+            "retry",
+            "refetchInterval",
+            "refetchOnFocus",
+            "refetchOnScreenFocus",
+            "keepsPrevious",
+            "placeholder",
+            "persists",
+        ] {
+            if let Some(arg) = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == label)) {
+                let value =
+                    if label == "key" { self.query_key(&arg.value) } else { self.arg_value(&arg.value) };
+                options.push(format!("{label}: {value}"));
+            }
+        }
+        if let Some(fetch) = &call.trailing {
+            options.push(format!("fetch: {}", self.closure(fetch, fetch.span, 2)));
+        } else if let Some(arg) = call.args.iter().find(|a| a.label.is_none()) {
+            options.push(format!("fetch: {}", self.arg_value(&arg.value)));
+        }
+        format!("Bloom.QueryRequest<{inner}>({})", options.join(", "))
     }
 
     /// The view's `init`: each prop labelled by its name, a `@Binding`'s through `_name`, its
@@ -805,7 +894,18 @@ impl Emitter<'_> {
                 }
                 continue;
             }
-            let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name))
+            // Pull options configure the Bloom node. The async closure is SwiftUI's
+            // View.refreshable, which returns an opaque view with no onEndReached.
+            let refresh_effect = name.name == "refreshable"
+                && (call.trailing.is_some()
+                    || call.args.first().is_some_and(|arg| {
+                        matches!(arg.value.kind, ExprKind::Closure(_))
+                            || matches!(
+                                self.file.checked.types.get(&arg.value.id),
+                                Some(bloom_lang::backend::Ty::Fn(_))
+                            )
+                    }));
+            let is_own = (!refresh_effect && ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name)))
                 || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"))
                 || (name.name == "when" && ctor.as_deref().is_some_and(|c| configures_node(c, call)));
             if !is_own && let Some(param) = colour_param(&name.name) {
@@ -2089,6 +2189,25 @@ impl Emitter<'_> {
             .into_iter()
             .map(|a| {
                 let value = match &a.value.kind {
+                    // A picker can show its placeholder before the first choice while
+                    // its callback only accepts an actual option, never nil.
+                    ExprKind::Call(binding)
+                        if name == "Picker"
+                            && matches!(&binding.callee.kind, ExprKind::Name(n) if n == "Binding")
+                            && binding.args.iter().any(|arg| {
+                                arg.label.as_ref().is_some_and(|l| l.name == "get")
+                                    && self.type_at(arg.value.span).is_some_and(|t| t.ends_with('?'))
+                            }) => {
+                        let get = binding.args.iter().find(|arg| arg.label.as_ref().is_some_and(|l| l.name == "get"));
+                        let set = binding.args.iter().find(|arg| arg.label.as_ref().is_some_and(|l| l.name == "set"));
+                        if let (Some(get), Some(set)) = (get, set) {
+                            let value = self.arg_value(&get.value);
+                            let change = self.arg_value(&set.value);
+                            format!("BloomUI.bloomPickerBinding(get: {{ {value} }}, set: {change})")
+                        } else {
+                            self.expr(&a.value)
+                        }
+                    }
                     // An optional function cannot take @ViewBuilder. Its literal must still return one
                     // view when it draws several menu rows, including conditional rows.
                     ExprKind::Closure(c) if c.params.is_empty() && inputs.is_some_and(|v| {

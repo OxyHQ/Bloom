@@ -250,6 +250,8 @@ private final class FakeSocketIOServer {
     Haptics.setEnabled(true)
     #expect(Haptics.isEnabled)
     #expect(Browser.origin == nil && Browser.fragment == nil)
+    Browser.clearFragment()
+    #expect(Browser.fragment == nil)
     #expect(ShareOutcome(rawValue: "copied") == .copied)
     #expect(!Bundle.main.version.isEmpty && Bundle.main.build >= 0)
   }
