@@ -197,6 +197,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: '快拍',
   ownStory: '你的快拍',
   addStory: '添加到你的快拍',
+  liveRoom: '直播间',
   storyOf: (name) => `${name}的快拍`,
 };
 
@@ -2080,6 +2081,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `${name}的操作`,
   },
   story: {
+    like: '赞动态',
+    unlike: '取消点赞',
+    viewers: '看过的人',
+    pause: '暂停动态',
+    resume: '继续播放动态',
+    reactionPicker: '快捷回应',
     close: '关闭快拍',
     previous: '上一个快拍',
     next: '下一个快拍',

@@ -1,12 +1,19 @@
-import { memo, useMemo } from 'react';
+import { createContext, memo, useContext, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Button } from '../button';
-import { PageHeader } from '../page-header';
+import { type HeaderAction, HeaderActions, PageHeader } from '../page-header';
 import { ScrollArea } from '../layout/ScrollArea';
 import { Avatar } from '../avatar/Avatar';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
+import { RiHeartLine } from '../icons/remix/RiHeartLine';
+import { RiHeartFill } from '../icons/remix/RiHeartFill';
+import { RiEmotionHappyLine } from '../icons/remix/RiEmotionHappyLine';
+import { RiEyeLine } from '../icons/remix/RiEyeLine';
+import { RiPlayFill } from '../icons/remix/RiPlayFill';
+import { RiPauseFill } from '../icons/remix/RiPauseFill';
+import { formatInteger } from '../locale/format-number';
 import { RiMore2Line } from '../icons/remix/RiMore2Line';
 import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { RiVolumeMuteLine } from '../icons/remix/RiVolumeMuteLine';
@@ -19,7 +26,6 @@ import { StoryProgressBars } from './StoryProgressBars';
 import { STORY_DURATION_MS, resolveChatPeoplePaint } from './shared';
 import type { StoryViewerProps } from './types';
 import { CHAT_PEOPLE_MESSAGES } from './messages';
-import type { BloomIconComponent } from '../icons/icon-component';
 
 /**
  * `StoryViewer`: one story, full bleed.
@@ -36,11 +42,9 @@ import type { BloomIconComponent } from '../icons/icon-component';
  * story", "Next story"), because a tap zone that is only a gesture is a story
  * set a keyboard user cannot get through.
  *
- * HOLD-TO-PAUSE IS THE APP'S. A long press has to compete with whatever
- * scrolling, swiping and dismissing the surface around the viewer does, and a
- * component that claims it in isolation fights its own host. Bind your gesture
- * and pass `paused` — the strip is controlled by that one boolean, and the
- * `docs` page shows the three-line version.
+ * `onPauseChange` opts into the shared pause action and a hold on either tap
+ * zone. The parent still owns playback, so a video and the strip can stop
+ * together. Without the callback the host can keep its own gesture.
  *
  * `index` is CONTROLLED. The viewer never advances itself; `onNext` fires from
  * the tap zone and from the progress strip running out, and the app decides
@@ -97,13 +101,30 @@ function StoryScrim({
   );
 }
 
+const StoryInsets = createContext<Readonly<{ top: number; bottom: number }>>({ top: 0, bottom: 0 });
+
+/** Clear interactive content over the media without cropping its full-bleed artwork. */
+export function useStoryViewerInsets() {
+  return useContext(StoryInsets);
+}
+
 function StoryViewerComponent({
   stories,
   index,
   onNext,
   onPrevious,
   onClose,
+  overlay,
+  accessory,
   paused = false,
+  onPauseChange,
+  onOverflowOpenChange,
+  onLike,
+  liked = false,
+  onViewers,
+  viewerCount,
+  reactionPickerOpen = false,
+  onReactionPickerChange,
   duration = STORY_DURATION_MS,
   progress,
   name,
@@ -116,6 +137,9 @@ function StoryViewerComponent({
   replyValue,
   onReplyChange,
   onReplySend,
+  onReplyFocusChange,
+  replyMaxLength,
+  replySending = false,
   composer,
   reactions,
   onReact,
@@ -125,32 +149,85 @@ function StoryViewerComponent({
   testID,
 }: StoryViewerProps) {
   const theme = useTheme();
-  const { messages } = useMessages(CHAT_PEOPLE_MESSAGES);
+  const { messages, locale } = useMessages(CHAT_PEOPLE_MESSAGES);
   const paint = useMemo(() => resolveChatPeoplePaint(theme), [theme]);
   const l = { ...messages.story, ...labels };
   const current = stories[index];
   const storyDuration = current?.duration ?? duration;
 
-  const iconButton = (
-    key: string,
-    label: string,
-    icon: BloomIconComponent,
-    onPress?: () => void,
-    pressed?: boolean,
-  ) =>
-    onPress === undefined ? null : (
-      <Button
-        tone="neutral"
-        appearance="outline"
-        key={key}
-        iconOnly
-        leadingIcon={icon}
-        accessibilityLabel={label}
-        pressed={pressed}
-        onPress={onPress}
-        testID={testID ? `${testID}-${key}` : undefined}
-      />
-    );
+  const [holding, setHolding] = useState(false);
+  const [top, setTop] = useState(0);
+  const [bottom, setBottom] = useState(0);
+  const insets = useMemo(() => ({ top, bottom }), [top, bottom]);
+  // Pressable consumes the tap on a completed long press. A manual pause must
+  // survive a second hold, so only release a pause started by this gesture.
+  const hold = onPauseChange
+    ? {
+        delayLongPress: 200,
+        onLongPress: () => {
+          if (paused) return;
+          setHolding(true);
+          onPauseChange(true);
+        },
+        onPressOut: () => {
+          if (!holding) return;
+          setHolding(false);
+          onPauseChange(false);
+        },
+      }
+    : undefined;
+
+  const actions: HeaderAction[] = [];
+  const actionId = (id: string) => (testID ? `${testID}-${id}` : undefined);
+  if (onPauseChange)
+    actions.push({
+      id: 'pause',
+      label: paused
+        ? (labels?.resume ?? messages.story.resume)
+        : (labels?.pause ?? messages.story.pause),
+      testID: actionId('pause'),
+      icon: paused ? RiPlayFill : RiPauseFill,
+      onPress: () => onPauseChange(!paused),
+      labelVisibility: 'hidden',
+      priority: 2,
+    });
+  if (onMutedChange)
+    actions.push({
+      id: 'mute',
+      label: muted ? l.unmute : l.mute,
+      testID: actionId('mute'),
+      icon: muted ? RiVolumeMuteLine : RiVolumeUpLine,
+      onPress: () => onMutedChange(!muted),
+      selected: muted,
+      labelVisibility: 'hidden',
+      priority: 1,
+    });
+  if (onMore)
+    actions.push({
+      id: 'more',
+      label: l.more,
+      icon: RiMore2Line,
+      testID: actionId('more'),
+      onPress: onMore,
+      labelVisibility: 'hidden',
+    });
+  if (onClose)
+    actions.push({
+      id: 'close',
+      label: l.close,
+      icon: RiCloseLine,
+      testID: actionId('close'),
+      onPress: onClose,
+      labelVisibility: 'hidden',
+      essential: true,
+    });
+  // A single command in an overflow button would take the same space.
+  if (actions.length === 1 && actions[0]) actions[0].essential = true;
+  const canReply = !!onReplyChange && composer === undefined;
+  const drafting = canReply && Boolean(replyValue?.length);
+  const picker = !!onReactionPickerChange && Boolean(reactions?.length);
+  const showSend = canReply && (drafting || (!onLike && !picker));
+  const hideControls = holding ? { opacity: 0 } : undefined;
 
   return (
     <View
@@ -167,38 +244,52 @@ function StoryViewerComponent({
       ]}
       testID={testID}
     >
-      {current?.media === undefined ? null : (
-        <View style={StyleSheet.absoluteFill} testID={testID ? `${testID}-media` : undefined}>
-          {current.media}
-        </View>
-      )}
+      <StoryInsets.Provider value={insets}>
+        {current?.media === undefined ? null : (
+          <View style={StyleSheet.absoluteFill} testID={testID ? `${testID}-media` : undefined}>
+            {current.media}
+          </View>
+        )}
 
-      <StoryScrim color={paint.stage} edge="bottom" height={176} opacity={0.7} />
+        {!holding && <StoryScrim color={paint.stage} edge="bottom" height={176} opacity={0.7} />}
 
-      {/* Tap zones sit UNDER the chrome, so a press on the close button is not
+        {/* Tap zones sit UNDER the chrome, so a press on the close button is not
           also a press on "next". */}
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <View style={{ flex: 1, flexDirection: 'row' }} pointerEvents="box-none">
-          <Pressable
-            role="button"
-            accessibilityLabel={l.previous}
-            onPress={onPrevious}
-            disabled={onPrevious === undefined}
-            style={{ flex: 1 }}
-            testID={testID ? `${testID}-previous` : undefined}
-          />
-          <Pressable
-            role="button"
-            accessibilityLabel={l.next}
-            onPress={onNext}
-            disabled={onNext === undefined}
-            style={{ flex: 2 }}
-            testID={testID ? `${testID}-next` : undefined}
-          />
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <View style={{ flex: 1, flexDirection: 'row' }} pointerEvents="box-none">
+            <Pressable
+              {...hold}
+              role="button"
+              accessibilityLabel={l.previous}
+              onPress={onPrevious}
+              disabled={onPrevious === undefined}
+              style={{ flex: 1 }}
+              testID={testID ? `${testID}-previous` : undefined}
+            />
+            <Pressable
+              {...hold}
+              role="button"
+              accessibilityLabel={l.next}
+              onPress={onNext}
+              disabled={onNext === undefined}
+              style={{ flex: 2 }}
+              testID={testID ? `${testID}-next` : undefined}
+            />
+          </View>
         </View>
-      </View>
 
+        {overlay != null && (
+          <View
+            pointerEvents="box-none"
+            style={StyleSheet.absoluteFill}
+            testID={actionId('overlay')}
+          >
+            {overlay}
+          </View>
+        )}
+      </StoryInsets.Provider>
       <PageHeader
+        style={hideControls}
         onBack={null}
         sticky={false}
         safeArea={false}
@@ -210,7 +301,7 @@ function StoryViewerComponent({
             index={index}
             progress={progress}
             duration={storyDuration}
-            paused={paused}
+            paused={paused || holding}
             onComplete={onNext}
             accessibilityLabel={l.progress(index, stories.length)}
             testID={testID ? `${testID}-progress` : undefined}
@@ -229,34 +320,35 @@ function StoryViewerComponent({
         subtitle={time}
         titleVisual={<Avatar source={avatar} variant={avatarVariant} name={name} size={32} />}
         actions={
-          onMutedChange || onMore || onClose ? (
-            <Button.Group>
-              {iconButton(
-                'mute',
-                muted ? l.unmute : l.mute,
-                muted ? RiVolumeMuteLine : RiVolumeUpLine,
-                onMutedChange === undefined ? undefined : () => onMutedChange(!muted),
-                muted,
-              )}
-              {iconButton('more', l.more, RiMore2Line, onMore)}
-              {iconButton('close', l.close, RiCloseLine, onClose)}
-            </Button.Group>
+          actions.length ? (
+            <HeaderActions
+              actions={actions}
+              onOverflowOpenChange={onOverflowOpenChange}
+              testID={actionId('actions')}
+            />
           ) : undefined
         }
         testID={testID ? `${testID}-header` : undefined}
       />
 
-      <View style={{ flex: 1, minHeight: 0 }} pointerEvents="box-none" />
+      <View
+        style={{ flex: 1, minHeight: 0 }}
+        pointerEvents="none"
+        testID={actionId('free-area')}
+        onLayout={(event) => setTop(Math.max(0, event.nativeEvent.layout.y))}
+      />
 
       <ScrollArea
-        style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
+        style={[{ flexGrow: 0, flexShrink: 1, minHeight: 0 }, hideControls]}
         contentContainerStyle={{ gap: 10, paddingRight: 12, paddingBottom: 14, paddingLeft: 12 }}
         keyboardShouldPersistTaps="handled"
+        onLayout={(event) => setBottom(Math.max(0, event.nativeEvent.layout.height))}
         testID={testID ? `${testID}-composer-scroll` : undefined}
       >
-        {reactions === undefined || reactions.length === 0 ? null : (
+        {accessory}
+        {!reactions?.length || (picker && !reactionPickerOpen) ? null : (
           <View
-            style={{ flexDirection: 'row', gap: 8 }}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}
             testID={testID ? `${testID}-reactions` : undefined}
           >
             {reactions.map((emoji) => (
@@ -266,7 +358,14 @@ function StoryViewerComponent({
                 key={emoji}
                 iconOnly
                 accessibilityLabel={l.react(emoji)}
-                onPress={onReact === undefined ? undefined : () => onReact(emoji)}
+                onPress={
+                  onReact === undefined
+                    ? undefined
+                    : () => {
+                        onReactionPickerChange?.(false);
+                        onReact(emoji);
+                      }
+                }
                 disabled={onReact === undefined}
                 testID={testID ? `${testID}-react-${emoji}` : undefined}
               >
@@ -276,31 +375,92 @@ function StoryViewerComponent({
           </View>
         )}
 
-        {composer !== undefined ? (
-          composer
-        ) : onReplyChange === undefined ? null : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <TextFieldInput
-                label={l.replyPlaceholder}
-                placeholder={l.replyPlaceholder}
-                value={replyValue ?? ''}
-                onChangeText={onReplyChange}
-                testID={testID ? `${testID}-reply` : undefined}
-              />
-            </View>
+        {onViewers && (
+          <View style={{ alignItems: 'flex-start' }}>
             <Button
               tone="neutral"
               appearance="outline"
-              iconOnly
-              leadingIcon={RiSendPlaneLine}
-              accessibilityLabel={l.send}
-              onPress={onReplySend}
-              disabled={onReplySend === undefined}
-              testID={testID ? `${testID}-send` : undefined}
-            />
+              leadingIcon={RiEyeLine}
+              onPress={onViewers}
+              testID={actionId('viewers')}
+            >
+              {labels?.viewers ??
+                (viewerCount === undefined
+                  ? messages.story.viewers
+                  : `${messages.story.viewers} · ${formatInteger(viewerCount, locale)}`)}
+            </Button>
           </View>
         )}
+        {composer !== undefined ? (
+          composer
+        ) : canReply || onLike || picker ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 8,
+            }}
+          >
+            {canReply && (
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <TextFieldInput
+                  label={l.replyPlaceholder}
+                  placeholder={l.replyPlaceholder}
+                  value={replyValue ?? ''}
+                  onChangeText={onReplyChange}
+                  maxLength={replyMaxLength}
+                  editable={!replySending}
+                  onFocus={() => {
+                    if (reactionPickerOpen) onReactionPickerChange?.(false);
+                    onReplyFocusChange?.(true);
+                  }}
+                  onBlur={() => onReplyFocusChange?.(false)}
+                  returnKeyType="send"
+                  onSubmitEditing={onReplySend && !replySending ? () => onReplySend() : undefined}
+                  testID={actionId('reply')}
+                />
+              </View>
+            )}
+            {!drafting && onLike && (
+              <Button
+                tone={liked ? 'danger' : 'neutral'}
+                appearance="outline"
+                iconOnly
+                leadingIcon={liked ? RiHeartFill : RiHeartLine}
+                accessibilityLabel={liked ? l.unlike : l.like}
+                pressed={liked}
+                onPress={onLike}
+                testID={actionId('like')}
+              />
+            )}
+            {!drafting && picker && (
+              <Button
+                tone="neutral"
+                appearance="outline"
+                iconOnly
+                leadingIcon={RiEmotionHappyLine}
+                accessibilityLabel={l.reactionPicker}
+                pressed={reactionPickerOpen}
+                onPress={() => onReactionPickerChange(!reactionPickerOpen)}
+                testID={actionId('picker')}
+              />
+            )}
+            {showSend && (
+              <Button
+                tone="neutral"
+                appearance="outline"
+                iconOnly
+                leadingIcon={RiSendPlaneLine}
+                accessibilityLabel={l.send}
+                onPress={onReplySend}
+                loading={replySending}
+                disabled={!onReplySend || replySending}
+                testID={actionId('send')}
+              />
+            )}
+          </View>
+        ) : null}
       </ScrollArea>
     </View>
   );

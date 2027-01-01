@@ -201,6 +201,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'Cerita',
   ownStory: 'Cerita Anda',
   addStory: 'Tambahkan ke cerita Anda',
+  liveRoom: 'Ruang siaran langsung',
   storyOf: (name) => `Cerita ${name}`,
 };
 
@@ -2176,6 +2177,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `Tindakan untuk ${name}`,
   },
   story: {
+    like: 'Sukai cerita',
+    unlike: 'Batal menyukai cerita',
+    viewers: 'Pemirsa',
+    pause: 'Jeda cerita',
+    resume: 'Lanjutkan cerita',
+    reactionPicker: 'Reaksi cepat',
     close: 'Tutup cerita',
     previous: 'Cerita sebelumnya',
     next: 'Cerita berikutnya',

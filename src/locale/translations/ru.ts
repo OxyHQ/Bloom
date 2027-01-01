@@ -210,6 +210,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'Истории',
   ownStory: 'Ваша история',
   addStory: 'Добавить в историю',
+  liveRoom: 'Комната в эфире',
   storyOf: (name) => `История: ${name}`,
 };
 
@@ -2446,6 +2447,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `Действия: ${name}`,
   },
   story: {
+    like: 'Нравится',
+    unlike: 'Убрать отметку «Нравится»',
+    viewers: 'Зрители',
+    pause: 'Приостановить историю',
+    resume: 'Продолжить историю',
+    reactionPicker: 'Быстрые реакции',
     close: 'Закрыть историю',
     previous: 'Предыдущая история',
     next: 'Следующая история',

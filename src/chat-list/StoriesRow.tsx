@@ -4,6 +4,9 @@ import { memo, useEffect, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Avatar } from '../avatar';
+import * as Skeleton from '../skeleton';
+import { typeScale } from '../typography/scale';
+import { StoryRoomTile } from './StoryRoomTile';
 import { webDataSet } from '../styles/web-data';
 import { StoryRing } from '../chat-indicators';
 import { RiAddFill } from '../icons/remix/RiAddFill';
@@ -41,6 +44,11 @@ const NAME_GAP = 6;
 
 function StoriesRowComponent({
   stories,
+  rooms,
+  roomColors,
+  roomLabel,
+  onRoomPress,
+  loading = false,
   own,
   onStoryPress,
   onOwnPress,
@@ -145,70 +153,106 @@ function StoriesRowComponent({
       style={style}
       testID={testID}
     >
-      <View
-        collapsable={false}
-        role="list"
-        accessibilityLabel={accessibilityLabel}
-        style={{ flexDirection: 'row', gap }}
-      >
-        {own !== undefined ? (
-          <View style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
-            <View>
-              <StoryRing
-                state={own.state ?? 'none'}
-                {...ringLayout(own.state)}
-                onPress={!hasStory && canAdd ? (onOwnAddPress ?? onOwnPress) : onOwnPress}
-                accessibilityLabel={canAdd && !addAction ? addLabel : ownCaption}
-                badge={addAction ? null : badge}
-                testID={testID ? `${testID}-own` : undefined}
+      {loading ? (
+        <Skeleton.Region
+          testID={testID ? `${testID}-placeholder` : undefined}
+          label={accessibilityLabelProp}
+          style={{ flexDirection: 'row', gap }}
+        >
+          {Array.from({ length: 6 }, (_, i) => (
+            <View key={i} style={{ alignItems: 'center', gap: NAME_GAP }}>
+              <Skeleton.Circle size={footprint} />
+              <View
+                style={{
+                  height: typeScale('caption-1-regular').lineHeight,
+                  justifyContent: 'center',
+                }}
               >
-                <Avatar source={own.avatar ?? null} name={own.name} size={size} />
-              </StoryRing>
-              {addAction ? (
-                // Sibling targets keep the add action out of the avatar's button.
-                // Leave its centre available to view the current story in both directions.
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={addLabel}
-                  onPress={addAction}
-                  testID={testID ? `${testID}-own-add` : undefined}
-                  style={{
-                    position: 'absolute',
-                    insetInlineEnd: 0,
-                    bottom: 0,
-                    width: '48%',
-                    aspectRatio: 1,
-                    alignItems: 'flex-end',
-                    justifyContent: 'flex-end',
-                  }}
-                >
-                  {badge}
-                </Pressable>
-              ) : null}
+                <Skeleton.Pill size={10} style={{ width: 48 }} />
+              </View>
             </View>
-            {caption(
-              ownCaption,
-              2,
-              own.state === 'seen',
-              testID ? `${testID}-own-caption` : undefined,
-            )}
-          </View>
-        ) : null}
-        {ordered.map((story) => (
-          <View key={story.id} style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
-            <StoryRing
-              state={story.state ?? 'unseen'}
-              {...ringLayout(story.state)}
-              onPress={onStoryPress ? () => onStoryPress(story.id) : undefined}
-              accessibilityLabel={messages.storyOf(story.name)}
-              testID={testID ? `${testID}-story-${story.id}` : undefined}
-            >
-              <Avatar source={story.avatar ?? null} name={story.name} size={size} />
-            </StoryRing>
-            {caption(story.name, 1, story.state === 'seen')}
-          </View>
-        ))}
-      </View>
+          ))}
+        </Skeleton.Region>
+      ) : (
+        <View
+          collapsable={false}
+          role="list"
+          accessibilityLabel={accessibilityLabel}
+          style={{ flexDirection: 'row', gap }}
+        >
+          {own !== undefined ? (
+            <View style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
+              <View>
+                <StoryRing
+                  state={own.state ?? 'none'}
+                  {...ringLayout(own.state)}
+                  onPress={!hasStory && canAdd ? (onOwnAddPress ?? onOwnPress) : onOwnPress}
+                  accessibilityLabel={canAdd && !addAction ? addLabel : ownCaption}
+                  badge={addAction ? null : badge}
+                  testID={testID ? `${testID}-own` : undefined}
+                >
+                  <Avatar source={own.avatar ?? null} name={own.name} size={size} />
+                </StoryRing>
+                {addAction ? (
+                  // Sibling targets keep the add action out of the avatar's button.
+                  // Leave its centre available to view the current story in both directions.
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={addLabel}
+                    onPress={addAction}
+                    testID={testID ? `${testID}-own-add` : undefined}
+                    style={{
+                      position: 'absolute',
+                      insetInlineEnd: 0,
+                      bottom: 0,
+                      width: '48%',
+                      aspectRatio: 1,
+                      alignItems: 'flex-end',
+                      justifyContent: 'flex-end',
+                    }}
+                  >
+                    {badge}
+                  </Pressable>
+                ) : null}
+              </View>
+              {caption(
+                ownCaption,
+                2,
+                own.state === 'seen',
+                testID ? `${testID}-own-caption` : undefined,
+              )}
+            </View>
+          ) : null}
+          {rooms?.map((room) => (
+            <StoryRoomTile
+              key={`room:${room.id}`}
+              room={room}
+              colors={roomColors}
+              paint={paint}
+              label={roomLabel?.(room)}
+              height={footprint}
+              width={2 * (footprint + 8)}
+              gap={NAME_GAP}
+              onPress={onRoomPress}
+              testID={testID ? `${testID}-room-${room.id}` : undefined}
+            />
+          ))}
+          {ordered.map((story) => (
+            <View key={story.id} style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
+              <StoryRing
+                state={story.state ?? 'unseen'}
+                {...ringLayout(story.state)}
+                onPress={onStoryPress ? () => onStoryPress(story.id) : undefined}
+                accessibilityLabel={messages.storyOf(story.name)}
+                testID={testID ? `${testID}-story-${story.id}` : undefined}
+              >
+                <Avatar source={story.avatar ?? null} name={story.name} size={size} />
+              </StoryRing>
+              {caption(story.name, 1, story.state === 'seen')}
+            </View>
+          ))}
+        </View>
+      )}
     </ScrollArea>
   );
 }

@@ -6,7 +6,7 @@
 export { NewGroupForm } from './NewGroupForm.web';
 export { SelectedChipsRow } from './SelectedChipsRow';
 export { StoryProgressBars } from './StoryProgressBars';
-export { StoryViewer } from './StoryViewer';
+export { StoryViewer, useStoryViewerInsets } from './StoryViewer';
 export {
   CONTACT_ALPHABET,
   MEMBER_LABELS,

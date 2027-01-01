@@ -145,6 +145,13 @@ export interface StoryProgressBarsProps {
 }
 
 export interface StoryViewerLabels {
+  like?: string;
+  unlike?: string;
+  /** Spoken name including the localized viewer count. */
+  viewers?: string;
+  pause?: string;
+  resume?: string;
+  reactionPicker?: string;
   close: string;
   previous: string;
   next: string;
@@ -173,7 +180,25 @@ export interface StoryViewerProps {
   onNext?: () => void;
   onPrevious?: () => void;
   onClose?: () => void;
-  /** Freezes the progress bar — hold-to-pause is the app's gesture, this is its state. */
+  /** Interactive media layers between the navigation targets and the controls. */
+  overlay?: ReactNode;
+  /** Optional action immediately above the reply area. */
+  accessory?: ReactNode;
+  liked?: boolean;
+  onLike?: () => void;
+  /** An absent count is unknown, distinct from zero viewers. */
+  viewerCount?: number;
+  onViewers?: () => void;
+  onPauseChange?: (paused: boolean) => void;
+  /** Pause the media during adaptive header overflow without changing manual pause. */
+  onOverflowOpenChange?: (open: boolean) => void;
+  /** Reports the quick reaction tray independently of the manual play state. */
+  reactionPickerOpen?: boolean;
+  onReactionPickerChange?: (open: boolean) => void;
+  onReplyFocusChange?: (focused: boolean) => void;
+  replyMaxLength?: number;
+  replySending?: boolean;
+  /** Freezes the progress bar for a hold, an open menu, or a pause action. */
   paused?: boolean;
   /** Default 5000ms per story. */
   duration?: number;

@@ -167,17 +167,19 @@ so it gets two thirds of the width; back is a correction and gets one.
 Both zones are real `button`s with names, because a tap zone that is only a
 gesture is a story set a keyboard user cannot get through.
 
-### Hold-to-pause is yours
+### Pausing and placing interactions
 
-A long press has to compete with whatever scrolling, swiping and dismissing the
-surface around the viewer does, and a component that claims it in isolation
-fights its own host. Bind the gesture and pass `paused`:
+Pass `paused` and `onPauseChange` to enable the pause button and hold gestures.
+Releasing a hold resumes only a story paused by that hold. Use the focus,
+reaction-picker and overflow callbacks to pause while the reader interacts
+with those controls. A video can continue reporting `progress` from its clock.
 
-```tsx
-<Pressable onLongPress={() => setHeld(true)} onPressOut={() => setHeld(false)}>
-  <StoryViewer paused={held} … />
-</Pressable>
-```
+Put art in `media` and interactive stickers in `overlay`. Descendants can read
+`useStoryViewerInsets()` for the measured header and response area. Keep taps
+between `top` and `height - bottom` while letting media extend behind both.
+The insets are zero outside the viewer. The viewer never submits or records
+a reaction automatically. Provide `onReact`, `onLike` or `onReplySend` only for
+actions the current reader may take.
 
 ## `StoryProgressBars`
 

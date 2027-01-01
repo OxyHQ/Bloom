@@ -205,6 +205,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'Storie',
   ownStory: 'La tua storia',
   addStory: 'Aggiungi alla tua storia',
+  liveRoom: 'Stanza in diretta',
   storyOf: (name) => `Storia di ${name}`,
 };
 
@@ -2206,6 +2207,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `Azioni per ${name}`,
   },
   story: {
+    like: 'Mi piace',
+    unlike: 'Rimuovi Mi piace',
+    viewers: 'Visualizzazioni',
+    pause: 'Metti in pausa la storia',
+    resume: 'Riprendi la storia',
+    reactionPicker: 'Reazioni rapide',
     close: 'Chiudi storia',
     previous: 'Storia precedente',
     next: 'Storia successiva',

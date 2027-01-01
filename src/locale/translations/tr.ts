@@ -200,6 +200,7 @@ const CHAT_LIST_MESSAGES: Translations['CHAT_LIST_MESSAGES'] = {
   stories: 'Hikayeler',
   ownStory: 'Hikayen',
   addStory: 'Hikayene ekle',
+  liveRoom: 'Canlı oda',
   storyOf: (name) => `Hikaye: ${name}`,
 };
 
@@ -2152,6 +2153,12 @@ const CHAT_PEOPLE_MESSAGES: Translations['CHAT_PEOPLE_MESSAGES'] = {
     actions: (name) => `İşlemler: ${name}`,
   },
   story: {
+    like: 'Hikâyeyi beğen',
+    unlike: 'Beğeniyi kaldır',
+    viewers: 'Görüntüleyenler',
+    pause: 'Hikâyeyi duraklat',
+    resume: 'Hikâyeye devam et',
+    reactionPicker: 'Hızlı tepkiler',
     close: 'Hikâyeyi kapat',
     previous: 'Önceki hikâye',
     next: 'Sonraki hikâye',

@@ -65,6 +65,12 @@ reader so the tab does not announce it twice.
 
 ## `StoriesRow`
 
+The row places the reader first, followed by any `rooms` and then the story
+groups. Set `roomLabel` and `onRoomPress` to give each live room a spoken name
+and a destination. The `loading` state occupies the same row as the stories.
+Turn off `seenLast` for feeds with an existing order.
+
+
 Choose `size="normal"` (56 px avatar) or `size="xl"` (64 px avatar) for a social feed.
 Each reserves 5 px around the photo, including the gap. A read story keeps that space and
 uses a 1 px border. Numeric values preserve the existing chat layout. Set `own.canAdd`

@@ -37,6 +37,7 @@ export interface ChatListMessages {
   addStory: string;
   /** A story ring's name: "Ana's story". */
   storyOf: (name: string) => string;
+  liveRoom: string;
 }
 
 export const CHAT_LIST_MESSAGES: MessageCatalog<ChatListMessages> =
@@ -65,5 +66,6 @@ export const CHAT_LIST_MESSAGES: MessageCatalog<ChatListMessages> =
     stories: 'Stories',
     ownStory: 'Your story',
     addStory: 'Add to your story',
+    liveRoom: 'Live room',
     storyOf: (name) => `${name}'s story`,
   });
