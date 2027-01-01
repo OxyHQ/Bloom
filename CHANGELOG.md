@@ -1,5 +1,12 @@
 # Changelog
 
+## 24.7.0
+
+### Added
+
+- Limit a floating bottom panel with `floating.maxHeightRatio` to keep the content above it visible on compact screens.
+- `EngagementAction` accepts `quickSend` with up to four recent recipients or asynchronous suggestions. Tap for the normal action, or hold to slide to a recipient and release. You can also choose after lifting, use a screen reader action, or open the picker with Shift+F10 on the web.
+
 ## 24.6.0
 
 `@oxy.so/bloom-data` 0.6.1 and `@oxy.so/bloom-lens` 1.3.1 ship beside it.
