@@ -337,7 +337,7 @@ export interface ButtonProps {
    */
   autoFocus?: boolean;
   /**
-   * Stretch the button to fill its container's main axis (web only).
+   * Stretch a labelled button to its container width, subject to explicit width constraints.
    */
   fullWidth?: boolean;
 }

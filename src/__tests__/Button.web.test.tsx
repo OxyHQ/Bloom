@@ -554,6 +554,17 @@ describe('Button.web', () => {
     });
   });
 
+  it('fills its container on request and keeps caller width constraints', () => {
+    const c = mount(
+      <Button fullWidth style={{ maxWidth: 400 }}>
+        Continue
+      </Button>,
+    );
+    const button = getByRole(c, 'button', { name: 'Continue' });
+    expect(button.style.width).toBe('100%');
+    expect(button.style.maxWidth).toBe('400px');
+  });
+
   describe('size aliases', () => {
     it('accepts shadcn-style sm size', () => {
       const c = mount(<Button size="sm">Small</Button>);

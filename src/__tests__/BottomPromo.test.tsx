@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -15,6 +16,8 @@ describe('BottomPromo', () => {
             testID="promo"
             title="Don’t miss what’s happening"
             description="People on Mention are the first to know."
+            supportingContent={<Text>Terms</Text>}
+            actionMaxWidth={400}
             actionLabel="Sign In"
             onAction={onAction}
           />
@@ -24,7 +27,8 @@ describe('BottomPromo', () => {
 
     expect(screen.getByText('Don’t miss what’s happening')).toBeTruthy();
     expect(screen.getByText('People on Mention are the first to know.')).toBeTruthy();
-    fireEvent.press(screen.getByText('Sign In'));
+    expect(screen.getByText('Terms')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('promo-action'));
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 });

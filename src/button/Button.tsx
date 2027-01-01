@@ -371,6 +371,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       ring,
       disabledOpacity,
       grow = false,
+      fullWidth = false,
       paddingHorizontal,
       attention,
       decoration,
@@ -623,6 +624,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         height,
         paddingHorizontal: paddingHorizontal ?? geometry.paddingHorizontal,
         ...(grow ? { minWidth: geometry.height } : {}),
+        ...(fullWidth && !isSquare ? { width: '100%' } : {}),
         borderRadius: BUTTON_RADIUS,
         borderWidth: palette.borderWidth,
         borderColor: paint.border,
@@ -658,6 +660,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       isLink,
       wide,
       grow,
+      fullWidth,
       paddingHorizontal,
     ]);
 

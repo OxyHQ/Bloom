@@ -218,3 +218,25 @@ it.each([75, 200, 343.5])('reflows intrinsic controls when viewport width become
   expect(boxes.get('pill11')?.y).toBe((rows - 1) * 48);
   expect(boxes.get('pill0')?.width).toBeCloseTo(width === 343.5 ? 75.125 : 75);
 });
+
+it.each([false, true])('fills a non-stretch parent and respects an action cap, RTL=%s', (rtl) => {
+  const screen = render(
+    <BloomThemeProvider>
+      <View testID="root" style={{ width: 344, alignItems: 'center' }}>
+        <Button testID="full" fullWidth>
+          Continue
+        </Button>
+        <Button testID="limited" fullWidth style={{ maxWidth: 240 }}>
+          Continue
+        </Button>
+        <Button testID="auto">Continue</Button>
+      </View>
+    </BloomThemeProvider>,
+  );
+  const tree = findHost(screen.toJSON(), 'root');
+  if (!tree) throw new Error('Missing layout root');
+  const boxes = yoga.layout(tree, rtl);
+  expect(boxes.get('full')).toMatchObject({ x: 0, width: 344 });
+  expect(boxes.get('limited')).toMatchObject({ x: 52, width: 240 });
+  expect(boxes.get('auto')?.width).toBeLessThan(344);
+});
