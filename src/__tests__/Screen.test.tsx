@@ -460,6 +460,17 @@ it.each([
       nativeEvent: { layout: { height: 110 } },
     });
     expect(tree.getAllByTestId('promo')).toHaveLength(1);
+    // Each transparent layer must let content behind the fade receive touches.
+    expect(tree.getByTestId('screen-bottom').props.pointerEvents).toBe('box-none');
+    const footer = tree.getByTestId('screen-bottom');
+    let ancestor = tree.getByTestId('promo').parent;
+    while (ancestor && ancestor !== footer) {
+      if (typeof ancestor.type === 'string') {
+        expect(ancestor.props.pointerEvents).toBe('box-none');
+      }
+      ancestor = ancestor.parent;
+    }
+    expect(ancestor).toBe(footer);
     expect(resolvedStyle(tree.getByTestId('screen-content').props.style).paddingBottom).toBe(
       padding,
     );

@@ -519,7 +519,7 @@ export function createScreen(
       >
         <ScreenFooterContext.Provider value={value}>
           {host.bottomBar ? (
-            <View>
+            <View pointerEvents="box-none">
               {localBottom}
               {host.bottomBar}
             </View>
