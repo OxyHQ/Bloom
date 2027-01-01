@@ -18,18 +18,16 @@ jest.mock('../theme/use-theme', () => ({
   useTheme: () => ({ colors: { primary: '#345678' } }),
 }));
 
-// Approved path fingerprints protect the authored shapes independently of their
-// paint, host size and shared renderer. Outline hearts/replies use an 18-unit
-// canvas; normalizing those paths to 24 would visibly shrink them. A glyph drawn
-// in several paths is fingerprinted over their `d` strings in order, joined by a
-// space.
+// Product glyphs carry their outline geometry on a 24-unit canvas. Preserve
+// the drawing independently of host size and theme paint. For multi-path
+// glyphs the fingerprint covers each path in drawing order, joined by a space.
 const glyphs = [
   {
     name: 'MediaAttachmentIcon',
     Icon: MediaAttachmentIcon,
     viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: '4845e189fde8b9759f29194ff000caf034a0327043d060063901ba19eb9abc08',
+    fingerprint: '795f5d592b3661f6bf99436dc7338de814662300a9617713ce992f62daa8ef8d',
   },
   {
     name: 'GifAttachmentIcon',
@@ -41,44 +39,44 @@ const glyphs = [
   {
     name: 'ReplyIcon',
     Icon: ReplyIcon,
-    viewBox: '0 0 18 18',
-    strokeWidth: 1.5,
-    fingerprint: '67f6309c4c75c0cf1a619b8f4488332df4f47cd8c755de8f6e7bdbe86f2b34ad',
+    viewBox: '0 0 24 24',
+    strokeWidth: 0,
+    fingerprint: 'e07b1f6679c496baea67bf653043ad5d8c7a3a8c07c8e053bd38b7a3fabd87cd',
   },
   {
     name: 'RepostIcon',
     Icon: RepostIcon,
     viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: '1f656bf859d799c4696ee6becf565b6fbe53f11de4b8b83a5522bb663db565c2',
+    fingerprint: 'c68070b21039b7635b45fa9db6c617b02a0f45ac8686ad7892471f6452a330e4',
   },
   {
     name: 'LikeIcon',
     Icon: LikeIcon,
-    viewBox: '0 0 18 18',
-    strokeWidth: 1.8,
-    fingerprint: '1217f8404fe9a57b6c7c6095771c3eeba032001b876c6f59344b680b51cae8ee',
+    viewBox: '0 0 24 24',
+    strokeWidth: 0,
+    fingerprint: '53a8e85d8a901f370ed3e94526b9ec92add3513cd5e1476e52bb9df294d0794b',
   },
   {
     name: 'LikeFillIcon',
     Icon: LikeFillIcon,
-    viewBox: '0 0 18 18',
+    viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: 'aa0023c115009be961ef2454f707701def72b4e4c32dacf7c9db2262b3754314',
+    fingerprint: 'd5c00ab278b9976a8d195153cff3107029228d40af87d49e1d15426fa7fc08bd',
   },
   {
     name: 'BookmarkIcon',
     Icon: BookmarkIcon,
     viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: 'cd77b9764a57a92f2296e408a5c8c2c52b54345f74d0f19a65b2b08a54531517',
+    fingerprint: '807b709311f1a93f108e30a8e53f02c8013a1269302a69a15d96efcc56352fa6',
   },
   {
     name: 'BookmarkFillIcon',
     Icon: BookmarkFillIcon,
     viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: '842d064b1df558336ca7e2088510f09c6b4be2a926449388d81e9e402d8f9f4f',
+    fingerprint: 'da1f909d1536de1bb1bc1d3927be45c4dc395bc18b4a06d919f1e6091133c729',
   },
   {
     name: 'ShareIcon',
@@ -92,7 +90,7 @@ const glyphs = [
     Icon: MenuIcon,
     viewBox: '0 0 24 24',
     strokeWidth: 0,
-    fingerprint: '388afaac3d35efaaa9623adcffa618a805f87bf0e84be323fae69fc084dbc268',
+    fingerprint: '47978256897eb9766a3a412781f1520623b5220171258c1fb06af0039b094ccf',
   },
 ] satisfies Array<{
   name: string;

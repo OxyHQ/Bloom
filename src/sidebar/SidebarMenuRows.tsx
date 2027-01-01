@@ -3,7 +3,7 @@ import { Pressable, View, type GestureResponderEvent } from 'react-native';
 
 import { Badge } from '../badge';
 import { useInteractionState } from '../hooks/use-interaction-state';
-import { RiCheckLine } from '../icons/remix/RiCheckLine';
+import { OxyCheck } from '../icons/oxy/OxyCheck';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
 import type { SidebarPalette } from './palette';
@@ -108,7 +108,7 @@ function MenuRow({
         />
       ) : null}
       {radio && item.selected ? (
-        <RiCheckLine width={20} height={20} fill={palette.text} style={{ flexShrink: 0 }} />
+        <OxyCheck width={20} height={20} fill={palette.text} style={{ flexShrink: 0 }} />
       ) : null}
     </Pressable>
   );

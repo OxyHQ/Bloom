@@ -25,23 +25,23 @@ import type { ButtonPalette } from '../button/shared';
 import { MENU_SHADOW } from '../floating/menu-palette';
 import { RiBearSmileLine } from '../icons/remix/RiBearSmileLine';
 import { RiBarChartHorizontalLine } from '../icons/remix/RiBarChartHorizontalLine';
-import { RiCameraLine } from '../icons/remix/RiCameraLine';
+import { OxyCamera } from '../icons/oxy/OxyCamera';
 import { RiContactsBookLine } from '../icons/remix/RiContactsBookLine';
 import { RiCornerUpLeftLine } from '../icons/remix/RiCornerUpLeftLine';
-import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
-import { RiFileTextLine } from '../icons/remix/RiFileTextLine';
-import { RiFlagLine } from '../icons/remix/RiFlagLine';
+import { OxyEmotionHappy } from '../icons/oxy/OxyEmotionHappy';
+import { OxyDraft } from '../icons/oxy/OxyDraft';
+import { OxyReport } from '../icons/oxy/OxyReport';
 import { RiFlightTakeoffLine } from '../icons/remix/RiFlightTakeoffLine';
-import { RiGalleryLine } from '../icons/remix/RiGalleryLine';
+import { OxyGallery } from '../icons/oxy/OxyGallery';
 import { RiGolfBallLine } from '../icons/remix/RiGolfBallLine';
 import { RiLightbulbLine } from '../icons/remix/RiLightbulbLine';
 import { RiMapPinLine } from '../icons/remix/RiMapPinLine';
-import { RiMusic2Line } from '../icons/remix/RiMusic2Line';
-import { RiHashtag } from '../icons/remix/RiHashtag';
+import { OxyMusic2 } from '../icons/oxy/OxyMusic2';
+import { OxyHashtag } from '../icons/oxy/OxyHashtag';
 import { RiPencilLine } from '../icons/remix/RiPencilLine';
 import { RiRestaurantLine } from '../icons/remix/RiRestaurantLine';
 import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
-import { RiTimeLine } from '../icons/remix/RiTimeLine';
+import { OxyTime } from '../icons/oxy/OxyTime';
 import { RiUserLine } from '../icons/remix/RiUserLine';
 import type { Theme } from '../theme/types';
 import type {
@@ -324,13 +324,13 @@ export function waveformBars(amplitudes: ReadonlyArray<number>, count: number): 
 // ---------------------------------------------------------------------------
 
 const ATTACHMENT_MENU_ICONS: ReadonlyArray<readonly [AttachmentMenuItemId, BloomIconComponent]> = [
-  ['gallery', RiGalleryLine],
-  ['camera', RiCameraLine],
-  ['file', RiFileTextLine],
+  ['gallery', OxyGallery],
+  ['camera', OxyCamera],
+  ['file', OxyDraft],
   ['location', RiMapPinLine],
   ['contact', RiContactsBookLine],
   ['poll', RiBarChartHorizontalLine],
-  ['music', RiMusic2Line],
+  ['music', OxyMusic2],
 ];
 
 /** The plus menu's seven rows, named in `messages`' language. */
@@ -360,9 +360,9 @@ export const REACTION_PICKER_EMOJIS: ReadonlyArray<string> = ['👍', '❤️', 
  * own would still pay for. This is the vocabulary a caller's `groups` keys into.
  */
 export const EMOJI_CATEGORY_ICONS: Record<string, BloomIconComponent> = {
-  recent: RiTimeLine,
-  frequent: RiTimeLine,
-  smileys: RiEmotionLine,
+  recent: OxyTime,
+  frequent: OxyTime,
+  smileys: OxyEmotionHappy,
   people: RiUserLine,
   animals: RiBearSmileLine,
   nature: RiBearSmileLine,
@@ -370,8 +370,8 @@ export const EMOJI_CATEGORY_ICONS: Record<string, BloomIconComponent> = {
   activity: RiGolfBallLine,
   travel: RiFlightTakeoffLine,
   objects: RiLightbulbLine,
-  symbols: RiHashtag,
-  flags: RiFlagLine,
+  symbols: OxyHashtag,
+  flags: OxyReport,
 };
 
 /** The glyph each banner kind draws when the caller passes none. */
@@ -379,7 +379,7 @@ export const BANNER_ICONS: Record<ComposerBannerKind, BloomIconComponent> = {
   reply: RiCornerUpLeftLine,
   edit: RiPencilLine,
   forward: RiShareForwardLine,
-  note: RiTimeLine,
+  note: OxyTime,
 };
 
 /** `ChatComposer`'s strings in `messages`' language; `send` is the common word. */

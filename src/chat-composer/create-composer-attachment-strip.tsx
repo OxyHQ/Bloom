@@ -3,8 +3,8 @@ import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { ringPath } from '../composer-panel/shared';
-import { RiCloseLine } from '../icons/remix/RiCloseLine';
-import { RiFileTextLine } from '../icons/remix/RiFileTextLine';
+import { OxyClose } from '../icons/oxy/OxyClose';
+import { OxyDraft } from '../icons/oxy/OxyDraft';
 import { useImageResolver } from '../image-resolver/context';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -47,7 +47,7 @@ export function createComposerAttachmentStrip({
     const theme = useTheme();
     const palette = resolveChatComposerPalette(theme);
     const resolveImage = useImageResolver();
-    const Glyph = attachment.icon ?? RiFileTextLine;
+    const Glyph = attachment.icon ?? OxyDraft;
     const uploading = attachment.progress !== undefined;
     const progress = Math.min(100, Math.max(0, attachment.progress ?? 0));
     const radius = TILE_RADIUS - 1;
@@ -140,7 +140,7 @@ export function createComposerAttachmentStrip({
         {onRemove && !uploading ? (
           <View style={{ position: 'absolute', top: -6, right: -6 }}>
             <ComposerIconButton
-              icon={RiCloseLine}
+              icon={OxyClose}
               accessibilityLabel={removeLabel(attachment)}
               onPress={() => onRemove(attachment.id)}
               size={20}

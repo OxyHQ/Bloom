@@ -23,13 +23,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { RiAttachmentLine } from '../icons/remix/RiAttachmentLine';
-import { RiSendPlaneFill } from '../icons/remix/RiSendPlaneFill';
-import { RiAddLine } from '../icons/remix/RiAddLine';
-import { RiCameraLine } from '../icons/remix/RiCameraLine';
-import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
-import { RiForbidLine } from '../icons/remix/RiForbidLine';
-import { RiMic2Line } from '../icons/remix/RiMic2Line';
+import { OxyAttachment } from '../icons/oxy/OxyAttachment';
+import { OxySendPlaneFill } from '../icons/oxy/OxySendPlaneFill';
+import { OxyAdd } from '../icons/oxy/OxyAdd';
+import { OxyCamera } from '../icons/oxy/OxyCamera';
+import { OxyEmotionHappy } from '../icons/oxy/OxyEmotionHappy';
+import { OxyForbid } from '../icons/oxy/OxyForbid';
+import { OxyMic } from '../icons/oxy/OxyMic';
 import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
@@ -315,7 +315,7 @@ export function createChatComposer({
       ],
     );
 
-    const NoticeIcon = noticeIcon ?? RiForbidLine;
+    const NoticeIcon = noticeIcon ?? OxyForbid;
 
     const separate = separatedControls && notice === undefined;
     const discStyle = separate
@@ -325,7 +325,7 @@ export function createChatComposer({
       leading ??
       (onAttachPress ? (
         <ComposerIconButton
-          icon={separate ? RiAttachmentLine : RiAddLine}
+          icon={separate ? OxyAttachment : OxyAdd}
           size={separate ? CHAT_DISC_SIZE : CONTROL_SIZE}
           style={discStyle}
           accessibilityLabel={labels.attach}
@@ -337,7 +337,7 @@ export function createChatComposer({
       ) : null);
     const sendControl = (
       <ComposerIconButton
-        icon={sendIcon ?? (separate ? RiSendPlaneFill : RiSendPlaneLine)}
+        icon={sendIcon ?? (separate ? OxySendPlaneFill : RiSendPlaneLine)}
         tone="accent"
         accessibilityLabel={labels.send}
         onPress={submit}
@@ -348,7 +348,7 @@ export function createChatComposer({
     );
     const micControl = (
       <ComposerIconButton
-        icon={RiMic2Line}
+        icon={OxyMic}
         size={separate ? CHAT_DISC_SIZE : CONTROL_SIZE}
         iconSize={20}
         style={discStyle}
@@ -471,7 +471,7 @@ export function createChatComposer({
                 {onCameraPress ? (
                   <ChatComposerControl separated={separate}>
                     <ComposerIconButton
-                      icon={RiCameraLine}
+                      icon={OxyCamera}
                       accessibilityLabel={labels.camera}
                       onPress={onCameraPress}
                       disabled={disabled}
@@ -484,7 +484,7 @@ export function createChatComposer({
                   {emojiSlot ??
                     (onEmojiPress ? (
                       <ComposerIconButton
-                        icon={RiEmotionLine}
+                        icon={OxyEmotionHappy}
                         accessibilityLabel={labels.emoji}
                         onPress={onEmojiPress}
                         disabled={disabled}

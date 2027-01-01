@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { Button } from '../button';
 import { useInteractionState } from '../hooks/use-interaction-state';
-import { RiAddFill } from '../icons/remix/RiAddFill';
+import { OxyAdd } from '../icons/oxy/OxyAdd';
 import { RiEqualizer3Line } from '../icons/remix/RiEqualizer3Line';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
@@ -149,7 +149,7 @@ export function SidebarAccountMenuContent({
             <View style={{ flex: 1 }}>
               <Button
                 size="sm"
-                leadingIcon={RiAddFill}
+                leadingIcon={OxyAdd}
                 style={{ width: '100%' }}
                 onPress={() => {
                   account.onAddUser?.();

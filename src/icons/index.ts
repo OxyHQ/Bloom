@@ -11,3 +11,4 @@ export { sizes, useCommonSVGProps } from './shared';
 export * from './remix';
 export * from './simple-icons';
 export * from './social';
+export * from './oxy';

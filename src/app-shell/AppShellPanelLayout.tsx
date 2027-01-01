@@ -1,4 +1,4 @@
-import { RiCloseLine as DismissActionIcon } from '../icons/remix/RiCloseLine';
+import { OxyClose as DismissActionIcon } from '../icons/oxy/OxyClose';
 import { WindowSafeAreaInsetsContext } from '../layout/safe-area-ownership';
 import React, {
   useEffect,

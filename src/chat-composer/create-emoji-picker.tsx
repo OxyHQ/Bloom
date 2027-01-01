@@ -32,7 +32,7 @@ import type {
   TextFieldInput as TextFieldInputComponent,
 } from '../text-field';
 
-import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
+import { OxyEmotionHappy } from '../icons/oxy/OxyEmotionHappy';
 import { useControllableState } from '../hooks/use-controllable-state';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
@@ -323,7 +323,7 @@ export function createEmojiPicker({
     };
 
     const topTabs = [
-      { key: EMOJI_TAB, label: labels.emojiTab, icon: RiEmotionLine },
+      { key: EMOJI_TAB, label: labels.emojiTab, icon: OxyEmotionHappy },
       ...(tabs ?? []),
     ];
     const activeCustom = tabs?.find((t) => t.key === tab);
@@ -446,7 +446,7 @@ export function createEmojiPicker({
                     value={group.key}
                     iconOnly
                     label={group.label}
-                    leadingIcon={group.icon ?? EMOJI_CATEGORY_ICONS[group.key] ?? RiEmotionLine}
+                    leadingIcon={group.icon ?? EMOJI_CATEGORY_ICONS[group.key] ?? OxyEmotionHappy}
                     testID={testID ? `${testID}-category-${group.key}` : undefined}
                   />
                 ))}

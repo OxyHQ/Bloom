@@ -14,7 +14,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import type * as Group from '../button';
 import type * as Menu from '../dropdown-menu';
 import type { ScrollArea as ScrollAreaComponent } from '../layout/ScrollArea';
-import { RiMoreFill } from '../icons/remix/RiMoreFill';
+import { OxyDotsHorizontal } from '../icons/oxy/OxyDotsHorizontal';
 import { useCommonMessages } from '../locale/common-messages';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -230,7 +230,7 @@ export function createHeaderActions({
             testID={testID ? `${testID}-measure-overflow` : undefined}
             onLayout={(event) => setTriggerWidth(event.nativeEvent.layout.width)}
           >
-            <Button iconOnly leadingIcon={RiMoreFill} accessibilityLabel={label} disabled />
+            <Button iconOnly leadingIcon={OxyDotsHorizontal} accessibilityLabel={label} disabled />
           </View>
         </View>
         <ScrollArea
@@ -276,7 +276,7 @@ export function createHeaderActions({
                 <DropdownMenuTrigger asChild label={label}>
                   <Button
                     iconOnly
-                    leadingIcon={RiMoreFill}
+                    leadingIcon={OxyDotsHorizontal}
                     accessibilityLabel={label}
                     testID={testID ? `${testID}-overflow` : undefined}
                   />
