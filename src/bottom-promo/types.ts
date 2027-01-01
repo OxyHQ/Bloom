@@ -6,6 +6,10 @@ export interface BottomPromoProps {
   title: ReactNode;
   /** Centred supporting line under the headline. */
   description?: ReactNode;
+  /** Supporting content below the description, e.g. a short notice with inline links. */
+  supportingContent?: ReactNode;
+  /** Centre and cap the action in wide windows. */
+  actionMaxWidth?: number;
   /** Label of the full-width primary action. */
   actionLabel: string;
   /** Pressed when the action is activated. */

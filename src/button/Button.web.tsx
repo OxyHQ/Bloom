@@ -320,6 +320,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       ring,
       disabledOpacity,
       grow = false,
+      fullWidth = false,
       paddingHorizontal,
       attention,
       decoration,
@@ -560,6 +561,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
 
         ['--bloom-btn-padding' as string]: `${paddingHorizontal ?? geometry.paddingHorizontal}px`,
         ...(grow ? { minWidth: geometry.height } : {}),
+        ...(fullWidth && !isSquare ? { width: '100%' } : {}),
         ['--bloom-btn-radius' as string]: `${BUTTON_RADIUS}px`,
         ['--bloom-btn-font-size' as string]: `${geometry.fontSize}px`,
         ['--bloom-btn-line-height' as string]: `${geometry.lineHeight}px`,
@@ -649,6 +651,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       paintHeight,
       wide,
       grow,
+      fullWidth,
       paddingHorizontal,
       palette,
       theme.colors.text,

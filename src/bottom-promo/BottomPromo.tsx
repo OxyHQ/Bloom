@@ -23,6 +23,8 @@ const MIN_BOTTOM_PADDING = 20;
 function BottomPromoComponent({
   title,
   description,
+  supportingContent,
+  actionMaxWidth,
   actionLabel,
   onAction,
   style,
@@ -57,8 +59,18 @@ function BottomPromoComponent({
               {description}
             </Text>
           ) : null}
+          {supportingContent}
         </View>
-        <Button appearance="solid" tone="neutral" inverted fullWidth size="lg" onPress={onAction}>
+        <Button
+          testID={testID ? `${testID}-action` : undefined}
+          appearance="solid"
+          tone="neutral"
+          inverted
+          fullWidth
+          size="lg"
+          style={actionMaxWidth ? { maxWidth: actionMaxWidth, alignSelf: 'center' } : undefined}
+          onPress={onAction}
+        >
           {actionLabel}
         </Button>
       </View>

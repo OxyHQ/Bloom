@@ -11,6 +11,13 @@ jest.mock('react-native', () => ({
   PlatformColor: (...names: string[]) => ({ semantic: names }),
 }));
 
+// A native material has a separate host. Its placement must agree with its
+// press target even when the parent does not stretch its children.
+jest.mock('../floating/lens/native-lens', () => ({
+  ...jest.requireActual('../floating/lens/native-lens'),
+  getNativeLens: () => ({ LensBase: jest.requireMock('react-native').View }),
+}));
+
 let yoga: ReturnType<typeof createYogaHostRenderer>;
 beforeAll(() => {
   yoga = createYogaHostRenderer();
@@ -217,4 +224,36 @@ it.each([75, 200, 343.5])('reflows intrinsic controls when viewport width become
   expect(boxes.get('grid')?.height).toBe(rows * 40 + (rows - 1) * 8);
   expect(boxes.get('pill11')?.y).toBe((rows - 1) * 48);
   expect(boxes.get('pill0')?.width).toBeCloseTo(width === 343.5 ? 75.125 : 75);
+});
+
+it.each([
+  ['flat', false],
+  ['flat', true],
+  ['lens', false],
+  ['lens', true],
+] as const)('fills a non-stretch parent and caps the %s action, RTL=%s', (material, rtl) => {
+  const screen = render(
+    <BloomThemeProvider>
+      <View testID="root" style={{ width: 344, alignItems: 'center' }}>
+        <Button testID="full" material={material} fullWidth>
+          Continue
+        </Button>
+        <Button
+          testID="limited"
+          material={material}
+          fullWidth
+          style={{ maxWidth: 240, alignSelf: 'center' }}
+        >
+          Continue
+        </Button>
+        <Button testID="auto">Continue</Button>
+      </View>
+    </BloomThemeProvider>,
+  );
+  const tree = findHost(screen.toJSON(), 'root');
+  if (!tree) throw new Error('Missing layout root');
+  const boxes = yoga.layout(tree, rtl, 40, true);
+  expect(boxes.get('full')).toMatchObject({ x: 0, width: 344 });
+  expect(boxes.get('limited')).toMatchObject({ x: 52, width: 240 });
+  expect(boxes.get('auto')?.width).toBeLessThan(344);
 });
