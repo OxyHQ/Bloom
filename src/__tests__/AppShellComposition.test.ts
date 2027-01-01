@@ -223,10 +223,8 @@ describe('shell corner', () => {
       corner: { content: 'Download', reserve: 207 },
     });
     expect(shell.panelLayout?.panels[0]).toBe(main);
-    expect(shell.panelLayout?.panels[1]?.surfaceStyle).toEqual([
-      context.surfaceStyle,
-      { marginBottom: 207 },
-    ]);
+    expect(shell.panelLayout?.panels[1]?.surfaceStyle).toBe(context.surfaceStyle);
+    expect(shell.panelLayout?.panels[1]?.bottomClearance).toBe(207);
     expect(layout.panels[1]).toBe(context);
   });
   it.each([0, -1, NaN, Infinity])(

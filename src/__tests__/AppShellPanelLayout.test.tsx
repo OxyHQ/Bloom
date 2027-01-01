@@ -225,6 +225,38 @@ describe('root modular panels', () => {
       Native.Platform.OS = previous;
     }
   });
+  it('keeps the whole sticky context rail scrollable above a reserved corner', () => {
+    const previous = Native.Platform.OS;
+    Native.Platform.OS = 'web';
+    try {
+      const screen = render(
+        <AppShell
+          testID="shell"
+          gutter={8}
+          corner={{ content: 'Download', reserve: 207 }}
+          panelLayout={{
+            flow: 'document',
+            panels: [
+              { id: 'main', width: 620 },
+              { id: 'context', role: 'context', width: 350, sticky: true },
+            ],
+          }}
+        />,
+        { wrapper },
+      );
+      expect(resolvedStyle(screen.getByTestId('shell-panels-context').props.style)).toMatchObject({
+        position: 'sticky',
+      });
+      expect(
+        resolvedStyle(screen.getByTestId('shell-panels-context-surface-bounds').props.style),
+      ).toMatchObject({
+        height: 'calc(100dvh - 223px)',
+        overflowY: 'auto',
+      });
+    } finally {
+      Native.Platform.OS = previous;
+    }
+  });
   it('sticks short document panels at the top and lets tall ones reach their bottom', () => {
     const previous = Native.Platform.OS;
     Native.Platform.OS = 'web';

@@ -151,7 +151,7 @@ export function reserveShellCorner(props: AppShellProps): AppShellProps {
       ...panelLayout,
       panels: panelLayout.panels.map((panel) =>
         panel === context
-          ? { ...panel, surfaceStyle: [panel.surfaceStyle, { marginBottom: room }] }
+          ? { ...panel, bottomClearance: Math.max(panel.bottomClearance ?? 0, room) }
           : panel,
       ),
     },
