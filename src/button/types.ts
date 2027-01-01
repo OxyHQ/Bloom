@@ -70,6 +70,8 @@ export interface ButtonProps {
   onLongPress?: (event: GestureResponderEvent) => void;
   /** Toggle state, announced on web and native. Omit for ordinary actions. */
   pressed?: boolean;
+  /** A toggle that changes its own tone can keep its resting paint while reporting the pressed state. */
+  pressedAppearance?: 'active' | 'rest';
   /** Controlled toggle callback. Works for both standalone and grouped buttons. */
   onPressedChange?: (pressed: boolean) => void;
   /** Keep an embedded action from also activating its parent. Default false. */

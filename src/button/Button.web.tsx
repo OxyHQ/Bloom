@@ -12,12 +12,11 @@ import { ServerStyleSheet } from '../styles/ServerStyleSheet';
 import { useButtonLayout } from './use-button-layout.web';
 import { useLongPress } from './use-long-press.web';
 import {
-  resolveSurfaceOptics,
+  resolveControlOptics,
   surfaceContrastEdge,
   surfaceOpticsVars,
-  translucentTint,
+  compositeOnto,
 } from '../surface/shared';
-import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import type { GestureResponderEvent, View } from 'react-native';
 import { SURFACE_HAIRLINE_VAR, surfaceMaterialCss } from '../surface/web-material';
 import React, {
@@ -106,7 +105,7 @@ import type { MemoRefComponent } from '../styles/native-refs';
 //  is declared only in the sheet. An inline `background-color` would outrank the
 //  `:hover` rule and silence it (`interactive-web-css.test.tsx` gates that).
 //
-//  The material paints the backdrop in ::before and its state tint in ::after.
+//  The face and its states live in ::before. Only the outline lives in ::after.
 //
 //  Loading keeps its rest colours beneath the spinner. Independent aria-busy
 //  does not override disabled paint or interaction.
@@ -186,10 +185,8 @@ export const BLOOM_BUTTON_CSS = `@layer base {\n${interactiveWebCss({
 ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-color ${T} ease`)}
 .bloom-btn--surface { background: transparent !important; }
 .bloom-btn--surface::before { inset: 0; }
-.bloom-btn--surface${NOT_DISABLED}:hover::after { background-color: var(--bloom-btn-bg-hover); }
-.bloom-btn--surface${NOT_DISABLED}:active::after { background-color: var(--bloom-btn-bg-active); }
-.bloom-btn--surface:disabled:not([data-bloom-button-loading])::after,
-.bloom-btn--surface[aria-disabled="true"]:not([data-bloom-button-loading])::after { background-color: var(--bloom-btn-bg-disabled); }
+.bloom-btn--surface${NOT_DISABLED}:hover::before { background-color: var(--bloom-btn-bg-hover); }
+.bloom-btn--surface${NOT_DISABLED}:active::before { background-color: var(--bloom-btn-bg-active); }
 /* The interactive box keeps its 44px floor. Its existing paint layers stay
    at the requested visual size; no hit region extends over another control. */
 .bloom-btn[data-bloom-button-touch-paint],
@@ -265,6 +262,7 @@ ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-c
 }
 @media (prefers-reduced-motion: reduce) {
 .bloom-btn,
+.bloom-btn--surface::before,
 .bloom-btn--surface::after {
   transition: none;
 }
@@ -325,6 +323,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       children: childrenProp,
       disabled = false,
       pressed: togglePressed,
+      pressedAppearance = 'active',
       stopPropagation = false,
       appearance: appearanceProp,
       tone: toneProp,
@@ -491,7 +490,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         return {
           palette,
           backing: layer.fill,
-          optics: resolveSurfaceOptics(modeTheme.isDark),
+          optics: resolveControlOptics(modeTheme.isDark),
         };
       },
       [
@@ -515,6 +514,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       ],
     );
     const palette = paintRecipe.paint.palette;
+    const selectedPaint = togglePressed && pressedAppearance === 'active';
     const disabledPresence = disabled && !loading ? (palette.disabledOpacity ?? 1) : 1;
     const presence = useSurfacePresence(disabledPresence);
     const setVisualRoot = useCallback(
@@ -542,13 +542,10 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       const bodyPaint =
         disabled && !loading
           ? palette.disabled
-          : togglePressed && !loading
+          : selectedPaint && !loading
             ? palette.selected
             : palette.rest;
-      const solidFill = resolveSurfaceMaterial({
-        fill: bodyPaint.background,
-        parentFill: paintRecipe.paint.backing,
-      }).solidFill;
+      const solidFill = compositeOnto(bodyPaint.background, paintRecipe.paint.backing);
       const base: CSSProperties = {
         ['--bloom-btn-height' as string]: `${geometry.height}px`,
         ['--bloom-btn-visual-height' as string]: `${paintHeight}px`,
@@ -565,37 +562,35 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
           : 'normal',
         // CSS custom props consumed by the static stylesheet — see its header.
         ...surfaceOpticsVars(paintRecipe.paint.optics),
+        // The semantic fill already covers every pixel behind the button.
+        ...(bodyPaint.opaqueTint && !fill && !hoverFill
+          ? { '--bloom-surface-filter': 'none' }
+          : {}),
         ['--bloom-btn-gap' as string]: `${geometry.gap}px`,
         ['--bloom-btn-ring' as string]: palette.ring,
         // No press scale — the pressed state is the active paint alone.
         ['--bloom-btn-press-scale' as string]: 1,
         ['--bloom-btn-border-width' as string]: `${palette.borderWidth}px`,
-        ['--bloom-btn-fg' as string]: (togglePressed && !loading ? palette.selected : palette.rest)
+        ['--bloom-btn-fg' as string]: (selectedPaint && !loading ? palette.selected : palette.rest)
           .foreground,
-        ['--bloom-btn-fg-hover' as string]: (togglePressed ? palette.selectedHover : palette.hover)
+        ['--bloom-btn-fg-hover' as string]: (selectedPaint ? palette.selectedHover : palette.hover)
           .foreground,
-        ['--bloom-btn-fg-active' as string]: (togglePressed
+        ['--bloom-btn-fg-active' as string]: (selectedPaint
           ? palette.selectedHover
           : palette.active
         ).foreground,
         ['--bloom-btn-fg-disabled' as string]: palette.disabled.foreground,
         ['--bloom-btn-disabled-opacity' as string]: palette.disabledOpacity ?? 1,
-        // On the lens a solid fill tints the frost as a tinted surface does, so the frost shows
-        // through it, as it does through the native lens. Reduced transparency keeps the opaque
-        // `solidFill`.
-        ['--bloom-btn-bg' as string]:
-          material === 'lens' && appearance === 'solid'
-            ? translucentTint(bodyPaint.background)
-            : bodyPaint.background,
+        ['--bloom-btn-bg' as string]: bodyPaint.background,
         ['--bloom-surface-solid' as string]: solidFill,
         // A button that draws its own border keeps it as its edge.
         [SURFACE_HAIRLINE_VAR as string]:
           palette.borderWidth > 0
             ? 'transparent'
             : surfaceContrastEdge(solidFill, theme.colors.text),
-        ['--bloom-btn-bg-hover' as string]: (togglePressed ? palette.selectedHover : palette.hover)
+        ['--bloom-btn-bg-hover' as string]: (selectedPaint ? palette.selectedHover : palette.hover)
           .background,
-        ['--bloom-btn-bg-active' as string]: (togglePressed
+        ['--bloom-btn-bg-active' as string]: (selectedPaint
           ? palette.selectedHover
           : palette.active
         ).background,
@@ -649,11 +644,11 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       isSquare,
       wide,
       isLink,
-      togglePressed,
+      selectedPaint,
       disabled,
       loading,
-      material,
-      appearance,
+      fill,
+      hoverFill,
     ]);
 
     const handleClick = useCallback(

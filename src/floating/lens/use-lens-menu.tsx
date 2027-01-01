@@ -30,7 +30,8 @@ import {
   useLensBaseMenu,
 } from './native-lens';
 import { LENS_FROST } from './lens-frost';
-import { LENS_FILL_TINT } from './lens-tint';
+import { overlayOpacity } from '../../surface/material-tokens';
+import { lensControlConfig } from './lens-tint';
 import type { ParsedLensMenu } from './parse-lens-menu';
 import { useLensTint } from './use-lens-tint';
 
@@ -215,7 +216,8 @@ export function useLensContent(provider: LensContentProvider | undefined, props:
 /** What a trigger's own surface looks like, so the menu can morph out of it. */
 export interface LensOrigin {
   /** The trigger's fill (`#rrggbb` or `rgb(...)`). */
-  tint: string;
+  tint?: string;
+  opaqueTint?: boolean;
   /** The trigger's corner radius in dp. */
   radius: number;
 }
@@ -258,18 +260,16 @@ export function LensTrigger({
 }: LensTriggerProps) {
   const native = getNativeLens();
   const inBase = useInLensBase();
-  const dark = useTheme().isDark;
+  const theme = useTheme();
+  const dark = theme.isDark;
   const primary = useLensTint().color;
   const [origin, setOrigin] = useState<LensOrigin | null>(null);
-  // A coloured trigger (a tint, the primary tone, a filled Button) morphs out of its own colour;
-  // any other out of the untinted lens, as the engine's upstream app does.
-  const fill = tint ?? (tone === 'primary' ? primary : origin?.tint);
+  const explicit = tint ?? (tone === 'primary' ? primary : undefined);
+  const fill = explicit ?? origin?.tint;
+  const opaqueTint = !explicit && origin?.opaqueTint;
   const triggerConfig = useMemo(
-    () => ({
-      blur: LENS_FROST.control,
-      ...(fill ? { tintColor: fill, tintOpacity: LENS_FILL_TINT } : null),
-    }),
-    [fill],
+    () => lensControlConfig(theme, fill, opaqueTint),
+    [theme, fill, opaqueTint],
   );
   if (!native) return <>{children}</>;
   const opener = <LensOpener lens={lens}>{children}</LensOpener>;
@@ -292,6 +292,7 @@ export function LensTrigger({
 /** The menu in the nearest base: Bloom's menu palette colours the panel and inks the rows. */
 function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode }) {
   const { surface, border, text, textSecondary, destructive } = useMenuPalette();
+  const dark = useTheme().isDark;
   const { rows, openChange, closed } = lens;
   const menu = useMemo(
     () =>
@@ -301,6 +302,7 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
             config: {
               blur: LENS_FROST.panel,
               tintColor: surface,
+              tintOpacity: overlayOpacity(dark),
               textColor: text,
               mutedColor: textSecondary,
               destructiveColor: destructive,
@@ -311,7 +313,7 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
             onClosed: closed,
           }
         : null,
-    [rows, surface, border, text, textSecondary, destructive, openChange, closed],
+    [rows, dark, surface, border, text, textSecondary, destructive, openChange, closed],
   );
   const handle = useLensBaseMenu(menu);
   useLayoutEffect(() => {

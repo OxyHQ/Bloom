@@ -43,6 +43,7 @@ export interface LensMenuConfig {
   /** The panel's frost, a blur radius in dp (`LENS_FROST.panel`). */
   blur?: number;
   tintColor?: string;
+  tintOpacity?: number;
   textColor?: string;
   mutedColor?: string;
   destructiveColor?: string;

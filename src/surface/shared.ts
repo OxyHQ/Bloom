@@ -1,8 +1,11 @@
 import { Platform } from 'react-native';
+import { SURFACE_TINT_OPACITY } from './material-tokens';
 import { parseRgba, withAlpha } from '../theme/color-utils';
 import { quietText } from '../styles/color-contrast';
 
 import {
+  CONTROL_BLUR_PX,
+  CONTROL_LOOKS,
   RIM_FILTER,
   RIM_LOOK,
   SURFACE_BLUR_PX,
@@ -11,6 +14,8 @@ import {
   rimMask,
 } from './optics';
 import { filterColor } from './filter-color';
+
+export { SURFACE_TINT_OPACITY };
 
 export const SURFACE_FILTER = materialFilter(SURFACE_LOOKS.light);
 export const SURFACE_HIGHLIGHT_FILTER = RIM_FILTER;
@@ -30,6 +35,15 @@ const DARK_OPTICS: SurfaceOptics = {
   rimMask: rimMask(SURFACE_LOOKS.dark),
 };
 
+const CONTROL_OPTICS = {
+  light: { ...LIGHT_OPTICS, filter: materialFilter(CONTROL_LOOKS.light, CONTROL_BLUR_PX) },
+  dark: { ...DARK_OPTICS, filter: materialFilter(CONTROL_LOOKS.dark, CONTROL_BLUR_PX) },
+};
+
+export function resolveControlOptics(dark: boolean): SurfaceOptics {
+  return dark ? CONTROL_OPTICS.dark : CONTROL_OPTICS.light;
+}
+
 /** Native has no CSS backdrop filter. Resolve the same stroke against the visible tint. */
 export function surfaceRimColor(fill: string, backing: string, isDark: boolean): string {
   const body = parseRgba(resolveSurfaceFill(fill, backing));
@@ -43,8 +57,7 @@ const FROSTED_OPTICS = new Map<string, SurfaceOptics>();
 
 /**
  * The web material's optics for a scheme. `frost` (CSS px) blurs the backdrop
- * by that much instead of `SURFACE_BLUR_PX`: a lighter frost than the floating
- * material's (the language's regular and clear materials).
+ * by that much instead of the default surface blur.
  */
 export function resolveSurfaceOptics(isDark: boolean, frost?: number): SurfaceOptics {
   const optics = isDark ? DARK_OPTICS : LIGHT_OPTICS;
@@ -78,12 +91,6 @@ export const SURFACE_VARS_OFF: Record<string, string> = {
   '--bloom-surface-filter': 'none',
   '--bloom-surface-highlight-filter': 'none',
 };
-
-/**
- * How much of an opaque fill the web material keeps: the rest is the frosted
- * backdrop showing through, which is what makes the blur visible at all.
- */
-export const SURFACE_TINT_OPACITY = 0.72;
 
 /**
  * One subtle material: retain explicit alpha; on the web, opaque fills keep

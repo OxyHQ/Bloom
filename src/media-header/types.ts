@@ -151,14 +151,14 @@ export interface DownloadButtonProps extends ToggleBase {
 }
 
 export interface FollowButtonProps extends ToggleBase {
-  /** Shared Button surface; defaults to subtle. */
+  /** Resting action defaults to solid. The followed state uses the neutral surface. */
   appearance?: ButtonProps['appearance'];
   /**
    * Shared Button material. Without one the toggle takes its region's: a button of the content at its
    * `size` (default `sm`) in a list or a card, Bloom's floating size in a floating header or a bar.
    */
   material?: ButtonProps['material'];
-  /** Shared Button tone. Defaults to support (secondary). */
+  /** Unfollowed action tone. Defaults to support (secondary). */
   tone?: BloomTone;
   /** Compact toggle with icons and the same accessible name. */
   iconOnly?: boolean;

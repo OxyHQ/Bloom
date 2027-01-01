@@ -28,6 +28,8 @@ The shared implementation lives in `surface/optics.ts` (the measured looks), `su
 
 Hosts set the material's variables through `surfaceOpticsVars(optics, rim)` on every painting element, so none inherits an enclosing surface's values. A host clips with `overflow: clip; overflow-clip-margin: 1px` rather than `hidden`: an exact clip cuts the layers' antialiased edge and Chromium does not antialias it. Its corners are always round on web: Chromium drops every mask inside an element clipped with a non-round `corner-shape`, which would turn the edge into a flat brightening of the whole surface. No blend modes either: a sibling with `mix-blend-mode` switches the body's backdrop filter off.
 
+A solid button uses the theme's fill and foreground as a pair. The shared outline surrounds that opaque face. Neutral controls filter the local backdrop and add a veil of the scheme background at 72% in light mode and 12% in dark mode. In light mode the veil mixes in 7% of the text colour. The web uses a 3.1 CSS pixel blur for the native control radius of 5 dp. A framed page keeps its own baked backing.
+
 Native `SurfacePaint` draws the tint and a 1dp border in the same absolute view.
 The border follows the host corners, including asymmetric ones. It samples the resolved
 tint over its backing with the same colour transform. This needs no layout callback,

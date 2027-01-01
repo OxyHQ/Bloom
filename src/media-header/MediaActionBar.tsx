@@ -16,8 +16,6 @@ import { RiListView } from '../icons/remix/RiListView';
 import { RiMoreFill } from '../icons/remix/RiMoreFill';
 import { RiUserAddLine } from '../icons/remix/RiUserAddLine';
 import { RiUserFollowLine } from '../icons/remix/RiUserFollowLine';
-import { resolveButtonPalette } from '../button/shared';
-import { useTheme } from '../theme/use-theme';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiShuffleLine } from '../icons/remix/RiShuffleLine';
 import { Button } from '../button';
@@ -296,7 +294,7 @@ function FollowButtonComponent({
   accessibilityLabel,
   accessibilityHint,
   color,
-  appearance = 'subtle',
+  appearance = 'solid',
   // No material: the toggle takes its region's. In a list, a card or a profile it is a button of the
   // content, at its size; in a floating header or a bar it floats, at Bloom's floating size.
   material,
@@ -318,7 +316,6 @@ function FollowButtonComponent({
   const { messages } = useMessages(MEDIA_HEADER_MESSAGES);
   const label = labelProp ?? messages.follow;
   const followingLabel = followingLabelProp ?? messages.following;
-  const theme = useTheme();
   const reducedMotion = usePrefersReducedMotion();
   const progress = useSharedValue(Number(following));
   const pressOffset = useSharedValue(0);
@@ -352,8 +349,8 @@ function FollowButtonComponent({
     }),
     IS_WEB ? [progress, pressOffset] : undefined,
   );
-  const labelColor = color ?? resolveButtonPalette(appearance, theme, tone).rest.foreground;
-  const visual = (
+  // Button supplies the current ink for both labels, including hover, disabled and scoped themes.
+  const visual = (labelColor: string) => (
     <View
       pointerEvents="none"
       aria-hidden
@@ -403,9 +400,11 @@ function FollowButtonComponent({
   );
   return (
     <Button
-      appearance={appearance}
+      appearance={following ? 'subtle' : appearance}
       material={material}
-      tone={tone}
+      tone={following ? 'neutral' : tone}
+      color={color}
+      pressedAppearance="rest"
       size={size}
       iconOnly={iconOnly}
       pressed={following}
@@ -417,10 +416,11 @@ function FollowButtonComponent({
       onPressIn={previewLabel}
       onPressOut={restoreLabel}
       onPress={() => onFollowChange(!following)}
-      trailing={visual}
       style={style}
       testID={testID}
-    />
+    >
+      {visual}
+    </Button>
   );
 }
 
