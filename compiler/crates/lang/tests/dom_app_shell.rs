@@ -105,10 +105,12 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
             out.code
         );
     }
-    // the app's binding is the shell's state; the compact page is the document, so only the bounded shell of a split or a Deck carries the id the page's rules read
-    // (written twice: alone, and under the corner's ZStack)
+    // Each compact shell binds the drawer and selects its scroll owner.
+    // The other two bounded markers belong to the standalone window and its corner variant.
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);
-    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 2, "{}", out.code);
+    assert_eq!(out.code.matches("m$id(m$navOpen(").count(), 2, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 4, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-document\"").count(), 2, "{}", out.code);
     assert_eq!(
         out.code
             .matches("m$id(m$frame(shell(screen()), { maxHeight: \"full\" }), \"app-shell-bounded\")")
