@@ -19,6 +19,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ComponentType, RefObject } from 'react';
 import { type PointerEvent, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import type { PopupDismissReason, PopupSurfaceProps } from '../platform-surface/types';
 import { DEFAULT_ALIGN_OFFSET, DEFAULT_SIDE_OFFSET } from './constants';
 import { useMenuPalette } from './menu-palette';
@@ -84,6 +85,7 @@ export function PopupPanelSurface({
   const palette = useMenuPalette();
   // `rounded-radius-16`, or a desktop platform's 10px (`DESKTOP_MENU_GEOMETRY`).
   const radius = useMenuDensity().panelRadius;
+  const materialEdge = !hasOverlayBorder(StyleSheet.flatten(style));
   return (
     <View
       ref={panelRef}
@@ -91,12 +93,18 @@ export function PopupPanelSurface({
       onPointerLeave={onPointerLeave}
       style={[
         styles.panel,
-        { borderWidth: edge, boxShadow: palette.shadow },
+        { borderWidth: edge, borderColor: materialEdge ? 'transparent' : palette.border },
         radius !== PANEL_RADIUS ? { borderRadius: radius } : null,
         style,
       ]}
     >
-      <SurfacePaint fill={palette.surface} radius={radius} outset={edge} floating />
+      <SurfacePaint
+        fill={palette.surface}
+        radius={radius}
+        rim={materialEdge}
+        outset={materialEdge ? edge : 0}
+        floating
+      />
       {children}
     </View>
   );

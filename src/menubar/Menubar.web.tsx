@@ -28,7 +28,6 @@ import { StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-nat
 
 import {
   MENU_MORPH_MOTION,
-  MENU_MOTION_DURATION,
   MENU_WIDTH,
   MENUBAR_ALIGN_OFFSET,
   MENUBAR_SIDE_OFFSET,
@@ -208,13 +207,9 @@ function MenubarViewport() {
   const size = morphing ? (revealed ? target.size : (target?.size ?? resting.current)) : null;
 
   const panelMotion: WebCssStyle = {
-    transitionProperty: morphing ? 'box-shadow, left, top, width, height' : 'box-shadow',
-    transitionDuration: morphing
-      ? `${instant ? 0 : MENU_MOTION_DURATION}ms, ${motion.duration}, ${motion.duration}, ${motion.duration}, ${motion.duration}`
-      : `${instant ? 0 : MENU_MOTION_DURATION}ms`,
-    transitionTimingFunction: morphing
-      ? `ease-out, ${motion.easing}, ${motion.easing}, ${motion.easing}, ${motion.easing}`
-      : 'ease-out',
+    transitionProperty: morphing ? 'left, top, width, height' : 'none',
+    transitionDuration: motion.duration,
+    transitionTimingFunction: motion.easing,
   };
 
   return (
@@ -246,7 +241,7 @@ function MenubarViewport() {
         // The edge alone: each layer carries the menu's padding.
         NO_PADDING,
         size && { width: size.width, height: size.height },
-        // The panel's shadow fades as it always has; its place and size follow the open menu.
+        // The panel's place and size follow the open menu.
         panelMotion,
         props.style,
       ]}

@@ -22,6 +22,7 @@ import { MOTION_RECIPES } from '../motion/recipes';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder, splitOverlayStyle } from '../styles/overlay-edge';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import type React from 'react';
 import {
@@ -53,7 +54,6 @@ import { ScrollArea } from '../layout/ScrollArea';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
 import { useIsRtl } from '../hooks/use-is-rtl';
-import { bloomShadowStyle } from '../design-tokens/shadows';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { Context } from './context';
 import { DESKTOP_ALERT_WIDTH, DialogBody, hasChildren } from './DialogContent';
@@ -371,13 +371,14 @@ function CenteredOrSideDialog({
     headerController,
   );
 
+  const centered = useMemo(() => splitOverlayStyle([style, panelStyle]), [style, panelStyle]);
   // The array composes the plain surface styles with the morph's reanimated
   // animated style (`morphState.panelStyle` from `useAnimatedStyle`), so the
   // element type must admit an animated style, not just a plain `ViewStyle`.
   // It flows to `<BottomSheet style>`, which applies it to its outer Animated.View.
   const cardStyle = useMemo<StyleProp<AnimatedStyle<ViewStyle>>>(
-    () => [{ backgroundColor: 'transparent' }, morphState.panelStyle],
-    [morphState.panelStyle],
+    () => [{ backgroundColor: 'transparent' }, centered.edge, morphState.panelStyle],
+    [centered.edge, morphState.panelStyle],
   );
 
   const sheetStyle = useMemo<StyleProp<AnimatedStyle<ViewStyle>>>(
@@ -390,11 +391,12 @@ function CenteredOrSideDialog({
         // floating and rounded uniformly.
         ...surfaceStyle(SURFACE_SHAPES.dialog),
       },
+      centered.edge,
       // Drives the card's `height` only while a morph is in flight; at rest it
       // resolves to `height: 'auto'` — the card's normal content sizing.
       morphState.panelStyle,
     ],
-    [theme.colors.background, morphState.panelStyle],
+    [centered.edge, morphState.panelStyle],
   );
 
   const bodyNode = (
@@ -488,8 +490,7 @@ function CenteredOrSideDialog({
           header ? null : { padding: contentPadding },
           { backgroundColor: 'transparent' },
           scrollableResolved ? null : { flex: 1, minHeight: 0 },
-          style,
-          panelStyle,
+          centered.body,
         ]}
       >
         {/* The morph layer is its own node INSIDE the container: it has to
@@ -511,9 +512,7 @@ function CenteredOrSideDialog({
         backdrop={backdrop}
         transition={transition}
         material={surfaceMaterial}
-        backgroundFill={String(
-          StyleSheet.flatten([style, panelStyle])?.backgroundColor ?? theme.colors.background,
-        )}
+        backgroundFill={String(centered.body?.backgroundColor ?? theme.colors.background)}
         ref={ref}
         open={isControlled ? controlledOpen : startOpen}
         onDismiss={handleDismiss}
@@ -551,9 +550,7 @@ function CenteredOrSideDialog({
       // Always the panel's tint: `sheetStyle` clears the host's own background,
       // and the sheet would otherwise take that `transparent` as its material's
       // fill and paint no panel at all.
-      backgroundFill={String(
-        StyleSheet.flatten([style, panelStyle])?.backgroundColor ?? theme.colors.background,
-      )}
+      backgroundFill={String(centered.body?.backgroundColor ?? theme.colors.background)}
       ref={ref}
       // Seed the sheet's open state, as the bottom placement does: `BottomSheet`
       // reads its first visibility from `open` alone, so without it an
@@ -783,12 +780,10 @@ function SideSheet({
     [insetTop, insetBottom, anchorKey, anchorInset, sideWidth],
   );
 
-  const panelRadius =
-    StyleSheet.flatten([panelStyle, style])?.borderRadius ?? SURFACE_SHAPES.dialog.radius;
+  const customPanel = StyleSheet.flatten([panelStyle, style]);
+  const panelRadius = customPanel?.borderRadius ?? SURFACE_SHAPES.dialog.radius;
   const material = resolveSurfaceMaterial({
-    fill: String(
-      StyleSheet.flatten([panelStyle, style])?.backgroundColor ?? theme.colors.background,
-    ),
+    fill: String(customPanel?.backgroundColor ?? theme.colors.background),
     parentFill: theme.colors.background,
     level: 0,
     paint: surfaceMaterial !== 'flat',
@@ -847,8 +842,6 @@ function SideSheet({
             onLayout={measurePanel}
             style={[
               presentation === 'custom' ? { position: 'absolute' } : sideStyles.panel,
-              // `shadowColor` is a valid RN style prop on native (Dialog.tsx is the
-              // native variant); the web `shadow*` deprecation is handled in Dialog.web.tsx.
               { backgroundColor: 'transparent', pointerEvents: 'auto', ...material.vars },
               panelGeometry,
               panelAnimatedStyle,
@@ -860,6 +853,7 @@ function SideSheet({
             {presentation !== 'custom' && surfaceMaterial !== 'flat' && (
               <SurfacePaint
                 floating
+                rim={!hasOverlayBorder(customPanel)}
                 fill={paintFill}
                 shape={{ curve: SURFACE_SHAPES.dialog.curve }}
                 radius={panelRadius}
@@ -919,9 +913,5 @@ const sideStyles = StyleSheet.create({
   },
   panel: {
     position: 'absolute',
-    // `shadow-m` — the overlay role this drawer is one of. Hand-rolled here it
-    // was only the NATIVE half of the split, so the web fork's drawer got none
-    // of it, and its numbers drifted from every other Bloom overlay.
-    ...bloomShadowStyle('m'),
   },
 });

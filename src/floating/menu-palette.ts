@@ -7,6 +7,8 @@ import { resolveFieldRestBorder } from '../styles/field-border';
 import { resolveLabelColors } from '../theme/label-colors';
 import type { Theme } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
+import { useIncreasedContrast } from '../theme/increased-contrast';
+import { surfaceContrastEdge } from '../surface/shared';
 import { useDesktopPlatform } from '../platform-surface/use-desktop-platform';
 
 /** `--shadow-dropdown`, light and dark. */
@@ -67,7 +69,11 @@ export interface MenuPalette {
  * row the tertiary one (`theme/label-colors.ts`), and the shadow is
  * `DESKTOP_MENU_SHADOW`; everything else is the same.
  */
-export function resolveMenuPalette(theme: Theme, desktop: boolean = false): MenuPalette {
+export function resolveMenuPalette(
+  theme: Theme,
+  desktop: boolean = false,
+  increasedContrast = false,
+): MenuPalette {
   const c = theme.colors;
   const surface = resolveSurfaceLevel(theme, 1);
   const mode = theme.isDark ? 'dark' : 'light';
@@ -86,8 +92,11 @@ export function resolveMenuPalette(theme: Theme, desktop: boolean = false): Menu
     trigger: {
       background: c.backgroundSecondary,
       hoverBackground: c.backgroundTertiary,
-      border: resolveFieldRestBorder(theme),
-      hoverBorder: c.border,
+      // The trigger owns the only stroke, including its hover and high-contrast states.
+      border: increasedContrast
+        ? surfaceContrastEdge(c.backgroundSecondary, c.text)
+        : resolveFieldRestBorder(theme),
+      hoverBorder: increasedContrast ? surfaceContrastEdge(c.backgroundTertiary, c.text) : c.border,
       disabledBackground: c.backgroundSecondary,
       disabledForeground: c.textTertiary,
       shadow: BUTTON_SHADOW[mode],
@@ -100,5 +109,9 @@ export function resolveMenuPalette(theme: Theme, desktop: boolean = false): Menu
 export function useMenuPalette(): MenuPalette {
   const theme = useTheme();
   const desktop = useDesktopPlatform();
-  return useMemo(() => resolveMenuPalette(theme, desktop), [theme, desktop]);
+  const increasedContrast = useIncreasedContrast();
+  return useMemo(
+    () => resolveMenuPalette(theme, desktop, increasedContrast),
+    [theme, desktop, increasedContrast],
+  );
 }

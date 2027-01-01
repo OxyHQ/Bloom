@@ -98,13 +98,12 @@ describe('one focus-ring mechanism', () => {
   /**
    * Families that name their OWN ring-offset variable instead of
    * {@link RING_OFFSET_VAR}. Each is already surface-derived — the point of the
-   * rule — and each knows its surface exactly (a sidebar panel, a select
-   * trigger's own token, a settings row's fill), which is better information
-   * than the ambient level. An equality, so a FOURTH one has to be argued for.
+   * rule — and each knows its surface exactly (a sidebar panel or
+   * a settings row's fill), which is better information
+   * than the ambient level. An equality, so a new one has to be argued for.
    */
   const OWN_OFFSET_VARS = [
     '--bloom-sidebar-ring-offset',
-    '--bloom-select-ring-offset',
     '--bloom-settings-ring-offset',
     // Not a colour at all: `booking` uses this one as an `outline-offset`
     // LENGTH. It shares the suffix and nothing else.

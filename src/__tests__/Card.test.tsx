@@ -26,7 +26,6 @@ import { RADIUS, BORDER_WIDTH } from '../design-tokens/scales';
 import { SHADOW_BOX } from '../design-tokens/shadows';
 import { GroupedSection, GroupedSectionItem } from '../grouped-section';
 import { UserHoverCard } from '../user-hover-card';
-import { MENU_SHADOW } from '../floating/menu-palette';
 import { LinkPreviewCard } from '../link-preview';
 import { findHost, resolvedStyle, type HostNode } from './support/rendered-style';
 
@@ -97,7 +96,7 @@ describe('Card axes', () => {
 
   it.each([
     ['plain', 0, 'none'],
-    ['solid', 0, SHADOW_BOX.s],
+    ['solid', 0, 'none'],
     ['outline', 1, 'none'],
     ['subtle', 0, 'none'],
   ] as const)('variant %s resolves to border %s / shadow %s', (variant, borderWidth, shadow) => {
@@ -109,6 +108,18 @@ describe('Card axes', () => {
     const style = chromeOf(toJSON(), 'c');
     expect(style.borderWidth).toBe(borderWidth);
     expect(style.boxShadow ?? 'none').toBe(shadow);
+  });
+
+  it('preserves an authored shadow and leaves an outlined card with one border', () => {
+    const screen = renderWithTheme(
+      <Card testID="c" appearance="outline" style={{ boxShadow: SHADOW_BOX.s }} />,
+    );
+    expect(chromeOf(screen.toJSON(), 'c').boxShadow).toBe(SHADOW_BOX.s);
+    expect(
+      screen.UNSAFE_root.find(
+        (node) => node.props.rim !== undefined && typeof node.props.fill === 'string',
+      ).props.rim,
+    ).toBe(false);
   });
 
   it('lets an explicit axis beat the variant default, in both directions', () => {
@@ -202,7 +213,7 @@ describe('the surfaces that compose Card keep their own chrome', () => {
     expect(style.overflow).toBeUndefined();
   });
 
-  it('user-hover-card: floating panel — radius 16, 1px border, shadow-dropdown', () => {
+  it('user hover card keeps one material edge without clipping its contents', () => {
     // No longer composes `Card`: the hover card now wears the ported menu
     // surface (`floating/menu-palette.ts`) so it matches the panels around it.
     const { toJSON } = renderWithTheme(
@@ -211,7 +222,8 @@ describe('the surfaces that compose Card keep their own chrome', () => {
     const style = resolvedStyle(roundedNode(toJSON()).props.style);
     expect(style.borderRadius).toBe(16);
     expect(style.borderWidth).toBe(1);
-    expect(style.boxShadow).toBe(MENU_SHADOW.light);
+    expect(style.boxShadow).toBeUndefined();
+    expect(style.borderColor).toBe('transparent');
     expect(style.overflow).toBe('visible');
   });
 

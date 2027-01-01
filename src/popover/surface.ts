@@ -6,11 +6,11 @@
  *
  *   w-[266px] max-w-[calc(100vw-32px)] overflow-y-auto
  *   rounded-2xl border border-border-button-default
- *   bg-background-primary-default p-2.5 shadow-dropdown
+ *   bg-background-primary-default p-2.5
  *   transition duration-150 ease-out, entering/exiting opacity-0 scale-95 blur-[2px]
  *   origin at the placement side, offset 8 (4 on the select / date pickers)
  *
- * The motion is `FloatingPanel`'s; everything else is resolved here.
+ * FloatingPanel owns motion and the outline. This function sizes and fills it.
  *
  * ── WHY INLINE ───────────────────────────────────────────────────────────────
  *
@@ -58,10 +58,7 @@ export function resolvePopoverSurfaceStyle(
     paddingLeft: padding,
     paddingRight: padding,
     borderRadius: POPOVER_RADIUS,
-    borderWidth: 1,
-    borderColor: palette.border,
     backgroundColor: palette.surface,
-    boxShadow: palette.shadow,
     overflow: 'hidden',
   };
   return style;

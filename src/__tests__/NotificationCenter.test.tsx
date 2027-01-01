@@ -75,10 +75,19 @@ describe('NotificationCenter', () => {
     const { colors } = buildTheme('teal', 'dark');
     const section = resolvedStyle(screen.getByTestId('nc').props.style);
     expect(section.backgroundColor).toBe(colors.backgroundSecondary);
+    expect(section.boxShadow).toBeUndefined();
     expect(section.borderColor).toBe(colors.border);
     expect(resolvedStyle(screen.getByTestId('notification-a').props.style).backgroundColor).toBe(
       'transparent',
     );
+  });
+
+  it('keeps an explicit author shadow on the section', () => {
+    const shadow = '0 4px 8px black';
+    const screen = renderCenter(
+      <NotificationCenter testID="nc" notifications={ITEMS} style={{ boxShadow: shadow }} />,
+    );
+    expect(resolvedStyle(screen.getByTestId('nc').props.style).boxShadow).toBe(shadow);
   });
 
   it('counts unread, names the unread dot, and marks all read', () => {

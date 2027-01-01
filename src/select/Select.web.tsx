@@ -80,10 +80,8 @@ const OPTION = '[data-bloom-select-option]';
 const LIST = '[data-bloom-select-list]';
 
 /**
- * The trigger's interactive states — `hover:bg-background-primary-hover
- * hover:border-border-button-hover` and `focus-visible:ring-2 ring-offset-2
- * ring-border-focus-ring`, on `transition-[background-color,border-color,
- * box-shadow] duration-200 ease`.
+ * The field's outline is the keyboard ring. A box shadow here could be
+ * hidden by an author's inline shadow and is dropped in forced colours.
  *
  * A sheet because inline styles have no `:hover`, and every colour arrives as a
  * `--bloom-select-*` custom property set inline, since the ramp stops exist as no
@@ -97,15 +95,15 @@ const TRIGGER_CSS = `
 ${FIELD} {
   --bloom-select-paint: var(--bloom-select-bg);
   border-color: var(--bloom-select-border);
-  box-shadow: var(--bloom-select-shadow);
-  transition: border-color 200ms ease, box-shadow 200ms ease;
+  transition: border-color 200ms ease;
 }
 *:hover > ${FIELD}:not([data-disabled]) {
   --bloom-select-paint: var(--bloom-select-bg-hover);
   border-color: var(--bloom-select-border-hover);
 }
 *:focus-visible > ${FIELD} {
-  box-shadow: 0 0 0 2px var(--bloom-select-ring-offset), 0 0 0 4px var(--bloom-select-ring), var(--bloom-select-shadow);
+  outline: 2px solid var(--bloom-select-ring);
+  outline-offset: 2px;
 }
 *:has(> ${FIELD}):focus-visible {
   outline: none;
@@ -298,16 +296,10 @@ export function SelectTrigger({
     '--bloom-select-bg-hover': resolveSurfaceTint(t.hoverBackground),
     '--bloom-select-border': t.border,
     '--bloom-select-border-hover': t.hoverBorder,
-    '--bloom-select-shadow': isDisabled ? '0 0 #0000' : t.shadow,
     '--bloom-select-ring': t.ring,
-    '--bloom-select-ring-offset': t.ringOffset,
   };
 
-  // The select trigger — a bordered white field with the xs contact
-  // shadow, `md` 38px / `sm` 28px tall from its padding — as a full pill. The
-  // trigger IS the field. It used to render its children into a bare pressable
-  // with no border, height or background at all, so the select was a line
-  // of text and a chevron floating on the page.
+  // The field owns its resting and hover outlines. Focus is a separate ring.
   const field = (
     <View
       {...({
@@ -322,6 +314,7 @@ export function SelectTrigger({
       ]}
     >
       <SurfacePaint
+        rim={false}
         paintFill="var(--bloom-select-paint)"
         radius={selectTriggerPaintRadius(fieldStyleOverride)}
         transition="background-color 200ms ease"

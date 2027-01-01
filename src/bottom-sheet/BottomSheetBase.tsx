@@ -44,6 +44,7 @@ import type { Timing } from '../motion/timing';
 import { ScrollBar } from '../layout/ScrollBar';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
 import { ScreenScope } from '../layout';
@@ -926,6 +927,7 @@ export const BottomSheetBase = forwardRef(
                   >
                     <SurfacePaint
                       floating
+                      rim={!hasOverlayBorder(flatSurfaceStyle)}
                       fill={paintFill}
                       shape={{ curve: SURFACE_SHAPES.panel.curve }}
                       radius={surfaceRadius}
