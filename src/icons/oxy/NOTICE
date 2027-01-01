@@ -122,7 +122,8 @@ tagupprismm4.fill.svg             tagupprismm4_filled_24.svg
 tagupprismm4.svg                  tagupprismm4_outline_24.svg
 trophypano.fill.svg               trophypano_filled_24.svg
 trophypano.svg                    trophypano_outline_24.svg
-tv.svg                            tv_outline_24.svg
+OxyWatch is Bloom's outline variation of clip_features.fill.svg.
+OxyWatchFill keeps its original filled drawing. Both use watch-shape.ts.
 userfollow.fill.svg               userfollow_filled_24.svg
 users.svg                         users_outline_24.svg
 userspano.fill.svg                userspano_filled_24.svg
