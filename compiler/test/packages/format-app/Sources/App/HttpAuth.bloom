@@ -52,6 +52,16 @@ struct AuthPayload: Codable, Equatable {
   let a: Int
 }
 
+/// A custom credential must reach only the requested endpoint, including after a refresh.
+public func authDirect(_ base: String, _ session: AuthSession, _ path: String) async -> Bool {
+  do {
+    let response = try await authClient(base, session).send(.post, path, text: "private", directOnly: true)
+    return response.isSuccess
+  } catch {
+    return false
+  }
+}
+
 struct AuthAck: Codable, Equatable {
   let ok: String
 }

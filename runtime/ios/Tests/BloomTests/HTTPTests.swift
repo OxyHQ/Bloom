@@ -23,6 +23,22 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
 
 /// `HTTPClient.transport` is global: the suite runs its tests one at a time.
 @Suite(.serialized) struct HTTPTests {
+  @Test func directRequestsPreservePolicyAfterRefresh() async throws {
+    let fake = FakeTransport { request in
+      HTTPReply(status: request.directOnly ? 401 : 200, text: "", headers: [:])
+    }
+    let saved = HTTPClient.transport
+    HTTPClient.transport = fake
+    defer { HTTPClient.transport = saved }
+    let client = HTTPClient(baseURL: BloomURL.parse("https://example.test/")!)
+      .authorizing { _ in "Bearer example" }
+      .whenUnauthorized { true }
+    let answer = try? await client.send(.post, "direct", directOnly: true)
+    #expect(answer == nil)
+    _ = try await client.send(.get, "ordinary")
+    #expect(fake.sent.withLock { $0.map(\.directOnly) } == [true, true, false])
+  }
+
   @Test func buildsRequestsAndDecodes() async throws {
     let fake = FakeTransport { r in
       HTTPReply(status: r.url.contains("missing") ? 404 : 200, text: #"{"id":"u1","name":"Ana"}"#, headers: ["content-type": "application/json"])
