@@ -524,7 +524,8 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     // behind; anywhere else it is drawn in its place, against the surface it sits on, as a feed's ⋯.
     const frame = useLensFrame(
       material === 'lens' || (material === 'surface' && palette.rest.surface === true),
-      style,
+      // Measure the native material host and its press target as one button.
+      fullWidth && !isSquare ? [styles.fullWidth, style] : style,
     );
     // On the lens (its own or an enclosing base's) the engine draws the shadow and rim.
     const onLens = inLensBase || frame.lens;
@@ -624,7 +625,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         height,
         paddingHorizontal: paddingHorizontal ?? geometry.paddingHorizontal,
         ...(grow ? { minWidth: geometry.height } : {}),
-        ...(fullWidth && !isSquare ? { width: '100%' } : {}),
         borderRadius: BUTTON_RADIUS,
         borderWidth: palette.borderWidth,
         borderColor: paint.border,
@@ -660,7 +660,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       isLink,
       wide,
       grow,
-      fullWidth,
       paddingHorizontal,
     ]);
 
@@ -869,6 +868,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
 const SMOOTH = { curve: 'smooth' } as const;
 
 const styles = StyleSheet.create({
+  fullWidth: { width: '100%' },
   content: {
     flexGrow: 1,
     flexShrink: 1,
