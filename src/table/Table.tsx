@@ -309,10 +309,18 @@ export function Table({
             {table}
           </ScrollArea>
           {edges.canScrollStart ? (
-            <ScrollEdgeFade edge="start" testID={testID ? `${testID}-fade-start` : undefined} />
+            <ScrollEdgeFade
+              edge="start"
+              webRtl={edges.webRtl}
+              testID={testID ? `${testID}-fade-start` : undefined}
+            />
           ) : null}
           {edges.canScrollEnd ? (
-            <ScrollEdgeFade edge="end" testID={testID ? `${testID}-fade-end` : undefined} />
+            <ScrollEdgeFade
+              edge="end"
+              webRtl={edges.webRtl}
+              testID={testID ? `${testID}-fade-end` : undefined}
+            />
           ) : null}
         </View>
       ) : (
