@@ -7240,6 +7240,44 @@ html.bl-root-chat > body {
   min-height: 0;
   box-sizing: border-box;
 }
+/* text-align on the heading cannot position the two flex children.
+   Start is logical, including when a short name sits over a wider status. */
+.bl-top-toolbar[data-title-align="start"] .bl-top-toolbar-title-text {
+  align-items: flex-start;
+}
+/* The second line sits in the weakest part of the reading edge. Feather the
+   same surface just under the words, leaving the bar and its controls clear.
+   The name and status still clip their own ellipses. */
+@supports (mask-composite: intersect) {
+  .bl-top-toolbar[data-presentation="floating"]:not(
+      [data-title-appearance="capsule"],
+      [data-title-display="large"],
+      [data-scroll-edge="none"],
+      .bl-media-toolbar
+    )
+    .bl-top-toolbar-title:has(.bl-top-toolbar-title-subtitle[data-open]) {
+    overflow: visible;
+    --bl-title-veil: "";
+  }
+  .bl-top-toolbar-title-text:has(> .bl-top-toolbar-title-subtitle[data-open]) {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+  }
+  .bl-top-toolbar-title-text::before {
+    content: var(--bl-title-veil, none);
+    position: absolute;
+    inset: -12px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--bloom-surface, var(--background));
+    opacity: min(0.9, calc(1.35 * var(--bl-edge-fade-alpha, 0)));
+    --bl-title-fade: transparent, black 16px, black calc(100% - 16px), transparent;
+    mask-image:
+      linear-gradient(to right, var(--bl-title-fade)), linear-gradient(var(--bl-title-fade));
+    mask-composite: intersect;
+  }
+}
 /* A title's second line (`.subtitle`, `top-toolbar.ts`): the name's status or handle in the capsule, under the name (the
    title's text is `.bl-top-toolbar-title-text`, below), the kit's body-2 (13 on 18) in the secondary text (`TopToolbarBase`'s `subtitle`). It opens and closes in height (a grid row from 0 to 1fr, with a fade) and
    keeps its last text while it closes; it is a polite live region. */

@@ -269,6 +269,38 @@ test("a control in the title's place takes its own press: the strip lets the poi
   titled.remove();
 });
 
+test('a leading title aligns both lines without moving a centred identity', () => {
+  const toolbar = m$subtitle(m$titleAlign(TopToolbar('Inbox'), 'start'), '108 messages');
+  const text = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title-text');
+  if (!text) throw new Error('Missing title text');
+  const selector = '.bl-top-toolbar[data-title-align="start"] .bl-top-toolbar-title-text';
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  expect(text.matches(selector)).toBe(true);
+  expect(css.split(selector + ' {')[1]?.split('}')[0]).toContain('align-items: flex-start');
+  m$titleAlign(toolbar, 'center');
+  expect(text.matches(selector)).toBe(false);
+  expect(text.querySelector('.bl-top-toolbar-title-subtitle')?.textContent).toBe('108 messages');
+});
+
+test('a floating status keeps contrast behind its text without covering controls or capsules', () => {
+  const toolbar = m$presentation(m$subtitle(TopToolbar('Inbox'), '108 messages'), 'floating');
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  const selector = css.match(/([^{}]+)\{[^{}]*--bl-title-veil:\s*"";/)?.[1]?.trim();
+  if (!selector) throw new Error('Missing contrast rule for toolbar status');
+  const heading = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title');
+  if (!heading) throw new Error('Missing toolbar heading');
+  expect(heading.matches(selector)).toBe(true);
+  expect(toolbar.querySelector('.bl-top-toolbar-trailing')?.matches(selector)).toBe(false);
+  toolbar.dataset.titleAppearance = 'capsule';
+  expect(heading.matches(selector)).toBe(false);
+  delete toolbar.dataset.titleAppearance;
+  m$scrollEdge(toolbar, 'none');
+  expect(heading.matches(selector)).toBe(false);
+  m$scrollEdge(toolbar, 'auto');
+  m$subtitle(toolbar, undefined);
+  expect(heading.matches(selector)).toBe(false);
+});
+
 test("a subtitle is the title's second line, in the same capsule, and the title keeps its line", async () => {
   const [handle, setHandle] = $signal<string | undefined>('@pepe');
   const bar = m$subtitle(
