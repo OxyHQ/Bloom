@@ -237,7 +237,7 @@ function SwitchTrackSm({
   }, [on, reducedMotion, progress]);
   const thumbStyle = useAnimatedStyle(
     () => ({ transform: [{ translateX: progress.value * 12 }] }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const chip = on ? palette.chipOn : palette.chipOff;
 
@@ -470,7 +470,7 @@ function SegmentedToggle({
   // Segment width + the 4px gap.
   const thumbStyle = useAnimatedStyle(
     () => ({ transform: [{ translateX: progress.value * 36 }] }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   return (

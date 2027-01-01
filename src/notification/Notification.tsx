@@ -3,6 +3,7 @@ import type React from 'react';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { IS_WEB } from '../styles/platform';
 
 import { useTheme } from '../theme/use-theme';
@@ -125,7 +126,6 @@ export function notificationCardStyle(paint: NotificationPaint): WebCssStyle {
     borderWidth: 1,
     borderColor: paint.border,
     backgroundColor: 'transparent',
-    boxShadow: paint.shadow,
   };
 }
 
@@ -209,6 +209,9 @@ function NotificationComponent({
   // reader says its text (not its buttons) when it APPEARS or changes; a card
   // that is on screen from the start — one of a list — is not said as it
   // renders. `aria-live` states the role's politeness so native has it too.
+  const customSurface = StyleSheet.flatten(style);
+  const paintsSurface = customSurface?.backgroundColor === undefined;
+  const materialEdge = paintsSurface && !hasOverlayBorder(customSurface);
   const liveRole = role ?? (status === 'error' ? 'alert' : 'status');
 
   return (
@@ -224,12 +227,18 @@ function NotificationComponent({
         !description && !actions?.length ? { alignItems: 'center' } : null,
         motion.style,
         motion.presenceStyle,
-        IS_WEB && !motion.present ? HIDDEN_STROKE : null,
+        materialEdge || (IS_WEB && !motion.present) ? HIDDEN_STROKE : null,
         style,
       ]}
     >
-      {StyleSheet.flatten(style)?.backgroundColor === undefined ? (
-        <SurfacePaint fill={paint.surface} radius={G.radius - 1} composite />
+      {paintsSurface ? (
+        <SurfacePaint
+          fill={paint.surface}
+          radius={customSurface?.borderRadius ?? (materialEdge ? G.radius : G.radius - 1)}
+          rim={materialEdge}
+          outset={materialEdge ? 1 : 0}
+          composite
+        />
       ) : null}
       {/* Content fades in wrappers of its own, never over a surface material:
           the close button and the actions fade their material through the

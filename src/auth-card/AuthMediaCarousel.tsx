@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { BloomImage } from '../image';
@@ -158,7 +159,7 @@ const Slide = memo(function Slide({
         { scale: scale.value },
       ],
     }),
-    [width, x, depth, rotate, scale, radius],
+    IS_WEB ? [width, x, depth, rotate, scale, radius] : undefined,
   );
 
   const source = typeof slide.source === 'string' ? { uri: slide.source } : slide.source;

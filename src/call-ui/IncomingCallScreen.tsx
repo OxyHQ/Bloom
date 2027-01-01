@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
@@ -72,7 +73,10 @@ function SlideHint({ paint, reduced }: { paint: CallPaint; reduced: boolean }) {
       true,
     );
   }, [reduced, progress]);
-  const style = useAnimatedStyle(() => ({ opacity: 0.35 + progress.value * 0.5 }), [progress]);
+  const style = useAnimatedStyle(
+    () => ({ opacity: 0.35 + progress.value * 0.5 }),
+    IS_WEB ? [progress] : undefined,
+  );
   return (
     <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, style]}>
       {[0, 1, 2].map((i) => (

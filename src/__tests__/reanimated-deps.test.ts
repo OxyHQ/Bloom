@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /**
@@ -17,6 +19,44 @@ import { join } from 'node:path';
 const ROOT = join(__dirname, '..', '..');
 
 describe('reanimated dependency arrays', () => {
+  it('keeps the web captures checked and the native dependency slot empty after an automatic fix', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bloom-mapper-'));
+    const shared = join(dir, 'Card.ts');
+    const web = join(dir, 'Card.web.ts');
+    const source = (deps: string) =>
+      `function useSlide(x, limit) { return useAnimatedStyle(() => ({ left: x.value * limit }), ${deps}); }`;
+    const run = (action: '--check' | '--write', file: string) =>
+      execFileSync('node', ['scripts/reanimated-deps.mjs', action, file], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    try {
+      writeFileSync(shared, source('[x, limit]'));
+      expect(() => run('--check', shared)).toThrow();
+      run('--write', shared);
+      const guarded = readFileSync(shared, 'utf8');
+      expect(guarded).toContain('import { IS_WEB }');
+      expect(guarded).toContain('IS_WEB ? [x, limit] : undefined');
+      expect(run('--check', shared)).toContain('0 problem(s)');
+      expect(run('--write', shared)).toContain('fixed 0 call(s)');
+      expect(readFileSync(shared, 'utf8')).toBe(guarded);
+
+      writeFileSync(shared, guarded.replace('[x, limit]', '[x]'));
+      expect(() => run('--check', shared)).toThrow();
+      run('--write', shared);
+      expect(readFileSync(shared, 'utf8')).toBe(guarded);
+      writeFileSync(shared, guarded.replace(': undefined', ': [x, limit]'));
+      expect(() => run('--check', shared)).toThrow();
+
+      writeFileSync(web, source('[x]'));
+      run('--write', web);
+      expect(readFileSync(web, 'utf8')).toBe(source('[x, limit]'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('every worklet hook lists everything it captures', () => {
     let output = '';
     let failed = false;

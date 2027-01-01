@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { fn } from 'storybook/test';
 import { useColorTokens } from '../theme/color-tokens';
 import { Search } from '../search';
@@ -335,7 +336,7 @@ function ScrollOwnerDemo() {
         scrollY.value = event.contentOffset.y;
       },
     },
-    [scrollY],
+    IS_WEB ? [scrollY] : undefined,
   );
   return (
     <Page>
@@ -438,7 +439,7 @@ export const Playground: StoryObj<typeof PageHeader> = {
       (event) => {
         offset.value = event.contentOffset.y;
       },
-      [offset],
+      IS_WEB ? [offset] : undefined,
     );
     return (
       <View style={{ width: 900, maxWidth: '100%', height: 420 }}>

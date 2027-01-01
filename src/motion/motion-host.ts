@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useState, type ComponentType, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, {
@@ -170,7 +171,7 @@ export function usePressScale(
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(
     () => ({ transform: [...transform, { scale: scale.value }] }),
-    [scale, transform],
+    IS_WEB ? [scale, transform] : undefined,
   );
   return {
     style,

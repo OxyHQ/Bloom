@@ -281,27 +281,31 @@ export const ToastRow = React.memo(
     // their content's own height (`CalculateLayout.cpp`), and which clips like
     // `hidden`; it never scrolls (nothing pans it). The web keeps `hidden`: there
     // `scroll` would draw scrollbars. Gate: `Toaster.test.tsx` (W14).
-    const viewportStyle = useAnimatedStyle(() => {
-      const constrained = naturalHeight !== undefined && visibleHeight.value < naturalHeight - 0.5;
-      return {
-        // maxHeight (not a text transform) clips without squashing typography.
-        maxHeight: constrained ? visibleHeight.value : UNSET,
-        overflow: constrained ? CLIPPING_OVERFLOW : 'visible',
-      };
-    }, [visibleHeight, naturalHeight]);
+    const viewportStyle = useAnimatedStyle(
+      () => {
+        const constrained =
+          naturalHeight !== undefined && visibleHeight.value < naturalHeight - 0.5;
+        return {
+          // maxHeight (not a text transform) clips without squashing typography.
+          maxHeight: constrained ? visibleHeight.value : UNSET,
+          overflow: constrained ? CLIPPING_OVERFLOW : 'visible',
+        };
+      },
+      IS_WEB ? [visibleHeight, naturalHeight] : undefined,
+    );
 
     const stackTransformStyle = useAnimatedStyle(
       () => ({
         transform: [{ translateY: yPosition.value }, { scaleX: stackScaleX.value }],
       }),
-      [yPosition, stackScaleX],
+      IS_WEB ? [yPosition, stackScaleX] : undefined,
     );
 
     const wiggleScale = useSharedValue(1);
     // The wiggle (an attention cue on update) is the row's one shared value.
     const rowStyle = useAnimatedStyle(
       () => ({ transform: [{ scale: wiggleScale.value }] }),
-      [wiggleScale],
+      IS_WEB ? [wiggleScale] : undefined,
     );
 
     const wiggle = React.useCallback(() => {

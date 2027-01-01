@@ -1,7 +1,9 @@
+import { IS_WEB } from '../styles/platform';
 import { HeaderActions } from '../page-header/HeaderActions';
 import { useDialogFooter } from './DialogFooter';
 import type { DialogPresentationLifecycle } from './use-presentation-session';
 import { useDialogFrameScrollReset } from './DialogFrameContent';
+import { splitOverlayStyle } from '../styles/overlay-edge';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef } from 'react';
@@ -221,6 +223,7 @@ export function DialogBottomSheet({
   // `panelStyle` paints the sheet surface (e.g. a brand background). It composes
   // AFTER the BottomSheet's internal background so a host palette wins; the
   // shape (radius, max height) is supplied here and remains overridable.
+  const panel = useMemo(() => splitOverlayStyle([style, panelStyle]), [style, panelStyle]);
   const sheetStyle = useMemo<StyleProp<AnimatedStyle<ViewStyle>>>(() => {
     const maxHeightPercent: `${number}%` = `${Math.round(maxHeightRatio * 100)}%`;
     return [
@@ -230,6 +233,7 @@ export function DialogBottomSheet({
         maxHeight: maxHeightPercent,
       },
       panelStyle,
+      panel.edge,
       // Drives the card's `height` only while a morph is in flight; at rest it
       // resolves to `height: 'auto'` — the sheet's normal content sizing.
       sizing === 'content' ? morphState.panelStyle : undefined,
@@ -239,6 +243,7 @@ export function DialogBottomSheet({
     detached,
     maxHeightRatio,
     panelStyle,
+    panel.edge,
     morphState.panelStyle,
     sizing,
   ]);
@@ -374,8 +379,7 @@ export function DialogBottomSheet({
             // `containerStyle` carries the host's CSS-var theme scope; it wraps
             // the content subtree so descendants read the scoped palette.
             containerStyle,
-            style,
-            panelStyle,
+            panel.body,
           ]}
         >
           {/* The morph layer is its own node INSIDE the container: it has to
@@ -418,7 +422,7 @@ function SafeAreaSpacer({ inset, testID }: { inset: number; testID: string }) {
   const keyboard = useSheetKeyboardHeight();
   const style = useAnimatedStyle(
     () => ({ height: keyboard.value > 0 ? 0 : inset }),
-    [keyboard, inset],
+    IS_WEB ? [keyboard, inset] : undefined,
   );
   return <Animated.View testID={testID} style={style} />;
 }

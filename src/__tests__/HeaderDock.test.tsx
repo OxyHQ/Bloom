@@ -92,6 +92,19 @@ it('publishes inline header geometry but leaves its normal flow space intact', (
   tree.rerender(frame('inline'));
   expect(tree.getByTestId('progress').props.children).toBe(0);
 });
+it('releases and restores a mounted docking strip when its height crosses zero', () => {
+  const tree = render(frame());
+  position.value = 500;
+  for (const height of [38, 1, 0, 0, 38]) {
+    fireEvent(tree.getByTestId('tabs'), 'layout', {
+      nativeEvent: { layout: { width: 390, height, x: 0, y: 300 } },
+    });
+    tree.rerender(frame());
+    tree.rerender(frame());
+    expect(tree.getByTestId('progress').props.children).toBe(height > 0 ? 1 : 0);
+  }
+});
+
 it('clears the dock target when the section unmounts', () => {
   const tree = render(frame());
   position.value = 500;

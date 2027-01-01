@@ -90,17 +90,23 @@ function ModeRow({
       marginLeft: ((collapsedLane - compactSquare) / 2) * progress.value,
       marginRight: ((collapsedLane - compactSquare) / 2) * progress.value,
     }),
-    [progress, compactSquare, collapsedLane],
+    IS_WEB ? [progress, compactSquare, collapsedLane] : undefined,
   );
-  const iconBox = useAnimatedStyle(() => {
-    const side = ROW_HEIGHT + (compactSquare - ROW_HEIGHT) * progress.value;
-    return { width: expandedLane + (compactSquare - expandedLane) * progress.value, height: side };
-  }, [progress, compactSquare, expandedLane, collapsedLane]);
+  const iconBox = useAnimatedStyle(
+    () => {
+      const side = ROW_HEIGHT + (compactSquare - ROW_HEIGHT) * progress.value;
+      return {
+        width: expandedLane + (compactSquare - expandedLane) * progress.value,
+        height: side,
+      };
+    },
+    IS_WEB ? [progress, compactSquare, expandedLane, collapsedLane] : undefined,
+  );
   const glyphStyle = useAnimatedStyle(
     () => ({
       transform: [{ scale: 1 + (compactIcon / 18 - 1) * progress.value }],
     }),
-    [progress, compactIcon],
+    IS_WEB ? [progress, compactIcon] : undefined,
   );
   const rowStyle: WebCssStyle = {
     flexDirection: 'row',
@@ -213,7 +219,7 @@ const SegmentedModeSwitcher: React.FC<SidebarModeSwitcherProps> = ({
       marginRight: inSidebar ? -PADDING * progress.value : 0,
       borderRadius: (ROW_HEIGHT + (compactSquare - ROW_HEIGHT) * progress.value + PADDING * 2) / 2,
     }),
-    [progress, compactSquare, inSidebar],
+    IS_WEB ? [progress, compactSquare, inSidebar] : undefined,
   );
 
   // One scan answers both questions: which row the thumb sits on, and whether
@@ -227,15 +233,18 @@ const SegmentedModeSwitcher: React.FC<SidebarModeSwitcherProps> = ({
       ? index
       : withTiming(index, { duration: SEGMENTED_THUMB_MS, easing: EASE });
   }, [index, reducedMotion, selectedPosition]);
-  const thumbStyle = useAnimatedStyle(() => {
-    const height = ROW_HEIGHT + (compactSquare - ROW_HEIGHT) * progress.value;
-    return {
-      height,
-      left: PADDING + ((collapsedLane - compactSquare) / 2) * progress.value,
-      right: PADDING + ((collapsedLane - compactSquare) / 2) * progress.value,
-      transform: [{ translateY: selectedPosition.value * (height + ROW_GAP) }],
-    };
-  }, [progress, compactSquare, selectedPosition, collapsedLane]);
+  const thumbStyle = useAnimatedStyle(
+    () => {
+      const height = ROW_HEIGHT + (compactSquare - ROW_HEIGHT) * progress.value;
+      return {
+        height,
+        left: PADDING + ((collapsedLane - compactSquare) / 2) * progress.value,
+        right: PADDING + ((collapsedLane - compactSquare) / 2) * progress.value,
+        transform: [{ translateY: selectedPosition.value * (height + ROW_GAP) }],
+      };
+    },
+    IS_WEB ? [progress, compactSquare, selectedPosition, collapsedLane] : undefined,
+  );
 
   return (
     <Animated.View

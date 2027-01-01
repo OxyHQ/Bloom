@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, View, type ViewStyle } from 'react-native';
 import {
@@ -124,24 +125,30 @@ function BoardPresence({
     const timer = setTimeout(() => exit.current(), reduced ? 0 : DURATION);
     return () => clearTimeout(timer);
   }, [present, reduced, retain]);
-  const slotStyle = useAnimatedStyle(() => {
-    const p = Math.min(1, Math.max(0, progress.value));
-    return {
-      height: height.value > 0 ? (height.value + 6) * p : UNSET,
-      paddingBottom: 6 * p,
-    };
-  }, [height, progress]);
+  const slotStyle = useAnimatedStyle(
+    () => {
+      const p = Math.min(1, Math.max(0, progress.value));
+      return {
+        height: height.value > 0 ? (height.value + 6) * p : UNSET,
+        paddingBottom: 6 * p,
+      };
+    },
+    IS_WEB ? [height, progress] : undefined,
+  );
   // The card holds material controls, so on the web it only scales: its fade
   // and un-blur run through the slot's presence, never an opacity or filter
   // above the material. Native fades and blurs the card itself.
-  const paintStyle = useAnimatedStyle<ViewStyle>(() => {
-    const p = Math.min(1, Math.max(0, progress.value));
-    const blur = 6 * (1 - p);
-    return {
-      ...(WEB ? null : { opacity: p, filter: [{ blur }] }),
-      transform: [{ scale: 0.7 + 0.3 * p }],
-    } satisfies ViewStyle;
-  }, [progress]);
+  const paintStyle = useAnimatedStyle<ViewStyle>(
+    () => {
+      const p = Math.min(1, Math.max(0, progress.value));
+      const blur = 6 * (1 - p);
+      return {
+        ...(WEB ? null : { opacity: p, filter: [{ blur }] }),
+        transform: [{ scale: 0.7 + 0.3 * p }],
+      } satisfies ViewStyle;
+    },
+    IS_WEB ? [progress] : undefined,
+  );
   const entered = useEnteredPresence(true);
   const presence = present && (initial || reduced || entered) ? 1 : 0;
   const presenceMs = reduced ? 0 : DURATION;

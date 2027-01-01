@@ -178,7 +178,10 @@ function MessageBubbleComponent({
       withTiming(0, { duration: FLASH_FADE_MS }),
     );
   }, [highlighted, reducedMotion, flash]);
-  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }), [flash]);
+  const flashStyle = useAnimatedStyle(
+    () => ({ opacity: flash.value }),
+    IS_WEB ? [flash] : undefined,
+  );
 
   const lastPress = useRef(0);
   const handlePress = (): void => {

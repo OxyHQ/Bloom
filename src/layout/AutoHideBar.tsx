@@ -145,25 +145,31 @@ export function useAutoHideBar({
     return () => node.removeEventListener('transitionend', ended);
   }, [room]);
 
-  const geometryStyle = useAnimatedStyle(() => {
-    const g = autoHideBarGeometry(barProgress.value, height, strip);
-    return { transform: [{ translateY: g.controlsTranslateY }, { scale: g.controlsScale }] };
-  }, [barProgress, height, strip]);
-  const bandStyle = useAnimatedStyle(() => {
-    const g = autoHideBarGeometry(barProgress.value, height, strip);
-    return { transform: [{ translateY: g.bandTranslateY }, { scaleY: g.bandScaleY }] };
-  }, [barProgress, height, strip]);
+  const geometryStyle = useAnimatedStyle(
+    () => {
+      const g = autoHideBarGeometry(barProgress.value, height, strip);
+      return { transform: [{ translateY: g.controlsTranslateY }, { scale: g.controlsScale }] };
+    },
+    IS_WEB ? [barProgress, height, strip] : undefined,
+  );
+  const bandStyle = useAnimatedStyle(
+    () => {
+      const g = autoHideBarGeometry(barProgress.value, height, strip);
+      return { transform: [{ translateY: g.bandTranslateY }, { scaleY: g.bandScaleY }] };
+    },
+    IS_WEB ? [barProgress, height, strip] : undefined,
+  );
   const controlsFade = useAnimatedStyle(
     () => ({ opacity: interpolateStops(CONTROLS_OPACITY, fade.value) }),
-    [fade],
+    IS_WEB ? [fade] : undefined,
   );
   const summaryFade = useAnimatedStyle(
     () => ({ opacity: interpolateStops(SUMMARY_OPACITY, fade.value) }),
-    [fade],
+    IS_WEB ? [fade] : undefined,
   );
   const bodyStyle = useAnimatedStyle(
     () => ({ top: bodyTop.value, transform: [{ translateY: bodyOffset.value }] }),
-    [bodyTop, bodyOffset],
+    IS_WEB ? [bodyTop, bodyOffset] : undefined,
   );
 
   // Web: target values and the transitions that reach them.

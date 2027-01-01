@@ -64,4 +64,8 @@ it('reads no palette while closed', () => {
 it('reads it once the bubble opens', () => {
   act(() => root.render(tooltips(1, true)));
   expect(paletteReads).toHaveBeenCalled();
+  const bubble = document.querySelector<HTMLElement>('[data-bloom-tooltip]')!;
+  expect(bubble.style.getPropertyValue('--bloom-surface-highlight-filter')).toBe('none');
+  expect(bubble.style.getPropertyValue('--bloom-surface-hairline')).toBe('transparent');
+  expect(bubble.style.boxShadow).toBe('');
 });

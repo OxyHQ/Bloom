@@ -220,7 +220,7 @@ function RotatingIcon({
   }, [active, degrees, reducedMotion, rotation]);
   const animatedStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <Animated.View style={[ICON_BOX, animatedStyle]} aria-hidden>
@@ -248,7 +248,10 @@ function BarFill({
       ? percent
       : withTiming(percent, { duration: BAR_MS, easing: EASE_OUT });
   }, [percent, reducedMotion, width]);
-  const animatedStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }), [width]);
+  const animatedStyle = useAnimatedStyle(
+    () => ({ width: `${width.value}%` }),
+    IS_WEB ? [width] : undefined,
+  );
   return (
     <Animated.View
       testID={testID}

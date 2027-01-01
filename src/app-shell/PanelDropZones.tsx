@@ -270,7 +270,7 @@ function DropZone({
       height: height.value,
       transform: [{ translateX: x.value }, { translateY: y.value }],
     }),
-    [x, y, width, height],
+    IS_WEB ? [x, y, width, height] : undefined,
   );
   const active = stage === 'active';
   const accent = resolveAccentColors(theme.colors, 'primary', 'subtle');

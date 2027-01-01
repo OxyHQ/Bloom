@@ -745,7 +745,7 @@ function SegmentedThumb({
       width: width.value,
       transform: [{ translateX: x.value }],
     }),
-    [x, width],
+    IS_WEB ? [x, width] : undefined,
   );
   return (
     <Animated.View pointerEvents="none" style={[base, animatedStyle]}>

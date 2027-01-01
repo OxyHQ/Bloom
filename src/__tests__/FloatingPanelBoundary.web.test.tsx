@@ -64,14 +64,20 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function Fixture({ boundary }: { boundary: 'panel' | 'narrow' | null }) {
+function Fixture({
+  boundary,
+  panel,
+}: {
+  boundary: 'panel' | 'narrow' | null;
+  panel?: Pick<React.ComponentProps<typeof PopoverContent>, 'material' | 'style'>;
+}) {
   const panelRef = useRef<HTMLDivElement>(null);
   const body = (
     <Popover open onOpenChange={() => {}}>
       <PopoverTrigger asChild>
         <Button>Open</Button>
       </PopoverTrigger>
-      <PopoverContent label="Menu" align="end">
+      <PopoverContent label="Menu" align="end" {...panel}>
         <Button>Item</Button>
       </PopoverContent>
     </Popover>
@@ -110,4 +116,35 @@ describe('FloatingPanel inside a panel', () => {
   it('falls back to the viewport when the panel is too narrow for it', () => {
     expect(surfaceLeft('narrow')).toBe(440);
   });
+});
+
+it('paints a single popover edge and preserves flat and explicit styles', () => {
+  function draw(panel?: React.ComponentProps<typeof Fixture>['panel']) {
+    act(() =>
+      root.render(
+        <BloomThemeProvider mode="light" increaseContrast>
+          <Fixture boundary={null} panel={panel} />
+        </BloomThemeProvider>,
+      ),
+    );
+    return document.querySelector<HTMLElement>('[role="dialog"]')!;
+  }
+  const material = draw();
+  const edge = (host: HTMLElement) => host.style.getPropertyValue('--bloom-surface-hairline');
+  expect(getComputedStyle(material).borderTopColor).toBe('rgba(0, 0, 0, 0)');
+  expect(material.style.boxShadow).toBe('');
+  expect(edge(material)).toMatch(/^rgb/);
+
+  const custom = draw({
+    style: { borderColor: '#4f6a35', borderWidth: 2, boxShadow: '0 3px 4px black' },
+  });
+  expect(getComputedStyle(custom).borderTopWidth).toBe('2px');
+  expect(custom.style.boxShadow).toContain('3px');
+  expect(edge(custom)).toBe('transparent');
+
+  const flat = draw({ material: 'flat' });
+  expect(getComputedStyle(flat).borderTopWidth).toBe('1px');
+  expect(getComputedStyle(flat).borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(flat.style.boxShadow).toBe('');
+  expect(flat.hasAttribute('data-bloom-floating-surface')).toBe(false);
 });

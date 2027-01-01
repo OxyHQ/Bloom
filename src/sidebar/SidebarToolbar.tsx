@@ -89,15 +89,18 @@ export function SidebarToolbar({ actions = [], search, style, testID }: SidebarT
             ? '100%'
             : `${100 / slots}%`,
     }),
-    [width, collapsedWidth, slots, progress],
+    IS_WEB ? [width, collapsedWidth, slots, progress] : undefined,
   );
-  const actionsStyle = useAnimatedStyle(() => {
-    const hidden = actionsProgress.value;
-    return {
-      opacity: 1 - hidden,
-      transform: [{ translateX: (rtl ? -8 : 8) * hidden }, { scale: 1 - 0.05 * hidden }],
-    };
-  }, [actionsProgress, rtl]);
+  const actionsStyle = useAnimatedStyle(
+    () => {
+      const hidden = actionsProgress.value;
+      return {
+        opacity: 1 - hidden,
+        transform: [{ translateX: (rtl ? -8 : 8) * hidden }, { scale: 1 - 0.05 * hidden }],
+      };
+    },
+    IS_WEB ? [actionsProgress, rtl] : undefined,
+  );
   const label = search.accessibilityLabel ?? common.search;
   return (
     <View

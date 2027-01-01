@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { fn } from 'storybook/test';
 import { useArgs } from 'storybook/preview-api';
 import { View, TextInput, Text } from 'react-native';
@@ -146,7 +147,10 @@ function DockedEditorDemo({ deferred = false }: { deferred?: boolean }) {
   const [value, setValue] = useState('search');
   const [held, setHeld] = useState('');
   const editorHeight = useSharedValue(44);
-  const editorStyle = useAnimatedStyle(() => ({ height: editorHeight.value }), [editorHeight]);
+  const editorStyle = useAnimatedStyle(
+    () => ({ height: editorHeight.value }),
+    IS_WEB ? [editorHeight] : undefined,
+  );
   const [compact, setCompact] = useState(false);
   return (
     <View style={{ width: '100%', maxWidth: 560, height: 700, justifyContent: 'flex-end' }}>

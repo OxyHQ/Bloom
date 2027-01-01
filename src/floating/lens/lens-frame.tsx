@@ -21,8 +21,7 @@ import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../../theme/use-theme';
 import { useSurfaceFillForSnapshot, useSurfaceSnapshot } from '../../styles/surface-levels';
-import { LENS_FROST } from './lens-frost';
-import { LENS_FILL_TINT } from './lens-tint';
+import { lensControlConfig } from './lens-tint';
 import { useInFloatingRegion, useLensAvailable } from './lens-material';
 import { getNativeLens } from './native-lens';
 
@@ -131,6 +130,7 @@ export function useLensFrame(wanted: boolean, style: StyleProp<ViewStyle>): Lens
 export interface LensLook {
   /** `#rrggbb` or `rgb(...)`, a solid control's fill; omitted, the lens stays neutral. */
   tint?: string;
+  opaqueTint?: boolean;
   /** The corner radius in dp; omitted, the shape is a capsule. */
   radius?: number;
   /** How far the press and the drag deform the lens, a multiplier of the engine's own (1). */
@@ -160,18 +160,25 @@ interface LensButtonHostProps extends LensLook {
 }
 
 /** The lens base around a control its frame put on the lens (`withLens`). */
-function LensButtonHost({ tint, radius, jelly, floating, style, children }: LensButtonHostProps) {
+function LensButtonHost({
+  tint,
+  opaqueTint,
+  radius,
+  jelly,
+  floating,
+  style,
+  children,
+}: LensButtonHostProps) {
   const theme = useTheme();
   const inFloatingRegion = useInFloatingRegion();
   const backing = useSurfaceFillForSnapshot(theme, useSurfaceSnapshot());
   // The same lens keeps the same config, so a render that changes nothing sends the engine nothing.
   const config = useMemo(
     () => ({
-      blur: LENS_FROST.control,
-      ...(tint ? { tintColor: tint, tintOpacity: LENS_FILL_TINT } : null),
+      ...lensControlConfig(theme, tint, opaqueTint),
       ...(jelly === undefined ? null : { jelly }),
     }),
-    [tint, jelly],
+    [theme, tint, opaqueTint, jelly],
   );
   const native = getNativeLens();
   if (!native) return children;

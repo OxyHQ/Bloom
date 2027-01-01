@@ -2172,6 +2172,20 @@
         "default": "./lib/commonjs/video-playback/index.js"
       }
     },
+    "./audio-player": {
+      "react-native": {
+        "types": "./lib/typescript/module/audio-player/index.d.ts",
+        "default": "./src/audio-player/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/audio-player/index.d.ts",
+        "default": "./lib/module/audio-player/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/audio-player/index.d.ts",
+        "default": "./lib/commonjs/audio-player/index.js"
+      }
+    },
     "./preferences": {
       "react-native": {
         "types": "./lib/typescript/module/preferences/index.d.ts",
@@ -4898,6 +4912,9 @@
       ],
       "video-playback": [
         "./lib/typescript/module/video-playback/index.d.ts"
+      ],
+      "audio-player": [
+        "./lib/typescript/module/audio-player/index.d.ts"
       ],
       "preferences": [
         "./lib/typescript/module/preferences/index.d.ts"

@@ -7,6 +7,7 @@ import {
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { parseRgba } from '../theme/color-utils';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import {
   surfacePresenceVars,
   useEnteredPresence,
@@ -48,7 +49,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
  * A profile hover card, built from Bloom's existing component vocabulary:
  *
  *   panel    the floating menu surface (`menu-palette.ts`): radius 16, 1px
- *            border/button/default, background/primary, `shadow-dropdown`;
+ *            one outline, background/primary;
  *            286 wide, p15 — 256 of inner width (`USER_HOVER_CARD_CONTENT_WIDTH`)
  *   cover    optional, full-bleed 88 tall, clipped to the panel's inner radius
  *            (15), background/tertiary under the image (the ai-profile card)
@@ -205,14 +206,14 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
   const palette = useMemo(() => resolveUserHoverCardPalette(theme), [theme]);
   const resolver = useImageResolver();
   // Inside a `HoverCardContent` (or `AvatarGroup`'s hover card) the floating
-  // panel already IS the surface — border, background, shadow, inset — and runs
+  // panel already IS the surface — border, background, inset — and runs
   // the same entrance and an exit. Drawing them again would put a card inside a
   // card and play the entrance twice.
   const bare = useInsideHoverCardSurface();
   const parentFill = useSurfaceFill();
   const parentLevel = useSurfaceLevelValue();
-  const background =
-    StyleSheet.flatten(style)?.backgroundColor ?? (bare ? undefined : palette.surface);
+  const customSurface = StyleSheet.flatten(style);
+  const background = customSurface?.backgroundColor ?? (bare ? undefined : palette.surface);
   const publishedFill =
     typeof background === 'string' && background !== 'transparent' && parseRgba(background)?.a !== 0
       ? resolveSurfaceMaterial({ fill: background, parentFill, paint: !bare }).publishedFill
@@ -227,6 +228,7 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
       : resolver?.(cover, coverVariant)
     : undefined;
 
+  const materialEdge = !!publishedFill && !hasOverlayBorder(customSurface);
   const cardStyle: WebCssStyle = bare
     ? { width: USER_HOVER_CARD_CONTENT_WIDTH, maxWidth: '100%', overflow: 'visible' }
     : {
@@ -238,11 +240,11 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
         borderRadius: RADIUS,
         borderWidth: 1,
         backgroundColor: palette.surface,
-        boxShadow: IS_WEB && !entrance.presence ? 'none' : palette.shadow,
-        borderColor: IS_WEB && !entrance.presence ? 'transparent' : palette.border,
+        borderColor:
+          materialEdge || (IS_WEB && !entrance.presence) ? 'transparent' : palette.border,
         ...(IS_WEB
           ? {
-              transitionProperty: 'box-shadow, border-color',
+              transitionProperty: 'border-color',
               transitionDuration: `${entrance.duration}ms`,
               transitionTimingFunction: MENU_CSS_EASING,
             }
@@ -257,7 +259,9 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
     bare || !publishedFill ? null : (
       <SurfacePaint
         fill={background as string}
-        radius={StyleSheet.flatten(style)?.borderRadius ?? RADIUS}
+        radius={customSurface?.borderRadius ?? RADIUS}
+        rim={materialEdge}
+        outset={materialEdge ? 1 : 0}
       />
     );
 

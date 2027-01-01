@@ -30,6 +30,7 @@ import { resolveLabelColors } from '../theme/label-colors';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { DESKTOP_TEXT_STYLES } from '../typography/desktop-scale';
 import { TYPE_SCALE } from '../typography/scale';
+import { contrastRatio } from '../styles/color-contrast';
 import { resolvedStyle } from './support/rendered-style';
 
 const DESKTOP_WINDOW: PlatformSurfaceAdapter = {
@@ -94,6 +95,15 @@ describe('desktop menu density', () => {
 });
 
 describe('desktop menu palette', () => {
+  it.each(['light', 'dark'] as const)(
+    'keeps the single field outline legible in %s high contrast',
+    (mode) => {
+      const { trigger } = resolveMenuPalette(buildTheme('teal', mode), false, true);
+      expect(contrastRatio(trigger.border, trigger.background)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(trigger.hoverBorder, trigger.hoverBackground)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it('highlights with the accent and uses the label levels and the clear shadow', () => {
     const palette = resolveMenuPalette(theme, true);
     const labels = resolveLabelColors(theme);
@@ -214,7 +224,7 @@ describe('desktop menu rows', () => {
 });
 
 describe('desktop menu panel', () => {
-  it('has a 10px corner, 5px padding, the clear shadow and a 120px floor', () => {
+  it('has a 10px corner, 5px padding, no shadow and a 120px floor', () => {
     const screen = render(
       <PlatformSurfaceProvider value={DESKTOP_WINDOW}>
         <BloomThemeProvider mode="light" colorPreset="teal" surfaces="tinted">
@@ -229,8 +239,9 @@ describe('desktop menu panel', () => {
       borderRadius: 10,
       padding: 5,
       minWidth: 120,
-      boxShadow: DESKTOP_MENU_SHADOW.light,
+      borderColor: 'transparent',
     });
+    expect(panel.boxShadow).toBeUndefined();
   });
 
   it('keeps its 16px corner and 266px floor off a desktop platform', () => {
@@ -242,6 +253,7 @@ describe('desktop menu panel', () => {
     const panel = screen.UNSAFE_root.findAll(
       (node) => typeof node.type === 'string' && resolvedStyle(node.props.style).opacity === 1,
     ).map((node) => resolvedStyle(node.props.style))[0]!;
-    expect(panel).toMatchObject({ borderRadius: 16, minWidth: 266, boxShadow: MENU_SHADOW.light });
+    expect(panel).toMatchObject({ borderRadius: 16, minWidth: 266, borderColor: 'transparent' });
+    expect(panel.boxShadow).toBeUndefined();
   });
 });

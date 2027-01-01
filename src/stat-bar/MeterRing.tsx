@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Platform, Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
@@ -45,7 +46,7 @@ function SharedArc({
     () => ({
       strokeDashoffset: circumference * (1 - Math.min(1, Math.max(0, progress.value))),
     }),
-    [progress, circumference],
+    IS_WEB ? [progress, circumference] : undefined,
   );
   return (
     <AnimatedCircle

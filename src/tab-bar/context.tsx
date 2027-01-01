@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { MOTION_RECIPES } from '../motion/recipes';
 /**
  * Ported from expo-glass-tabs v0.1.1 — src/minimize-context.tsx
@@ -122,7 +123,7 @@ export function useMinimizeOnScroll<
         }
       },
     },
-    [state, previousY],
+    IS_WEB ? [state, previousY] : undefined,
   );
 
   // Reanimated owns this composition, so both handlers stay on the UI thread

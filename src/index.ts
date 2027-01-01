@@ -230,6 +230,7 @@ export * from './appearance';
 export * from './screen';
 export * from './canvas';
 export * from './video-playback';
+export * from './audio-player';
 export * from './preferences';
 export * from './bottom-bar';
 export * from './tab-pager';

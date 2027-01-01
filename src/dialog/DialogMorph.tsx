@@ -582,35 +582,44 @@ export function useDialogMorph({
     [calibrate, settle],
   );
 
-  const panelStyle = useAnimatedStyle<ViewStyle>(() => {
-    // Height: the in-flight animation while pinned, else the RESTING size — the
-    // active frame's `declaredHeight` when it has one (survives a placement swap),
-    // else natural (`'auto'`).
-    const resolvedHeight: ViewStyle['height'] =
-      pinned.value === 1 ? height.value : declaredHeight.value > 0 ? declaredHeight.value : 'auto';
-    // Width only varies on a placement that HAS a `maxWidth` (the centered card).
-    // A full-bleed placement (bottom sheet, `maxWidth === undefined`) is never
-    // width-capped — only height matters there. On the centered card the width is
-    // the in-flight animation while pinned, else the frame's declared width (which
-    // survives a placement swap), else the surface `maxWidth`.
-    if (maxWidth === undefined) return { height: resolvedHeight };
-    const resolvedMaxWidth =
-      widthPinned.value === 1
-        ? width.value
-        : declaredMaxWidth.value > 0
-          ? declaredMaxWidth.value
-          : maxWidth;
-    return { height: resolvedHeight, maxWidth: resolvedMaxWidth };
-    // RN-Web has no worklets babel plugin: every shared value the mapper READS
-    // must be listed here or it runs once and freezes at the first frame.
-  }, [pinned, height, declaredHeight, widthPinned, width, declaredMaxWidth, maxWidth]);
+  const panelStyle = useAnimatedStyle<ViewStyle>(
+    () => {
+      // Height: the in-flight animation while pinned, else the RESTING size — the
+      // active frame's `declaredHeight` when it has one (survives a placement swap),
+      // else natural (`'auto'`).
+      const resolvedHeight: ViewStyle['height'] =
+        pinned.value === 1
+          ? height.value
+          : declaredHeight.value > 0
+            ? declaredHeight.value
+            : 'auto';
+      // Width only varies on a placement that HAS a `maxWidth` (the centered card).
+      // A full-bleed placement (bottom sheet, `maxWidth === undefined`) is never
+      // width-capped — only height matters there. On the centered card the width is
+      // the in-flight animation while pinned, else the frame's declared width (which
+      // survives a placement swap), else the surface `maxWidth`.
+      if (maxWidth === undefined) return { height: resolvedHeight };
+      const resolvedMaxWidth =
+        widthPinned.value === 1
+          ? width.value
+          : declaredMaxWidth.value > 0
+            ? declaredMaxWidth.value
+            : maxWidth;
+      return { height: resolvedHeight, maxWidth: resolvedMaxWidth };
+      // RN-Web has no worklets babel plugin: every shared value the mapper READS
+      // must be listed here or it runs once and freezes at the first frame.
+    },
+    IS_WEB
+      ? [pinned, height, declaredHeight, widthPinned, width, declaredMaxWidth, maxWidth]
+      : undefined,
+  );
 
   const contentStyle = useAnimatedStyle<ViewStyle>(
     () => ({
       ...(IS_WEB ? null : { opacity: fade.value }),
       transform: [{ translateX: travel.value }],
     }),
-    [fade, travel],
+    IS_WEB ? [fade, travel] : undefined,
   );
   useEffect(
     () => () => {

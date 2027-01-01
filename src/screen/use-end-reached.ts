@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useCallback, useEffect, useRef } from 'react';
 import type { LayoutChangeEvent } from 'react-native';
 import { runOnJS, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -93,7 +94,7 @@ export function useEndReached(onEndReached: (() => void) | undefined, threshold:
         if (step.fire) runOnJS(report)();
       },
     },
-    [enabled, threshold, sentFor, offset, report],
+    IS_WEB ? [enabled, threshold, sentFor, offset, report] : undefined,
   );
 
   const onLayout = useCallback(

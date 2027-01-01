@@ -62,31 +62,31 @@ export function StatusRing({
       opacity: complete.value,
       transform: [{ scale: 0.8 + complete.value * 0.2 }],
     }),
-    [complete],
+    IS_WEB ? [complete] : undefined,
   );
   const spinnerStyle = useAnimatedStyle(
     () => ({
       opacity: loading.value,
       transform: [{ scale: 0.8 + loading.value * 0.2 }],
     }),
-    [loading],
+    IS_WEB ? [loading] : undefined,
   );
   const brandStyle = useAnimatedStyle(
     () => ({
       opacity: brand.value,
       transform: [{ scale: 0.75 + brand.value * 0.25 }],
     }),
-    [brand],
+    IS_WEB ? [brand] : undefined,
   );
   const errorStyle = useAnimatedStyle(
     () => ({ opacity: error.value, transform: [{ scale: 0.8 + error.value * 0.2 }] }),
-    [error],
+    IS_WEB ? [error] : undefined,
   );
   const backgroundStyle = useAnimatedStyle(
     () => ({
       opacity: IS_WEB ? 1 : 1 - brand.value,
     }),
-    [brand],
+    IS_WEB ? [brand] : undefined,
   );
   return (
     <View

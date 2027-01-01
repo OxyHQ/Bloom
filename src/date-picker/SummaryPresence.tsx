@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { useEffect, useRef, useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
@@ -57,7 +58,7 @@ export function SummaryPresence({
       opacity: Math.min(1, Math.max(0, progress.value)),
       transform: [{ translateY: (1 - progress.value) * OFFSET }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   if (!mounted) return null;

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { type LayoutChangeEvent, View } from 'react-native';
 import Animated, {
@@ -106,7 +107,7 @@ function LivePulse({ color, ringColor }: { color: string; ringColor: string }) {
   }, [reduced, pulse]);
   const halo = useAnimatedStyle(
     () => ({ opacity: 0.45 * (1 - pulse.value), transform: [{ scale: 1 + pulse.value * 1.8 }] }),
-    [pulse],
+    IS_WEB ? [pulse] : undefined,
   );
   return (
     <View

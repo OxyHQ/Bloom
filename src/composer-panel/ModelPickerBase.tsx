@@ -99,7 +99,7 @@ function TurningChevron({ degrees, color }: { degrees: number; color: string }) 
   }, [degrees, reducedMotion, rotation]);
   const style = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <Animated.View style={[{ width: 18, height: 18, flexShrink: 0 }, style]}>
@@ -169,7 +169,7 @@ function BlurInLevel({ level, palette }: { level: string; palette: ComposerPalet
         ? { filter: progress.value >= 1 ? 'none' : `blur(${4 * (1 - progress.value)}px)` }
         : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   return (
     <Animated.View style={style}>

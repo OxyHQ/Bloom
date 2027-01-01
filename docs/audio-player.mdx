@@ -1,0 +1,85 @@
+---
+title: Audio Player
+description: A compact player for a bottom bar or an inline preview with shared playback ownership.
+order: 62
+---
+
+# Audio Player
+
+`MiniPlayer` draws the current track and controls on the host surface. The app
+owns the transport, queue and placement. A bottom bar can keep one player alive
+as screens change.
+
+```tsx
+import { MiniPlayer } from '@oxy.so/bloom/audio-player';
+
+<MiniPlayer
+  title={track.title}
+  subtitle={track.artist}
+  artwork={track.artworkUrl}
+  playing={playing}
+  onExpand={openPlayer}
+  onPlayPause={togglePlayback}
+  onNext={playNext}
+/>
+```
+
+Omit `onExpand` to show static metadata. Omit `onNext` when there is no
+queue. The artwork and two lines of text have their own target when expandable.
+Play and next stay separate. Supply `playLabel`, `pauseLabel` or `nextLabel`
+to override the localized actions.
+
+## Short previews
+
+Use `layout="inline"` for one line, a leading play disc and one keyboard stop.
+An optional `onLongPress` can offer a shortcut to an adjacent edit button.
+A second tap cancels a loading or playing preview. The next tap starts a fresh
+clip. `useAudioPreview` allocates the player only when the listener presses play.
+
+```tsx
+import {
+  createPlaybackSession,
+  MiniPlayer,
+  useAudioPreview,
+  type AudioPreviewOptions,
+} from '@oxy.so/bloom/audio-player';
+
+export const session = createPlaybackSession();
+
+function Preview({ title, url, start }: {
+  title: string;
+  url?: string;
+  start: AudioPreviewOptions['start'];
+}) {
+  const preview = useAudioPreview(url, { session, start });
+  return (
+    <MiniPlayer
+      layout="inline"
+      title={title}
+      playing={preview.isPlaying}
+      loading={preview.isLoading}
+      disabled={!url}
+      onPlayPause={preview.toggle}
+    />
+  );
+}
+```
+
+The app's `start(source, update)` starts playback in the press handler and
+returns a function that detaches listeners, stops playback and releases the
+player. Call `update` with `'loading'`, `'playing'`, `'paused'`, `'ended'` or
+`{ error }`. Ending, pausing, failing, changing the source or unmounting
+releases the preview. `stop()` also stops an active preview when a sheet closes.
+Pass `onError` to report failures. A stale event cannot revive a disposed clip.
+
+## Share audio with video
+
+Create one session per app. On explicit play or unmute, a video can call
+`const release = session.claim(owner, pauseVideo)` with a stable owner object.
+The previous player yields immediately. Call `release()` on pause, end or
+unmount. An old disposer leaves newer playback alone.
+
+An autoplaying tile can check `session.hasOther(owner)` and stay muted while
+another player is active. `session.subscribe(listener)` returns an unsubscribe
+function. Check ownership again from the listener. Only explicit gestures
+should claim playback.

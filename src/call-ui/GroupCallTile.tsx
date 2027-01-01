@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -52,7 +53,7 @@ function SpeakingRing({ color, radius }: { color: string; radius: number }) {
     );
   }, [reduced, pulse]);
 
-  const style = useAnimatedStyle(() => ({ opacity: pulse.value }), [pulse]);
+  const style = useAnimatedStyle(() => ({ opacity: pulse.value }), IS_WEB ? [pulse] : undefined);
 
   return (
     <Animated.View

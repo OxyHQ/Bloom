@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   View,
   type LayoutChangeEvent,
@@ -8,6 +8,8 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { useIsRtl } from '../hooks/use-is-rtl';
+import { IS_WEB } from '../styles/platform';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { useSvgIdPrefix } from '../styles/svg-id';
 
@@ -21,6 +23,10 @@ export interface ScrollEdgeMaskProps extends ViewProps {
 }
 
 export interface HorizontalScrollEdges {
+  /** The browser's scroll origin is the right edge, with negative offsets. */
+  webRtl: boolean;
+  /** Scroll offset that centres a physical content x, once the strip is measured. */
+  offsetForCenter: (x: number) => number | undefined;
   /** More content hides past the leading edge. */
   canScrollStart: boolean;
   /** More content hides past the trailing edge. */
@@ -36,8 +42,23 @@ export interface HorizontalScrollEdges {
  * and render a `ScrollEdgeFade` per side the flags name.
  */
 export function useHorizontalScrollEdges(): HorizontalScrollEdges {
+  const webRtl = useIsRtl() && IS_WEB;
   const metrics = useRef({ offset: 0, viewport: 0, content: 0 });
   const [edges, setEdges] = useState({ start: false, end: false });
+
+  // A trigger's x is measured from the left of its parent in either direction.
+  // Only the browser's scroll origin moves when the document switches to RTL.
+  const offsetForCenter = useCallback(
+    (x: number) => {
+      const { viewport, content } = metrics.current;
+      if (viewport <= 0 || (webRtl && content <= 0)) return undefined;
+      const centred = x - viewport / 2;
+      if (!webRtl) return Math.max(0, centred);
+      const range = Math.max(0, content - viewport);
+      return Math.min(0, Math.max(0, centred) - range);
+    },
+    [webRtl],
+  );
 
   const update = useCallback(() => {
     const { offset, viewport, content } = metrics.current;
@@ -53,13 +74,17 @@ export function useHorizontalScrollEdges(): HorizontalScrollEdges {
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
       metrics.current = {
-        offset: contentOffset.x,
+        offset: webRtl ? -contentOffset.x : contentOffset.x,
         viewport: layoutMeasurement.width,
-        content: contentSize.width,
+        // RNW's scrollWidth includes a moving indicator's temporary overshoot.
+        // The content box is stable, even if the last scroll event arrives
+        // while that animation is still springing into place.
+        content:
+          IS_WEB && metrics.current.content > 0 ? metrics.current.content : contentSize.width,
       };
       update();
     },
-    [update],
+    [update, webRtl],
   );
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -77,6 +102,8 @@ export function useHorizontalScrollEdges(): HorizontalScrollEdges {
   );
 
   return {
+    webRtl,
+    offsetForCenter,
     canScrollStart: edges.start,
     canScrollEnd: edges.end,
     onScroll,
@@ -91,10 +118,18 @@ export function useHorizontalScrollEdges(): HorizontalScrollEdges {
  * fill, so it matches a page, a card or a dialog without the caller naming one.
  * Inert to pointers; put it in a `position: relative` host beside the scroller.
  */
-export function ScrollEdgeFade({ edge, testID }: { edge: 'start' | 'end'; testID?: string }) {
+export function ScrollEdgeFade({
+  edge,
+  webRtl,
+  testID,
+}: {
+  edge: 'start' | 'end';
+  webRtl: boolean;
+  testID?: string;
+}) {
   const fill = useSurfaceFill();
   const id = `${useSvgIdPrefix('bloom-scroll-edge-fade')}gradient`;
-  const atStart = edge === 'start';
+  const atLeft = (edge === 'start') !== webRtl;
   return (
     <View
       pointerEvents="none"
@@ -104,12 +139,12 @@ export function ScrollEdgeFade({ edge, testID }: { edge: 'start' | 'end'; testID
         top: 0,
         bottom: 0,
         width: SCROLL_EDGE_FADE_WIDTH,
-        ...(atStart ? { left: 0 } : { right: 0 }),
+        ...(atLeft ? { left: 0 } : { right: 0 }),
       }}
     >
       <Svg width="100%" height="100%">
         <Defs>
-          <LinearGradient id={id} x1={atStart ? '0' : '1'} y1="0" x2={atStart ? '1' : '0'} y2="0">
+          <LinearGradient id={id} x1={atLeft ? '0' : '1'} y1="0" x2={atLeft ? '1' : '0'} y2="0">
             <Stop offset="0" stopColor={fill} stopOpacity={1} />
             <Stop offset="1" stopColor={fill} stopOpacity={0} />
           </LinearGradient>

@@ -102,7 +102,7 @@ export function RevealLine({
         ? { filter: progress.value >= 1 ? 'none' : `blur(${6 * (1 - progress.value)}px)` }
         : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
@@ -132,7 +132,10 @@ export function RevealFade({
     }
     progress.value = withDelay(delay, withTiming(1, { duration: 400, easing: FADE_EASE }));
   }, []);
-  const animated = useAnimatedStyle(() => ({ opacity: progress.value }), [progress]);
+  const animated = useAnimatedStyle(
+    () => ({ opacity: progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   return (
     <Animated.View testID={testID} style={[style, animated]}>
       {children}

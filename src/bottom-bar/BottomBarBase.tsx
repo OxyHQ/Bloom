@@ -161,14 +161,17 @@ export function BottomBarBase({
       : undefined;
   // Folding frees the horizontal lane before the editor descends into it.
   // Both phases are reversible projections of the same scroll signal.
-  const navigationProgress = useDerivedValue(() => {
-    const amount = reducedMotion ? Number(progress.value > 0.01) : progress.value;
-    return dock
-      ? selected
-        ? Math.min(1, Math.max(0, amount / DOCK_NAVIGATION_PHASE))
-        : 0
-      : amount;
-  }, [dock, reducedMotion, progress, selected]);
+  const navigationProgress = useDerivedValue(
+    () => {
+      const amount = reducedMotion ? Number(progress.value > 0.01) : progress.value;
+      return dock
+        ? selected
+          ? Math.min(1, Math.max(0, amount / DOCK_NAVIGATION_PHASE))
+          : 0
+        : amount;
+    },
+    IS_WEB ? [dock, reducedMotion, progress, selected] : undefined,
+  );
   const hideAction =
     actionBehavior === 'hide' && items.length > 0 && !(adaptiveAction && searchActive);
   const [actionHidden, setActionHidden] = useState(() => hideAction && progress.value > 0.01);
@@ -215,7 +218,7 @@ export function BottomBarBase({
     (hidden, previous) => {
       if (hidden !== previous) runOnJS(setActionHidden)(hidden);
     },
-    [hideAction, progress, setActionHidden],
+    IS_WEB ? [hideAction, progress, setActionHidden] : undefined,
   );
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -245,7 +248,7 @@ export function BottomBarBase({
     (hidden, previous) => {
       if (hidden !== previous) runOnJS(setBarHidden)(hidden);
     },
-    [hide, yielded, setBarHidden],
+    IS_WEB ? [hide, yielded, setBarHidden] : undefined,
   );
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -302,26 +305,29 @@ export function BottomBarBase({
             'clamp',
           ),
     }),
-    [progress, reducedMotion, dock, footprint, navigationPresence],
+    IS_WEB ? [progress, reducedMotion, dock, footprint, navigationPresence] : undefined,
   );
   // Not `items.length` in the mapper: a worklet copies `items` whole to the UI
   // runtime, icon elements and all (`worklet-captures.test.ts`).
   const hasItems = items.length > 0;
   const fallbackNavigationWidth = navigationStyle.width;
-  const dockNavigationStyle = useAnimatedStyle(() => {
-    const amount = navigationProgress.value;
-    return {
-      width: !dock
-        ? fallbackNavigationWidth
-        : IS_WEB
-          ? (`calc(${(1 - amount) * 100}% + ${amount * MINIMIZED_HEIGHT - (1 - amount) * inset * 2}px)` as `${number}%`)
-          : amount === 0
-            ? UNSET
-            : Math.max(MINIMIZED_HEIGHT, rowWidth - inset * 2) * (1 - amount) +
-              MINIMIZED_HEIGHT * amount,
-      alignSelf: dock ? ('flex-end' as const) : ('auto' as const),
-    };
-  }, [dock, navigationProgress, rowWidth, inset, fallbackNavigationWidth]);
+  const dockNavigationStyle = useAnimatedStyle(
+    () => {
+      const amount = navigationProgress.value;
+      return {
+        width: !dock
+          ? fallbackNavigationWidth
+          : IS_WEB
+            ? (`calc(${(1 - amount) * 100}% + ${amount * MINIMIZED_HEIGHT - (1 - amount) * inset * 2}px)` as `${number}%`)
+            : amount === 0
+              ? UNSET
+              : Math.max(MINIMIZED_HEIGHT, rowWidth - inset * 2) * (1 - amount) +
+                MINIMIZED_HEIGHT * amount,
+        alignSelf: dock ? ('flex-end' as const) : ('auto' as const),
+      };
+    },
+    IS_WEB ? [dock, navigationProgress, rowWidth, inset, fallbackNavigationWidth] : undefined,
+  );
   const minimumNavigationWidth = items.length * 44 + ROW_PAD_H * 2;
   const navigationMinimumStyle = useAnimatedStyle(
     () => ({
@@ -330,7 +336,7 @@ export function BottomBarBase({
           MINIMIZED_HEIGHT * navigationProgress.value
         : minimumNavigationWidth,
     }),
-    [dock, minimumNavigationWidth, navigationProgress],
+    IS_WEB ? [dock, minimumNavigationWidth, navigationProgress] : undefined,
   );
   const actionMeasurement = useBorderBoxSize(({ width, height }) => {
     if (!dock) {
@@ -344,94 +350,102 @@ export function BottomBarBase({
   const searchShiftX =
     (rtl ? -1 : 1) * Math.max(0, (rowWidth - inset * 2 - navigationWidth - actionSpace) / 2);
   const searchShiftY = (EXPANDED_HEIGHT + actionHeight) / 2 + 10;
-  const actionStyle = useAnimatedStyle(() => {
-    if (dock) {
-      const amount = selected
+  const actionStyle = useAnimatedStyle(
+    () => {
+      if (dock) {
+        const amount = selected
+          ? Math.min(1, Math.max(0, reducedMotion ? Number(progress.value > 0.01) : progress.value))
+          : 0;
+        return {
+          width: 'auto' as const,
+          opacity: 1,
+          marginInlineStart: IS_WEB
+            ? cssLength(
+                `calc(var(--bloom-dock-navigation-presence) * ${(MINIMIZED_HEIGHT + 10) * navigationProgress.value}px)`,
+              )
+            : (MINIMIZED_HEIGHT + 10) * navigationProgress.value * navigationPresence.value,
+          transform: [
+            {
+              translateY: IS_WEB
+                ? (`calc(var(--bloom-dock-navigation-presence) * ${(EXPANDED_HEIGHT + 10) * Math.min(1, Math.max(0, (amount - DOCK_NAVIGATION_PHASE) / (1 - DOCK_NAVIGATION_PHASE)))}px)` as `${number}%`)
+                : (EXPANDED_HEIGHT + 10) *
+                  navigationPresence.value *
+                  Math.min(
+                    1,
+                    Math.max(0, (amount - DOCK_NAVIGATION_PHASE) / (1 - DOCK_NAVIGATION_PHASE)),
+                  ),
+            },
+          ],
+        };
+      }
+      const amount = hideAction
         ? Math.min(1, Math.max(0, reducedMotion ? Number(progress.value > 0.01) : progress.value))
         : 0;
       return {
-        width: 'auto' as const,
-        opacity: 1,
-        marginInlineStart: IS_WEB
-          ? cssLength(
-              `calc(var(--bloom-dock-navigation-presence) * ${(MINIMIZED_HEIGHT + 10) * navigationProgress.value}px)`,
-            )
-          : (MINIMIZED_HEIGHT + 10) * navigationProgress.value * navigationPresence.value,
+        width: fillAction
+          ? ('auto' as const)
+          : actionWidth == null
+            ? UNSET
+            : actionWidth * (1 - amount),
+        // Logical, and the CSS name rather than RN's `marginStart`: reanimated's
+        // web writer hands a mapper's result to RNW's `createReactDOMStyle`,
+        // which never rewrites `marginStart`, so the browser would drop it.
+        marginInlineStart: hasItems && !above ? 10 * (1 - amount) : 0,
+        opacity: 1 - amount,
         transform: [
+          { scale: 1 - amount * 0.15 },
           {
-            translateY: IS_WEB
-              ? (`calc(var(--bloom-dock-navigation-presence) * ${(EXPANDED_HEIGHT + 10) * Math.min(1, Math.max(0, (amount - DOCK_NAVIGATION_PHASE) / (1 - DOCK_NAVIGATION_PHASE)))}px)` as `${number}%`)
-              : (EXPANDED_HEIGHT + 10) *
-                navigationPresence.value *
-                Math.min(
-                  1,
-                  Math.max(0, (amount - DOCK_NAVIGATION_PHASE) / (1 - DOCK_NAVIGATION_PHASE)),
-                ),
+            translateX: adaptiveAction
+              ? IS_WEB
+                ? (`calc((var(--bloom-bottom-search-lift) - ${searchActive ? 1 : 0}) * ${searchShiftX}px)` as `${number}%`)
+                : (searchLift.value - (searchActive ? 1 : 0)) * searchShiftX
+              : 0,
+          },
+          {
+            translateY: adaptiveAction
+              ? IS_WEB
+                ? (`calc((${searchActive ? 1 : 0} - var(--bloom-bottom-search-lift)) * ${searchShiftY}px)` as `${number}%`)
+                : ((searchActive ? 1 : 0) - searchLift.value) * searchShiftY
+              : 0,
           },
         ],
       };
-    }
-    const amount = hideAction
-      ? Math.min(1, Math.max(0, reducedMotion ? Number(progress.value > 0.01) : progress.value))
-      : 0;
-    return {
-      width: fillAction
-        ? ('auto' as const)
-        : actionWidth == null
-          ? UNSET
-          : actionWidth * (1 - amount),
-      // Logical, and the CSS name rather than RN's `marginStart`: reanimated's
-      // web writer hands a mapper's result to RNW's `createReactDOMStyle`,
-      // which never rewrites `marginStart`, so the browser would drop it.
-      marginInlineStart: hasItems && !above ? 10 * (1 - amount) : 0,
-      opacity: 1 - amount,
-      transform: [
-        { scale: 1 - amount * 0.15 },
-        {
-          translateX: adaptiveAction
-            ? IS_WEB
-              ? (`calc((var(--bloom-bottom-search-lift) - ${searchActive ? 1 : 0}) * ${searchShiftX}px)` as `${number}%`)
-              : (searchLift.value - (searchActive ? 1 : 0)) * searchShiftX
-            : 0,
-        },
-        {
-          translateY: adaptiveAction
-            ? IS_WEB
-              ? (`calc((${searchActive ? 1 : 0} - var(--bloom-bottom-search-lift)) * ${searchShiftY}px)` as `${number}%`)
-              : ((searchActive ? 1 : 0) - searchLift.value) * searchShiftY
-            : 0,
-        },
-      ],
-    };
-  }, [
-    progress,
-    hideAction,
-    reducedMotion,
-    actionWidth,
-    fillAction,
-    adaptiveAction,
-    searchActive,
-    searchLift,
-    searchShiftX,
-    searchShiftY,
-    hasItems,
-    above,
-    dock,
-    navigationPresence,
-    navigationProgress,
-    selected,
-  ]);
-  const presenceStyle = useAnimatedStyle(() => {
-    const amount = Math.max(
-      yielded.value,
-      Math.min(1, Math.max(0, reducedMotion ? Number(hide.value > 0.5) : hide.value)),
-    );
-    // The whole footprint, so a gone bar leaves no sliver above the edge.
-    return {
-      opacity: 1 - amount,
-      transform: [{ translateY: amount * (dock ? naturalFootprint.value : bottom + footprint) }],
-    };
-  }, [hide, yielded, reducedMotion, bottom, footprint, dock, naturalFootprint]);
+    },
+    IS_WEB
+      ? [
+          progress,
+          hideAction,
+          reducedMotion,
+          actionWidth,
+          fillAction,
+          adaptiveAction,
+          searchActive,
+          searchLift,
+          searchShiftX,
+          searchShiftY,
+          hasItems,
+          above,
+          dock,
+          navigationPresence,
+          navigationProgress,
+          selected,
+        ]
+      : undefined,
+  );
+  const presenceStyle = useAnimatedStyle(
+    () => {
+      const amount = Math.max(
+        yielded.value,
+        Math.min(1, Math.max(0, reducedMotion ? Number(hide.value > 0.5) : hide.value)),
+      );
+      // The whole footprint, so a gone bar leaves no sliver above the edge.
+      return {
+        opacity: 1 - amount,
+        transform: [{ translateY: amount * (dock ? naturalFootprint.value : bottom + footprint) }],
+      };
+    },
+    IS_WEB ? [hide, yielded, reducedMotion, bottom, footprint, dock, naturalFootprint] : undefined,
+  );
   // Only explicitly editable actions survive the native keyboard. Existing
   // intrinsic actions retain their previous keyboard dismissal behavior.
   const retainsEditor = dock || (action != null && actionSizing !== 'intrinsic');

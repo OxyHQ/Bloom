@@ -1,5 +1,6 @@
 import { IS_WEB } from '../styles/platform';
 import { surfaceFillOn } from '../styles/surface-levels';
+import { neutralControlTint } from '../surface/material-tokens';
 import { resolveSurfaceFill, resolveSurfaceTint } from '../surface/shared';
 import { isValidElement, type ReactNode } from 'react';
 
@@ -203,6 +204,8 @@ export interface ButtonStatePaint {
   /** Solid fill, or the gradient's top colour when `gradient` is set. */
   background: string;
   surface?: boolean;
+  /** Controls with a semantic pair keep that pair intact under the outline. */
+  opaqueTint?: boolean;
   gradient: ButtonGradient | null;
   border: string;
   foreground: string;
@@ -448,6 +451,7 @@ export function resolveCanonicalButtonPalette(
   }
   const surface = appearance !== 'plain';
   const neutral = tone === 'neutral' && !colors;
+  const solid = appearance === 'solid' && !neutral && !colors;
   const tint =
     appearance === 'outline' && !colors
       ? resolveBloomColors(c, tone, 'subtle').background
@@ -457,25 +461,30 @@ export function resolveCanonicalButtonPalette(
   const neutralHover = neutralFill ? surfaceFillOn(theme, neutralBase) : c.backgroundSecondary;
   const neutralActive = neutralFill ? surfaceFillOn(theme, neutralHover) : c.backgroundTertiary;
   const semanticAlpha = colors ? (parseRgba(tint)?.a ?? 1) : 1;
+  const background = (state: 0 | 1 | 2): string => {
+    if (!surface) {
+      if (state === 0) return 'transparent';
+      return colors && tint !== 'transparent' && semanticAlpha > 0
+        ? pair.background
+        : resolveBloomColors(c, tone, 'subtle').background;
+    }
+    // Keep the semantic pair together. A second veil would break the contrast of the label.
+    if (solid) return state === 0 ? tint : mixColors(tint, '#000000', state * 0.04);
+    if (neutral) {
+      if (state === 0) return IS_WEB ? neutralControlTint(theme) : neutralBase;
+      return resolveSurfaceTint(state === 1 ? neutralHover : neutralActive);
+    }
+    if (state === 0) return resolveSurfaceTint(colors ? tint : fill);
+    return resolveSurfaceTint(
+      withAlpha(
+        mixColors(fill, state === 1 ? '#ffffff' : '#000000', state === 1 ? 0.06 : 0.08),
+        semanticAlpha,
+      ),
+    );
+  };
   const paint = (state: 0 | 1 | 2): ButtonStatePaint => ({
-    background: !surface
-      ? state
-        ? colors && tint !== 'transparent' && semanticAlpha > 0
-          ? pair.background
-          : resolveBloomColors(c, tone, 'subtle').background
-        : 'transparent'
-      : resolveSurfaceTint(
-          neutral
-            ? [neutralBase, neutralHover, neutralActive][state]!
-            : state === 0
-              ? colors
-                ? tint
-                : fill
-              : withAlpha(
-                  mixColors(fill, state === 1 ? '#ffffff' : '#000000', state === 1 ? 0.06 : 0.08),
-                  semanticAlpha,
-                ),
-        ),
+    background: background(state),
+    opaqueTint: solid,
     foreground: neutral
       ? appearance === 'plain' && state === 0
         ? c.textSecondary

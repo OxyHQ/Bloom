@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
@@ -32,7 +33,7 @@ const WaveBar = memo(function WaveBar({
 }) {
   const animated = useAnimatedStyle(
     () => ({ height: rest + span * (eased.value[index] ?? 0) }),
-    [eased, index, rest, span],
+    IS_WEB ? [eased, index, rest, span] : undefined,
   );
   return (
     <Animated.View

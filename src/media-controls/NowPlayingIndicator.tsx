@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -73,7 +74,7 @@ function Bar({
 
   const animated = useAnimatedStyle(
     () => ({ height: Math.max(width, fraction.value * size) }),
-    [fraction, width, size],
+    IS_WEB ? [fraction, width, size] : undefined,
   );
 
   return (

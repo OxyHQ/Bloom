@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -76,7 +77,7 @@ function PreviewAvatar({
         { scale: 0.5 + 0.5 * progress.value },
       ],
     }),
-    [progress, hidden, x, y],
+    IS_WEB ? [progress, hidden, x, y] : undefined,
   );
   return (
     <AnimatedView

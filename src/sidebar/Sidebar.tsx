@@ -363,7 +363,10 @@ const SidebarPanel: React.FC<SidebarProps> = ({
       : withTiming(target, { duration: morphDuration, easing: EASE_IN_OUT });
   }, [collapsed, reducedMotion, progress, morphDuration]);
 
-  const searchGapStyle = useAnimatedStyle(() => ({ gap: 8 * (1 - progress.value) }), [progress]);
+  const searchGapStyle = useAnimatedStyle(
+    () => ({ gap: 8 * (1 - progress.value) }),
+    IS_WEB ? [progress] : undefined,
+  );
 
   // `fluid` fills its container while expanded; the morph needs a number, so
   // the last expanded width is measured. The collapsed end is the size's own.
@@ -392,19 +395,27 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   );
   const expandedPadding = contentPadding ?? metrics.padding;
   const collapsedPadding = metrics.collapsedPaddingX;
-  const panelStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    return {
-      width:
-        fluid && p === 0
-          ? '100%'
-          : expandedWidth.value + (collapsedWidth - expandedWidth.value) * p,
-    };
-  }, [progress, expandedWidth, fluid, collapsedWidth, expandedPadding, collapsedPadding]);
-  const scrollInsets = useAnimatedStyle(() => {
-    const padding = expandedPadding + (collapsedPadding - expandedPadding) * progress.value;
-    return { paddingLeft: padding, paddingRight: padding };
-  }, [progress, expandedPadding, collapsedPadding]);
+  const panelStyle = useAnimatedStyle(
+    () => {
+      const p = progress.value;
+      return {
+        width:
+          fluid && p === 0
+            ? '100%'
+            : expandedWidth.value + (collapsedWidth - expandedWidth.value) * p,
+      };
+    },
+    IS_WEB
+      ? [progress, expandedWidth, fluid, collapsedWidth, expandedPadding, collapsedPadding]
+      : undefined,
+  );
+  const scrollInsets = useAnimatedStyle(
+    () => {
+      const padding = expandedPadding + (collapsedPadding - expandedPadding) * progress.value;
+      return { paddingLeft: padding, paddingRight: padding };
+    },
+    IS_WEB ? [progress, expandedPadding, collapsedPadding] : undefined,
+  );
   // The content's measured height, read only by the morph's worklet: a shared
   // value, so a measure updates the style on the UI thread without re-rendering
   // the sidebar or rebuilding the worklet. 0 until the first layout.
@@ -420,45 +431,56 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   // copy. The mapper reads only whether there is one (`worklet-captures.test.ts`).
   const treeShown = hasSections;
   const hasHeader = header != null || toolbar != null;
-  const contentMorph = useAnimatedStyle(() => {
-    const measured = contentHeight.value;
-    return {
-      height: measured > 0 ? measured * (1 - progress.value) : collapsed ? 0 : UNSET,
-      ...(IS_WEB ? null : { opacity: 1 - progress.value }),
-      marginTop: treeShown || hasHeader ? 0 : 24 * (1 - progress.value),
-    };
-  }, [contentHeight, collapsed, progress, treeShown, hasHeader]);
+  const contentMorph = useAnimatedStyle(
+    () => {
+      const measured = contentHeight.value;
+      return {
+        height: measured > 0 ? measured * (1 - progress.value) : collapsed ? 0 : UNSET,
+        ...(IS_WEB ? null : { opacity: 1 - progress.value }),
+        marginTop: treeShown || hasHeader ? 0 : 24 * (1 - progress.value),
+      };
+    },
+    IS_WEB ? [contentHeight, collapsed, progress, treeShown, hasHeader] : undefined,
+  );
   const contentBorder =
     contentPadding == null ? 0 : surface === 'card' ? 2 : surface === 'docked' ? 1 : 0;
   const contentWidth = useAnimatedStyle(
     () => ({ width: expandedWidth.value - expandedPadding * 2 - contentBorder }),
-    [expandedWidth, expandedPadding, contentBorder],
+    IS_WEB ? [expandedWidth, expandedPadding, contentBorder] : undefined,
   );
-  const navInset = useAnimatedStyle(() => {
-    const inset = expandedInset * (1 - progress.value);
-    return { paddingLeft: inset, paddingRight: inset };
-  }, [progress, expandedInset]);
-  const searchInset = useAnimatedStyle(() => {
-    const start = metrics.row.padding + expandedInset;
-    const end = metrics.row.padding;
-    const padding = start + (end - start) * progress.value;
-    return {
-      paddingLeft: padding,
-      paddingRight: padding,
-      marginLeft: ((collapsedLane - metrics.row.square) / 2) * progress.value,
-      marginRight: ((collapsedLane - metrics.row.square) / 2) * progress.value,
-    };
-  }, [
-    progress,
-    metrics.row.square,
-    metrics.row.padding,
-    metrics.row.icon,
-    expandedInset,
-    collapsedLane,
-  ]);
+  const navInset = useAnimatedStyle(
+    () => {
+      const inset = expandedInset * (1 - progress.value);
+      return { paddingLeft: inset, paddingRight: inset };
+    },
+    IS_WEB ? [progress, expandedInset] : undefined,
+  );
+  const searchInset = useAnimatedStyle(
+    () => {
+      const start = metrics.row.padding + expandedInset;
+      const end = metrics.row.padding;
+      const padding = start + (end - start) * progress.value;
+      return {
+        paddingLeft: padding,
+        paddingRight: padding,
+        marginLeft: ((collapsedLane - metrics.row.square) / 2) * progress.value,
+        marginRight: ((collapsedLane - metrics.row.square) / 2) * progress.value,
+      };
+    },
+    IS_WEB
+      ? [
+          progress,
+          metrics.row.square,
+          metrics.row.padding,
+          metrics.row.icon,
+          expandedInset,
+          collapsedLane,
+        ]
+      : undefined,
+  );
   const sideBarIconStyle = useAnimatedStyle(
     () => ({ transform: [{ scaleX: dir * (2 * progress.value - 1) }] }),
-    [progress, dir],
+    IS_WEB ? [progress, dir] : undefined,
   );
 
   // The identity at the top: the account by default, the team when it leads
@@ -492,7 +514,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
       height:
         expandedHeaderHeight + (collapsedHeaderHeight - expandedHeaderHeight) * progress.value,
     }),
-    [progress, expandedHeaderHeight, collapsedHeaderHeight],
+    IS_WEB ? [progress, expandedHeaderHeight, collapsedHeaderHeight] : undefined,
   );
   const headerIdentityGeometry = useAnimatedStyle(
     () => ({
@@ -501,45 +523,53 @@ const SidebarPanel: React.FC<SidebarProps> = ({
         ? (headerButtonSize + (hasLogo ? 8 : 0) + (compactModes ? 36 : 0)) * (1 - progress.value)
         : 0,
     }),
-    [progress, morphingHeader, hasLogo, headerButtonSize, compactModes],
+    IS_WEB ? [progress, morphingHeader, hasLogo, headerButtonSize, compactModes] : undefined,
   );
-  const headerControlGeometry = useAnimatedStyle(() => {
-    if (!morphingHeader) {
+  const headerControlGeometry = useAnimatedStyle(
+    () => {
+      if (!morphingHeader) {
+        return {
+          insetInlineStart: 0,
+          width: headerControlWidth,
+          top: 0,
+          transform: [{ translateX: 0 }],
+        };
+      }
+      const p = progress.value;
       return {
-        insetInlineStart: 0,
-        width: headerControlWidth,
-        top: 0,
-        transform: [{ translateX: 0 }],
+        insetInlineStart: `${100 * (1 - p)}%` as `${number}%`,
+        width: headerButtonSize + (collapsedLane - headerButtonSize) * p,
+        top: hasLogo
+          ? expandedControlTop + (collapsedHeaderHeight - headerButtonSize - expandedControlTop) * p
+          : 0,
+        transform: [{ translateX: dir * -headerButtonSize * (1 - p) }],
       };
-    }
-    const p = progress.value;
-    return {
-      insetInlineStart: `${100 * (1 - p)}%` as `${number}%`,
-      width: headerButtonSize + (collapsedLane - headerButtonSize) * p,
-      top: hasLogo
-        ? expandedControlTop + (collapsedHeaderHeight - headerButtonSize - expandedControlTop) * p
-        : 0,
-      transform: [{ translateX: dir * -headerButtonSize * (1 - p) }],
-    };
-  }, [
-    progress,
-    morphingHeader,
-    headerControlWidth,
-    headerButtonSize,
-    hasLogo,
-    expandedControlTop,
-    collapsedHeaderHeight,
-    collapsedLane,
-    dir,
-  ]);
-  const themeGeometry = useAnimatedStyle(() => ({ height: 40 - 4 * progress.value }), [progress]);
+    },
+    IS_WEB
+      ? [
+          progress,
+          morphingHeader,
+          headerControlWidth,
+          headerButtonSize,
+          hasLogo,
+          expandedControlTop,
+          collapsedHeaderHeight,
+          collapsedLane,
+          dir,
+        ]
+      : undefined,
+  );
+  const themeGeometry = useAnimatedStyle(
+    () => ({ height: 40 - 4 * progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   const themeExpandedStyle = useAnimatedStyle(
     () => (IS_WEB ? {} : { opacity: 1 - progress.value }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const themeCollapsedStyle = useAnimatedStyle(
     () => (IS_WEB ? {} : { opacity: progress.value }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const contentFade = useMorphPresence(!collapsed);
   const themeExpandedFade = useMorphPresence(!collapsed);

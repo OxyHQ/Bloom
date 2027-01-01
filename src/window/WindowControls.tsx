@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import { useState } from 'react';
 import { Pressable, type PressableProps, View } from 'react-native';
@@ -73,7 +74,10 @@ function WindowControl({
   const reducedMotion = usePrefersReducedMotion();
   const scale = useSharedValue(1);
   // `scale` in the deps: web without the worklets plugin does not track reads.
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), [scale]);
+  const pressStyle = useAnimatedStyle(
+    () => ({ transform: [{ scale: scale.value }] }),
+    IS_WEB ? [scale] : undefined,
+  );
   return (
     <AnimatedPressable
       // The first click on an inactive window's bubble acts, as a Mac's do.

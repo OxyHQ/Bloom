@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useCallback } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps } from 'react-native';
 import {
@@ -54,7 +55,7 @@ export function useAnimatedScrollMetricsBinding<
         if (reportsScroll) runOnJS(reportScroll)(event);
       },
     },
-    [metrics, reportsScroll, reportScroll],
+    IS_WEB ? [metrics, reportsScroll, reportScroll] : undefined,
   );
   const onScroll = useComposedEventHandler([ownHandler, handler]);
   return { ...measurements, onScroll };

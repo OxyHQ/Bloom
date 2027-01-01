@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -138,7 +139,7 @@ function AmbientLayer({
       opacity: opacity.value,
       transform: [{ scale: scale.value }],
     }),
-    [opacity, scale],
+    IS_WEB ? [opacity, scale] : undefined,
   );
 
   return (

@@ -192,3 +192,31 @@ it('gives a portaled flex screen one bounded viewport and preserves its focused 
     expect(panel.querySelectorAll('[data-bloom-scroll-area]')).toHaveLength(1);
   }
 });
+
+describe('Dialog.web outline ownership', () => {
+  it.each(['center', 'end'] as const)(
+    'uses the material edge on %s and keeps authored edges and shadows',
+    (placement) => {
+      const draw = (style?: React.ComponentProps<typeof Dialog>['style']) => (
+        <Dialog open placement={placement} style={style} testID="panel">
+          <span>Body</span>
+        </Dialog>
+      );
+      function mount(ui: React.ReactElement) {
+        act(() => root.render(<BloomThemeProvider fonts={false}>{ui}</BloomThemeProvider>));
+        flush();
+      }
+      mount(draw());
+      const panel = document.querySelector<HTMLElement>('[data-testid="panel"]')!;
+      const layer = () => panel.querySelector<HTMLElement>('[data-bloom-surface-paint]')!;
+      expect(panel.style.boxShadow).toBe('');
+      expect(layer().style.getPropertyValue('--bloom-surface-hairline')).not.toBe('transparent');
+      if (placement === 'center')
+        expect(getComputedStyle(panel).borderTopColor).toBe('rgba(0, 0, 0, 0)');
+      mount(draw({ borderWidth: 2, borderColor: '#123456', boxShadow: '0 3px 5px black' }));
+      expect(panel.style.boxShadow).toContain('3px');
+      expect(getComputedStyle(panel).borderTopWidth).toBe('2px');
+      expect(layer().style.getPropertyValue('--bloom-surface-hairline')).toBe('transparent');
+    },
+  );
+});

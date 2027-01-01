@@ -84,13 +84,13 @@ export function SwipeToReply({
 
   const rowStyle = useAnimatedStyle(
     () => ({ transform: [{ translateX: translate.value }] }),
-    [translate],
+    IS_WEB ? [translate] : undefined,
   );
   const glyphStyle = useAnimatedStyle(
     () => ({
       opacity: Math.min(1, Math.abs(translate.value) / THRESHOLD),
     }),
-    [translate],
+    IS_WEB ? [translate] : undefined,
   );
 
   if (!enabled) return <View style={style}>{children}</View>;

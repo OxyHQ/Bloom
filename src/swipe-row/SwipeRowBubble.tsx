@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { Pressable } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -41,29 +42,38 @@ export function SwipeRowBubble({
   const sign = side === 'left' ? 1 : -1;
   // Native mapper subscriptions do not traverse a captured function's closure.
   // Share the derived shape so both styles subscribe to every drag update.
-  const geometry = useDerivedValue(() => {
-    return bubbleGeometry(
-      Math.max(0, sign * translateX.value),
-      count * actionWidth,
-      rowWidth.value,
-      count,
-      index,
-      primary,
-    );
-  }, [actionWidth, count, index, primary, rowWidth, sign, translateX]);
-  const style = useAnimatedStyle(() => {
-    const shape = geometry.value;
-    return {
-      width: shape.width,
-      marginLeft: index === 0 ? shape.gap : 0,
-      marginRight: shape.gap,
-      transform: [{ scaleY: shape.scaleY }],
-    };
-  }, [geometry, index]);
-  const labelStyle = useAnimatedStyle(() => {
-    const width = Math.max(0, Math.min(96, geometry.value.width - 64));
-    return { width, opacity: Math.min(1, width / 32) };
-  }, [geometry]);
+  const geometry = useDerivedValue(
+    () => {
+      return bubbleGeometry(
+        Math.max(0, sign * translateX.value),
+        count * actionWidth,
+        rowWidth.value,
+        count,
+        index,
+        primary,
+      );
+    },
+    IS_WEB ? [actionWidth, count, index, primary, rowWidth, sign, translateX] : undefined,
+  );
+  const style = useAnimatedStyle(
+    () => {
+      const shape = geometry.value;
+      return {
+        width: shape.width,
+        marginLeft: index === 0 ? shape.gap : 0,
+        marginRight: shape.gap,
+        transform: [{ scaleY: shape.scaleY }],
+      };
+    },
+    IS_WEB ? [geometry, index] : undefined,
+  );
+  const labelStyle = useAnimatedStyle(
+    () => {
+      const width = Math.max(0, Math.min(96, geometry.value.width - 64));
+      return { width, opacity: Math.min(1, width / 32) };
+    },
+    IS_WEB ? [geometry] : undefined,
+  );
   const Icon = action.icon;
   return (
     <Animated.View

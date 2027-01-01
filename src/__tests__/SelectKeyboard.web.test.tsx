@@ -141,6 +141,21 @@ function openWith(key: string) {
 }
 
 describe('Select (web) — keyboard', () => {
+  it('keeps a focus outline independent of a supplied field shadow', () => {
+    mount(
+      <Select value="cherry">
+        <SelectTrigger testID="fruit" label="Fruit" fieldStyle={{ boxShadow: '0 3px 4px black' }}>
+          <SelectValue placeholder="Fruit" />
+        </SelectTrigger>
+      </Select>,
+    );
+    act(() => trigger().focus());
+    const field = trigger().querySelector<HTMLElement>('[data-bloom-select-field]')!;
+    expect(field.style.boxShadow).toContain('3px');
+    expect(getComputedStyle(field).outlineOffset).toBe('2px');
+    expect(getComputedStyle(field).outline).toContain('2px solid');
+  });
+
   it.each(['Enter', ' '])('opening with %j focuses the chosen option', (key) => {
     mount(<Fruit initial="cherry" />);
     openWith(key);

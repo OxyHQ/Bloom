@@ -58,6 +58,8 @@ export interface AppShellPanelDefinition extends Omit<AppShellPanelProps, 'child
   headerActions?: ReactNode;
   /** Panel footer composed below the route Screen bottom bar, measured and pinned by that Screen. */
   bottomBar?: ReactNode;
+  /** Float a fading panel footer over scrollable content. Defaults to inset. */
+  bottomBarPlacement?: 'inset' | 'overlay';
   /** Horizontal document layout: follows the page until its bottom fits, then sticks. */
   sticky?: boolean;
   /** Space to keep below the panel for a fixed shell control. */

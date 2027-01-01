@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   type ComponentRef,
   useEffect,
@@ -81,19 +82,22 @@ function FlyingAvatar({
     return () => cancelAnimation(progress);
   }, [progress, reduced, delay, duration, ease, onArrive, key]);
 
-  const animated = useAnimatedStyle(() => {
-    const point = avatarFlightPoint(from, target, progress.value, arc);
-    const t = progress.value * progress.value * (3 - 2 * progress.value);
-    return {
-      transform: [
-        { translateX: point.x },
-        { translateY: point.y },
-        { scaleX: point.width / from.width },
-        { scaleY: point.height / from.height },
-      ],
-      opacity: merge && t >= MERGE_FADE_FROM ? Math.max(0, (1 - t) / (1 - MERGE_FADE_FROM)) : 1,
-    };
-  }, [from, target, progress, arc, merge]);
+  const animated = useAnimatedStyle(
+    () => {
+      const point = avatarFlightPoint(from, target, progress.value, arc);
+      const t = progress.value * progress.value * (3 - 2 * progress.value);
+      return {
+        transform: [
+          { translateX: point.x },
+          { translateY: point.y },
+          { scaleX: point.width / from.width },
+          { scaleY: point.height / from.height },
+        ],
+        opacity: merge && t >= MERGE_FADE_FROM ? Math.max(0, (1 - t) / (1 - MERGE_FADE_FROM)) : 1,
+      };
+    },
+    IS_WEB ? [from, target, progress, arc, merge] : undefined,
+  );
 
   return (
     <AnimatedView

@@ -50,9 +50,12 @@ function SidebarPlanCardComponent({
       paddingInlineStart: 10 + (compactPadding - 10) * progress.value,
       paddingInlineEnd: 12 + (compactPadding - 12) * progress.value,
     }),
-    [progress, inSidebar, naturalWidth, compactPadding],
+    IS_WEB ? [progress, inSidebar, naturalWidth, compactPadding] : undefined,
   );
-  const fill = useAnimatedStyle(() => ({ opacity: 1 - progress.value }), [progress]);
+  const fill = useAnimatedStyle(
+    () => ({ opacity: 1 - progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   const avatar = plan.avatar ?? {
     initials: plan.name.slice(0, 1).toUpperCase(),
     color: 'blue' as const,

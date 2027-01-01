@@ -15,6 +15,7 @@ import { MOTION_RECIPES } from '../motion/recipes';
 import { surfaceStyle } from '../shapes/surface-style';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import {
   surfacePresenceVars,
   useEnteredPresence,
@@ -64,7 +65,6 @@ import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { Z_INDEX } from '../styles/z-index';
 import { WEB_POSITION_FIXED, type WebCssStyle } from '../styles/web-view-style';
-import { bloomShadowStyle } from '../design-tokens/shadows';
 import { useTheme } from '../theme/use-theme';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { Context, useDialogContext } from './context';
@@ -593,19 +593,16 @@ function DialogPanel({
     easing: presenceEasing,
   });
   const theme = useTheme();
-  // The card only scales; its material, border, shadow and content fade.
+  const customPanel = StyleSheet.flatten(style);
+  const materialEdge = surfaceMaterial !== 'flat' && !hasOverlayBorder(customPanel);
+  // Keep the layout border, but only the material paints the default outline.
   const presenceStyle: WebCssStyle | undefined =
     presentation === 'custom'
       ? undefined
       : {
           ...surfacePresenceVars(presence, presenceMs),
-          borderColor: presence
-            ? theme.isDark
-              ? 'rgba(255,255,255,0.1)'
-              : 'rgba(0,0,0,0.1)'
-            : 'transparent',
-          boxShadow: presence ? bloomShadowStyle('m').boxShadow : 'none',
-          transitionProperty: 'border-color, box-shadow',
+          borderColor: materialEdge || !presence ? 'transparent' : theme.colors.border,
+          transitionProperty: 'border-color',
           transitionDuration: `${presenceMs}ms`,
           transitionTimingFunction: presenceEasing,
         };
@@ -626,7 +623,7 @@ function DialogPanel({
   const { height: viewportHeight } = useWindowDimensions();
   const heightRatio = maxHeightRatio ?? DEFAULT_MAX_HEIGHT_RATIO;
   const material = resolveSurfaceMaterial({
-    fill: String(StyleSheet.flatten(style)?.backgroundColor ?? theme.colors.background),
+    fill: String(customPanel?.backgroundColor ?? theme.colors.background),
     parentFill: theme.colors.background,
     level: 0,
     paint: surfaceMaterial !== 'flat',
@@ -703,15 +700,6 @@ function DialogPanel({
           // whatever surface it was opened over.
           ...material.vars,
           borderWidth: presentation === 'custom' ? 0 : 1,
-          borderColor: theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
-          // Design-system overlay elevation (`shadow-m`) as a `boxShadow` — RN-Web
-          // deprecated the `shadow*` style props.
-          ...(presentation === 'custom' ? {} : bloomShadowStyle('m')),
-          // Above this surface's OWN backdrop, and nothing more: `OverlayRoot`
-          // sets a z-index and a fixed position, so it is a stacking context and
-          // this value is scoped inside it. Where this dialog sits relative to
-          // OTHER surfaces is the overlay stack's decision, made once on
-          // `OverlayRoot` (see `src/overlay/stack.ts`) — never a number here.
           zIndex: Z_INDEX.raised,
         },
         presentation === 'custom' ? undefined : isClosing ? ZOOM_OUT : ZOOM_IN,
@@ -727,9 +715,11 @@ function DialogPanel({
     >
       {presentation !== 'custom' && surfaceMaterial !== 'flat' && (
         <SurfacePaint
+          rim={materialEdge}
+          outset={materialEdge ? 1 : 0}
           fill={paintFill}
           shape={{ curve: SURFACE_SHAPES.dialog.curve }}
-          radius={StyleSheet.flatten(style)?.borderRadius ?? SURFACE_SHAPES.dialog.radius}
+          radius={customPanel?.borderRadius ?? SURFACE_SHAPES.dialog.radius}
         />
       )}
       <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
@@ -902,8 +892,7 @@ function SheetSurface({
   const panelTransition = useMemo<WebCssStyle>(
     () => ({
       ...surfacePresenceVars(visible ? 1 : 0, sheetMs),
-      boxShadow: visible ? bloomShadowStyle('m').boxShadow : 'none',
-      transitionProperty: 'transform, box-shadow',
+      transitionProperty: 'transform',
       transitionDuration: `${motion.duration ?? ANIMATION_DURATION}ms`,
       transitionTimingFunction: sheetEasing,
     }),
@@ -954,10 +943,9 @@ function SheetSurface({
   }, [dismissOnBackdrop, onDismiss]);
   const escape = useEscapeBack(dismissOnBack, header, headerController, onDismiss);
 
+  const customPanel = StyleSheet.flatten([panelStyle, style]);
   const material = resolveSurfaceMaterial({
-    fill: String(
-      StyleSheet.flatten([panelStyle, style])?.backgroundColor ?? theme.colors.background,
-    ),
+    fill: String(customPanel?.backgroundColor ?? theme.colors.background),
     parentFill: theme.colors.background,
     level: 0,
     paint: surfaceMaterial !== 'flat',
@@ -1017,8 +1005,6 @@ function SheetSurface({
             // `OverlayRoot` (see `src/overlay/stack.ts`) — never a number here.
             zIndex: Z_INDEX.raised,
             pointerEvents: 'auto',
-            // Design-system overlay elevation (`shadow-m`) as a `boxShadow`.
-            ...bloomShadowStyle('m'),
           },
           panelGeometry,
           panelTransition,
@@ -1029,11 +1015,10 @@ function SheetSurface({
       >
         {surfaceMaterial !== 'flat' && (
           <SurfacePaint
+            rim={!hasOverlayBorder(customPanel)}
             fill={paintFill}
             shape={{ curve: SURFACE_SHAPES.dialog.curve }}
-            radius={
-              StyleSheet.flatten([panelStyle, style])?.borderRadius ?? SURFACE_SHAPES.dialog.radius
-            }
+            radius={customPanel?.borderRadius ?? SURFACE_SHAPES.dialog.radius}
           />
         )}
         <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
@@ -1168,8 +1153,6 @@ const sheetStyles: Record<'root' | 'backdrop' | 'panel', ViewStyle> = {
   panel: {
     position: 'absolute',
     overflow: 'hidden',
-    // Elevation is applied at the usage site via `bloomShadowStyle('m')`
-    // (`boxShadow` on web); the deprecated `shadow*` props were removed.
   },
 };
 

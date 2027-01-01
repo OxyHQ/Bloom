@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -74,7 +75,7 @@ function Emotion({
   const angle = (index * 360) / count;
   const counterRotation = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${-rotation.value - angle}deg` }] }),
-    [rotation, angle],
+    IS_WEB ? [rotation, angle] : undefined,
   );
   return (
     <View
@@ -146,7 +147,7 @@ export function EmotionPicker({
   const reduced = usePrefersReducedMotion();
   const rotation = useDerivedValue(
     () => (reduced ? target.value : withSpring(target.value, { stiffness: 180, damping: 28 })),
-    [target, reduced],
+    IS_WEB ? [target, reduced] : undefined,
   );
   const dragging = useSharedValue(false);
   const previousAngle = useSharedValue(0);
@@ -194,7 +195,7 @@ export function EmotionPicker({
     });
   const orbit = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <GestureDetector gesture={drag}>

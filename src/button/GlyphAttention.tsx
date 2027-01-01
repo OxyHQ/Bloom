@@ -89,7 +89,10 @@ function NativeGlyphAttention({ token, blocked, children }: Props) {
     return () => cancelAnimation(scale);
   }, [token, blocked, reducedMotion, scale]);
 
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), [scale]);
+  const style = useAnimatedStyle(
+    () => ({ transform: [{ scale: scale.value }] }),
+    IS_WEB ? [scale] : undefined,
+  );
   return (
     <Animated.View pointerEvents="none" style={[CENTER, style]}>
       {children}

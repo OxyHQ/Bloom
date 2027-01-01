@@ -168,7 +168,7 @@ export function SwapGlyph({
         ? { filter: progress.value >= 1 ? 'none' : `blur(${2 * (1 - progress.value)}px)` }
         : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   return (
     <Animated.View

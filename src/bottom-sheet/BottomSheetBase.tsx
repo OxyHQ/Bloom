@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { sheetPanIntent } from './drag-geometry';
 import { sheetFooterOffset } from './footer-position';
 import { pointerEventsStyles } from '../styles/pointer-events';
@@ -43,6 +44,7 @@ import type { Timing } from '../motion/timing';
 import { ScrollBar } from '../layout/ScrollBar';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { hasOverlayBorder } from '../styles/overlay-edge';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
 import { ScreenScope } from '../layout';
@@ -532,10 +534,13 @@ export const BottomSheetBase = forwardRef(
     // The backdrop follows the sheet: it fades in with the sheet and fades out as the sheet is
     // dragged away, reaching nothing exactly when the sheet is out of sight.
     const sheetHeightSV = useSharedValue(0);
-    const backdropProgress = useDerivedValue(() => {
-      const travel = sheetHeightSV.value > 0 ? sheetHeightSV.value : screenHeightSV.value;
-      return opacity.value * backdropFade(translateY.value, travel);
-    }, [opacity, translateY, sheetHeightSV, screenHeightSV]);
+    const backdropProgress = useDerivedValue(
+      () => {
+        const travel = sheetHeightSV.value > 0 ? sheetHeightSV.value : screenHeightSV.value;
+        return opacity.value * backdropFade(translateY.value, travel);
+      },
+      IS_WEB ? [opacity, translateY, sheetHeightSV, screenHeightSV] : undefined,
+    );
 
     useAnimatedReaction(
       () =>
@@ -549,7 +554,7 @@ export const BottomSheetBase = forwardRef(
       (progress) => {
         if (animatedProgress) animatedProgress.value = progress;
       },
-      [animatedProgress, opacity, translateY, sheetHeightSV, screenHeightSV],
+      IS_WEB ? [animatedProgress, opacity, translateY, sheetHeightSV, screenHeightSV] : undefined,
     );
 
     // Only the consumer-supplied `backdropComponent` needs the progress as a
@@ -557,7 +562,7 @@ export const BottomSheetBase = forwardRef(
     // hazard is its call to make.
     const customBackdropStyle = useAnimatedStyle(
       () => ({ opacity: backdropProgress.value }),
-      [backdropProgress],
+      IS_WEB ? [backdropProgress] : undefined,
     );
 
     const footerHeight = useSharedValue(0);
@@ -603,31 +608,39 @@ export const BottomSheetBase = forwardRef(
     // safe area: it is a panel hanging off the screen, not a card.
     const topGap = detached ? windowEdgeGap(insets.top, EDGE_GAP) : insets.top;
 
-    const sheetHeightStyle = useAnimatedStyle(() => {
-      const availableHeight = Math.max(
-        0,
-        Math.min(
-          screenHeightSV.value * Math.max(0, Math.min(1, maxHeightRatio)),
-          screenHeightSV.value - keyboardHeight.value - topGap - detachedGap,
-        ),
-      );
-      return {
-        maxHeight: availableHeight,
-        height: sizing === 'fill' ? availableHeight : UNSET,
-      };
-    }, [sizing, maxHeightRatio, topGap, detachedGap, screenHeightSV, keyboardHeight]);
-
-    const sheetMarginStyle = useAnimatedStyle(() => {
-      // Only add margin when detached, otherwise extend behind safe area
-      if (detached) {
+    const sheetHeightStyle = useAnimatedStyle(
+      () => {
+        const availableHeight = Math.max(
+          0,
+          Math.min(
+            screenHeightSV.value * Math.max(0, Math.min(1, maxHeightRatio)),
+            screenHeightSV.value - keyboardHeight.value - topGap - detachedGap,
+          ),
+        );
         return {
-          marginBottom: keyboardHeight.value > 0 ? EDGE_GAP : detachedGap,
+          maxHeight: availableHeight,
+          height: sizing === 'fill' ? availableHeight : UNSET,
         };
-      }
-      return {
-        marginBottom: 0,
-      };
-    }, [detachedGap, detached, keyboardHeight]);
+      },
+      IS_WEB
+        ? [sizing, maxHeightRatio, topGap, detachedGap, screenHeightSV, keyboardHeight]
+        : undefined,
+    );
+
+    const sheetMarginStyle = useAnimatedStyle(
+      () => {
+        // Only add margin when detached, otherwise extend behind safe area
+        if (detached) {
+          return {
+            marginBottom: keyboardHeight.value > 0 ? EDGE_GAP : detachedGap,
+          };
+        }
+        return {
+          marginBottom: 0,
+        };
+      },
+      IS_WEB ? [detachedGap, detached, keyboardHeight] : undefined,
+    );
 
     const handleBackdropPress = useCallback(() => {
       // Always animate close on backdrop press
@@ -657,7 +670,7 @@ export const BottomSheetBase = forwardRef(
           if (externalScrollY) externalScrollY.value = event.contentOffset.y;
         },
       },
-      [externalScrollY, scrollOffsetY, isScrollAtTop],
+      IS_WEB ? [externalScrollY, scrollOffsetY, isScrollAtTop] : undefined,
     );
 
     const dynamicStyles = useMemo(() => {
@@ -914,6 +927,7 @@ export const BottomSheetBase = forwardRef(
                   >
                     <SurfacePaint
                       floating
+                      rim={!hasOverlayBorder(flatSurfaceStyle)}
                       fill={paintFill}
                       shape={{ curve: SURFACE_SHAPES.panel.curve }}
                       radius={surfaceRadius}

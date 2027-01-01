@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Give every Reanimated worklet hook an explicit dependency array.
+ * Give every Reanimated worklet hook an explicit dependency array on web.
+ * Reanimated infers native inputs from the worklet closure and warns on an
+ * explicit array. Keep the actual hook and worklet visible to the compiler.
  *
  * WHY: without the worklets Babel plugin — Storybook's Vite build, and any web
  * consumer that doesn't run it — Reanimated 4 has no `__closure` to read, so:
@@ -25,6 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -36,6 +39,7 @@ export const HOOK_DEPS_INDEX = {
   useDerivedValue: 1,
   useAnimatedReaction: 2,
   useAnimatedScrollHandler: 1,
+  useHandler: 1,
 };
 
 function walkFiles(entry, out = []) {
@@ -118,6 +122,23 @@ function readsIn(root) {
   return seen;
 }
 
+// Check the exact branch we emit. In particular the web array must still
+// participate in missing-capture checks, even after formatting across lines.
+function isWebBranch(node) {
+  return (
+    node &&
+    ts.isConditionalExpression(node) &&
+    ts.isIdentifier(node.condition) &&
+    node.condition.text === 'IS_WEB' &&
+    ts.isIdentifier(node.whenFalse) &&
+    node.whenFalse.text === 'undefined'
+  );
+}
+
+function webOnly(file) {
+  return /\.web\.tsx?$/.test(file);
+}
+
 /** Analyse one file: every hook call and the deps it needs. */
 export function analyseSource(fileName, text) {
   const sf = ts.createSourceFile(
@@ -150,7 +171,9 @@ export function analyseSource(fileName, text) {
               needed.push(name);
           }
         }
-        const depsArg = node.arguments[depsIndex];
+        const argument = node.arguments[depsIndex];
+        const guarded = isWebBranch(argument);
+        const depsArg = guarded ? argument.whenTrue : argument;
         const existing =
           depsArg && ts.isArrayLiteralExpression(depsArg)
             ? depsArg.elements.map((e) => e.getText(sf))
@@ -165,6 +188,7 @@ export function analyseSource(fileName, text) {
           line: line + 1,
           node,
           depsArg,
+          needsGuard: !webOnly(fileName) && !guarded,
           existing,
           missing,
           hasArray: !!existing,
@@ -182,7 +206,15 @@ export function analyseSource(fileName, text) {
 export function fixSource(fileName, text) {
   const { sf, results } = analyseSource(fileName, text);
   const edits = [];
+  let changed = 0;
+  const guard = (array) => (webOnly(fileName) ? array : `IS_WEB ? ${array} : undefined`);
   for (const r of results) {
+    if (!r.needsGuard && (r.opaque || (r.hasArray && !r.missing.length))) continue;
+    changed++;
+    if (r.needsGuard && r.depsArg) {
+      edits.push({ at: r.depsArg.getStart(sf), del: 0, text: 'IS_WEB ? ' });
+      edits.push({ at: r.depsArg.getEnd(), del: 0, text: ' : undefined' });
+    }
     if (r.opaque) continue;
     if (r.hasArray && r.missing.length === 0) continue;
     if (r.hasArray) {
@@ -192,25 +224,57 @@ export function fixSource(fileName, text) {
       edits.push({ at: insertAt, del: 0, text: (last ? ', ' : '') + r.missing.join(', ') });
     } else {
       const lastWorklet = r.node.arguments[HOOK_DEPS_INDEX[r.hook] - 1];
-      edits.push({ at: lastWorklet.getEnd(), del: 0, text: `, [${r.missing.join(', ')}]` });
+      edits.push({
+        at: lastWorklet.getEnd(),
+        del: 0,
+        text: `, ${guard(`[${r.missing.join(', ')}]`)}`,
+      });
+    }
+  }
+  if (results.some((r) => r.needsGuard)) {
+    const imports = sf.statements.filter(ts.isImportDeclaration);
+    const hasWeb = imports.some((item) => {
+      const bindings = item.importClause?.namedBindings;
+      return (
+        bindings &&
+        ts.isNamedImports(bindings) &&
+        bindings.elements.some((name) => name.name.text === 'IS_WEB')
+      );
+    });
+    if (!hasWeb) {
+      const platform = fileURLToPath(new URL('../src/styles/platform', import.meta.url));
+      const relative = path.relative(path.dirname(fileName), platform).split(path.sep).join('/');
+      const module = relative.startsWith('.') ? relative : `./${relative}`;
+      const at = imports[0]?.getStart(sf) ?? 0;
+      edits.push({ at, del: 0, text: `import { IS_WEB } from '${module}';\n` });
     }
   }
   edits.sort((a, b) => b.at - a.at);
   let out = text;
   for (const e of edits) out = out.slice(0, e.at) + e.text + out.slice(e.at + e.del);
-  return { text: out, changed: edits.length };
+  return { text: out, changed };
 }
 
-/** Calls that are missing an array or missing entries in it. */
+/** The pager forwards an existing input list to useHandler. Every other
+ * mapper needs its own literal array so every captured identifier is checked. */
 export function problemsIn(fileName, text) {
   return analyseSource(fileName, text)
-    .results.filter((r) => !r.opaque && (!r.hasArray || r.missing.length > 0))
-    .map((r) => ({ hook: r.hook, line: r.line, missing: r.missing, hasArray: r.hasArray }));
+    .results.filter(
+      (r) =>
+        r.needsGuard ||
+        r.missing.length > 0 ||
+        (!r.hasArray && !(r.hook === 'useHandler' && r.depsArg && ts.isIdentifier(r.depsArg))),
+    )
+    .map(({ hook, line, missing, hasArray, needsGuard }) => ({
+      hook,
+      line,
+      missing,
+      hasArray,
+      needsGuard,
+    }));
 }
 
-const isMain =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
   const write = args.includes('--write');
@@ -230,7 +294,7 @@ if (isMain) {
     } else {
       for (const p of problemsIn(file, text)) {
         console.log(
-          `${file}:${p.line} ${p.hook} ${p.hasArray ? 'missing ' + p.missing.join(', ') : 'has no dependency array'}${!p.hasArray && p.missing.length ? ` (needs [${p.missing.join(', ')}])` : ''}`,
+          `${file}:${p.line} ${p.hook} ${p.needsGuard ? 'needs IS_WEB ? [deps] : undefined' : p.hasArray ? 'missing ' + p.missing.join(', ') : 'has no dependency array'}${!p.hasArray && p.missing.length ? ` (needs [${p.missing.join(', ')}])` : ''}`,
         );
         total++;
       }

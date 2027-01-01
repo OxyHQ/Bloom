@@ -290,7 +290,7 @@ function useAutoHeight(open: boolean, duration: number) {
     () => ({
       height: progress.value >= 1 ? 'auto' : progress.value * measured.value,
     }),
-    [progress, measured],
+    IS_WEB ? [progress, measured] : undefined,
   );
 
   return { onLayout, style };
@@ -420,7 +420,7 @@ function SourceMark({
 
   const flightStyle = useAnimatedStyle(
     () => ({ transform: [{ translateX: tx.value }, { translateY: ty.value }] }),
-    [tx, ty],
+    IS_WEB ? [tx, ty] : undefined,
   );
 
   return (
@@ -511,7 +511,10 @@ function SourceLinkRow({
       ? target
       : withDelay(visible ? TEXT_DELAY_MS : 0, withTiming(target, { duration: TEXT_FADE_MS }));
   }, [visible, reduce, textOpacity]);
-  const textStyle = useAnimatedStyle(() => ({ opacity: textOpacity.value }), [textOpacity]);
+  const textStyle = useAnimatedStyle(
+    () => ({ opacity: textOpacity.value }),
+    IS_WEB ? [textOpacity] : undefined,
+  );
 
   const href = source.href;
   const content = (
@@ -710,7 +713,7 @@ function SourcesRow({
       ? stackWidth
       : withDelay(STACK_LAG_MS, withSpring(stackWidth, FLIGHT_SPRING));
   }, [stackWidth, reduce, width]);
-  const stackStyle = useAnimatedStyle(() => ({ width: width.value }), [width]);
+  const stackStyle = useAnimatedStyle(() => ({ width: width.value }), IS_WEB ? [width] : undefined);
 
   const rotation = useSharedValue(open ? 180 : 0);
   useEffect(() => {
@@ -722,7 +725,7 @@ function SourcesRow({
   }, [open, reduce, rotation]);
   const chevronStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../../styles/platform';
 import {
   type Component,
   useCallback,
@@ -85,7 +86,7 @@ function loadAnimatedPagerView() {
  * the highlight.
  */
 function usePageScrollHandler(handler: (event: PageScrollEvent) => void, deps: unknown[]) {
-  const { doDependenciesDiffer } = useHandler({ onPageScroll: handler }, deps);
+  const { doDependenciesDiffer } = useHandler({ onPageScroll: handler }, IS_WEB ? deps : undefined);
   return useEvent<PageScrollEvent>(
     (event) => {
       'worklet';
@@ -200,7 +201,7 @@ export function TabPager({
       opacity: fade.value,
       transform: [{ scale: FADE_THROUGH_SCALE + (1 - FADE_THROUGH_SCALE) * fade.value }],
     }),
-    [fade],
+    IS_WEB ? [fade] : undefined,
   );
   // Routes allowed to render: the focused one, and preloading neighbours.
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(

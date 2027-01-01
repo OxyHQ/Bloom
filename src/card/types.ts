@@ -42,7 +42,7 @@ type CardStyle = Omit<
 
 export interface CardProps {
   children?: React.ReactNode;
-  /** Preset background + border + elevation. Default `solid` with small elevation. */
+  /** Background and border preset. The default is `solid`, without a shadow. */
   appearance?: BloomAppearance;
   tone?: BloomTone;
   /** Corner rung, or panel to inherit BloomScope.panelRadius and the shared circular curve. Default radius-20. */
@@ -53,7 +53,7 @@ export interface CardProps {
   clipContent?: boolean;
   /** Child layout and padding when clipContent is enabled. */
   contentStyle?: StyleProp<CardStyle>;
-  /** Overrides the appearance's elevation. */
+  /** Adds an explicit shadow. Defaults to `none` for every appearance. */
   elevation?: CardElevation;
   /** Overrides the appearance's border width. */
   border?: CardBorder;

@@ -120,7 +120,7 @@ function OutlineAction({ size, ...props }: ButtonProps) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(
     () => ({ transform: [{ scale: reduced ? 1 : scale.value }] }),
-    [scale, reduced],
+    IS_WEB ? [scale, reduced] : undefined,
   );
   const setPressed = (pressed: boolean) => {
     if (IS_WEB) return;

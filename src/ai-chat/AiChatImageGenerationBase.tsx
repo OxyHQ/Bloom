@@ -234,7 +234,7 @@ function NativeLeaf({ kind, children }: { kind: 'fall' | 'rise'; children: React
     () => ({
       transform: [{ perspective: 70 }, { rotateX: `${angle.value}deg` }],
     }),
-    [angle],
+    IS_WEB ? [angle] : undefined,
   );
   return (
     <Animated.View
@@ -378,7 +378,7 @@ function FrameToast({
         ? { filter: progress.value >= 1 ? 'none' : `blur(${4 * (1 - progress.value)}px)` }
         : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   // Reduced transparency: the toast is opaque, with nothing blurred under it.
   const surface: WebCssStyle = {
@@ -539,15 +539,18 @@ export function AiChatImageGenerationBase({
         ? { filter: unfoldFade.value >= 1 ? 'none' : `blur(${6 * (1 - unfoldFade.value)}px)` }
         : null),
     }),
-    [unfold, unfoldFade],
+    IS_WEB ? [unfold, unfoldFade] : undefined,
   );
 
   const status = useEased(ready ? 0 : 1, 300);
-  const statusStyle = useAnimatedStyle(() => ({ opacity: status.value }), [status]);
+  const statusStyle = useAnimatedStyle(
+    () => ({ opacity: status.value }),
+    IS_WEB ? [status] : undefined,
+  );
   const nativeReveal = useEased(ready ? 1 : 0, 1550);
   const nativeRevealStyle = useAnimatedStyle(
     () => ({ opacity: nativeReveal.value }),
-    [nativeReveal],
+    IS_WEB ? [nativeReveal] : undefined,
   );
   const feedback = useSharedValue(0);
   useEffect(() => {
@@ -558,7 +561,7 @@ export function AiChatImageGenerationBase({
   }, [ready, reducedMotion, feedback]);
   const feedbackStyle = useAnimatedStyle(
     () => ({ opacity: feedback.value, transform: [{ translateY: 4 * (1 - feedback.value) }] }),
-    [feedback],
+    IS_WEB ? [feedback] : undefined,
   );
 
   return (

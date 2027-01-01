@@ -69,15 +69,14 @@ import { Card, CardHeader, CardBody, CardFooter, CardTitle, CardDescription } fr
 
 | prop        | decides                                                          |
 | ----------- | ---------------------------------------------------------------- |
-| `appearance`   | the preset combination of background, border and elevation        |
+| `appearance`   | the preset combination of background and border        |
 | `radius`    | the corner, as a **rung of the `RADIUS` scale** — never a number  |
 | `border`    | `none` · `hairline` (0.5px) · `thin` (1px) · `medium` (2px)                        |
-| `elevation` | `none` · `s` (a subtle raise) · `m` (the overlay role)            |
+| `elevation` | `none` (default) · `s` (small shadow) · `m` (medium shadow)            |
 
-`appearance` is only a named default for the other three. An explicit `border` or
-`elevation` wins, in both directions — you can add a shadow to `plain` and take
-one away from `solid`. That is deliberate: a surface that is "an outlined
-card but flatter" should refine the axes rather than earn a fifth variant name.
+All appearances start without a shadow. Set `elevation` to request a token
+shadow or supply a custom shadow through `style`. An explicit `border`
+sets the stroke width and turns off the material's inner outline.
 
 ```tsx
 <Card appearance="plain" border="hairline" elevation="m" radius="radius-20" />
@@ -86,8 +85,8 @@ card but flatter" should refine the axes rather than earn a fifth variant name.
 ## Appearances
 
 - `plain` — transparent, with no border or shadow.
-- `solid` — `shadow-s`. The default.
-- `outline` — a 1px border in the `border` role. A card that draws a border omits the surface paint's inset rim, so the outline is one stroke, not two.
+- `solid` — the default card fill with one material outline.
+- `outline` — a 1px border in the `border` role. The material leaves that border visible as the card's only outline.
 - `subtle` — paints from `backgroundSecondary` instead of `card`, for a surface
   that sits **on** a card rather than being one.
 

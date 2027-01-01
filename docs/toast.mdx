@@ -72,8 +72,8 @@ for it. `type: 'default'` (the default) renders a neutral toast — no icon, no 
 
 Every default toast renders the same notification card — the same geometry and
 palette table as [`Notification`](./notification.mdx) (`notification/shared.ts`):
-radius 16, 1px border/button/default, card surface (`neutral-800` in dark mode),
-`shadow-dropdown`, 16px padding, a 40px status disc holding a 20px Remix glyph
+radius 16, one outline on the card surface (`neutral-800` in dark mode),
+16px padding, a 40px status disc holding a 20px Remix glyph
 (`RiInformationFill`, `RiCheckboxCircleFill`, `RiAlertFill`, `RiErrorWarningFill`),
 a body-medium title over a body-regular description, small `Button`s for
 `cancel` (secondary, first) and `action` (primary, after) — in that order — and
@@ -309,7 +309,7 @@ Collapsed rear cards expose only their stack edge, even when their descriptions,
 actions or custom content are taller than the front card. Their viewport is capped
 at the front card height; their content keeps its natural size and measurement.
 Expanding animates that viewport back to the full height, without scaling text.
-The front card keeps its shadow. `MixedHeightStack` in Storybook covers short,
+An explicit toast shadow stays on the front card. `MixedHeightStack` in Storybook covers short,
 multiline, action and custom rows together.
 
 A card is never bounded by its own height, only by a shorter card in front of

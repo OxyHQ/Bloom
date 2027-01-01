@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { Platform, type View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
@@ -24,7 +25,7 @@ export function PageHeaderIdentity({
   useSurfacePresenceProgress(identityRef, presence);
   const nativeStyle = useAnimatedStyle(
     () => ({ opacity: web ? 1 : presence.value }),
-    [web, presence],
+    IS_WEB ? [web, presence] : undefined,
   );
   return (
     <Animated.View

@@ -12,6 +12,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -537,8 +538,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   const indicatorPlacedRef = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const edges = useHorizontalScrollEdges();
+  const { offsetForCenter, webRtl } = edges;
   const stripRef = useRef<ComponentRef<typeof View>>(null);
-  const viewportWidthRef = useRef(0);
   // The value the underline currently belongs to, from EITHER path. A ref
   // because the layout callback below must see the latest selection without
   // being re-created — and therefore re-firing — on every selection change.
@@ -547,6 +548,18 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // Until when a re-measure of the selection should keep animating rather than
   // snap — see `SELECTION_SETTLE_MS`.
   const settleUntilRef = useRef(0);
+
+  // Mirroring moves every trigger without necessarily resizing one. Discard
+  // the old physical positions before either selection path can scroll to one.
+  // The normal measurement pass below places the indicator on the new row.
+  const measuredRtl = useRef(webRtl);
+  useLayoutEffect(() => {
+    if (measuredRtl.current === webRtl) return;
+    measuredRtl.current = webRtl;
+    triggerLayoutsRef.current = {};
+    remeasureScheduledRef.current = false;
+    settleUntilRef.current = 0;
+  }, [webRtl]);
 
   const moveIndicator = useCallback(
     (target: TriggerLayout, animate: boolean) => {
@@ -575,13 +588,18 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // look like an empty selection.
   const revealTrigger = useCallback(
     (target: TriggerLayout, animate: boolean) => {
-      const viewport = viewportWidthRef.current;
-      if (fullWidth || viewport <= 0) return;
-      const centred = target.x + target.width / 2 - viewport / 2;
-      scrollRef.current?.scrollTo({ x: Math.max(0, centred), animated: animate });
+      if (fullWidth) return;
+      const x = offsetForCenter(target.x + target.width / 2);
+      if (x !== undefined) scrollRef.current?.scrollTo({ x, animated: animate && !reducedMotion });
     },
-    [fullWidth],
+    [fullWidth, offsetForCenter, reducedMotion],
   );
+
+  const revealMeasuredSelection = () => {
+    const selected = selectedValueRef.current;
+    const target = selected === undefined ? undefined : triggerLayoutsRef.current[selected];
+    if (hasSelection && target) revealTrigger(target, false);
+  };
 
   const applySelection = useCallback(
     (tabValue: string) => {
@@ -607,6 +625,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
    */
   const applyTriggerLayout = useCallback(
     (tabValue: string, layout: TriggerLayout) => {
+      // A measurement requested before the switch can finish afterwards.
+      if (measuredRtl.current !== webRtl) return;
       const previous = triggerLayoutsRef.current[tabValue];
       // Unchanged geometry must be a no-op, not a re-place: a measurement pass
       // runs after every render, and re-placing would cancel a selection slide
@@ -623,7 +643,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       revealTrigger(layout, false);
       indicatorPlacedRef.current = true;
     },
-    [moveIndicator, revealTrigger],
+    [moveIndicator, revealTrigger, webRtl],
   );
 
   /**
@@ -1013,7 +1033,12 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
         // where more tabs hide, so a clipped trigger reads as "scroll", not "cut off".
         <EdgeHost
           style={{ position: 'relative', flexShrink: 0, maxWidth: '100%' }}
-          {...(fadeMode === 'mask' ? { start: edges.canScrollStart, end: edges.canScrollEnd } : {})}
+          {...(fadeMode === 'mask'
+            ? {
+                start: webRtl ? edges.canScrollEnd : edges.canScrollStart,
+                end: webRtl ? edges.canScrollStart : edges.canScrollEnd,
+              }
+            : {})}
         >
           <ScrollArea
             ref={scrollRef}
@@ -1025,18 +1050,19 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
             scrollbar="never"
             contentContainerStyle={[containerStyle, style]}
             onScroll={edges.onScroll}
-            onContentSizeChange={edges.onContentSizeChange}
+            onContentSizeChange={(width, height) => {
+              edges.onContentSizeChange(width, height);
+              // In RTL the content width establishes the scroll origin. It may
+              // arrive after both the viewport and the selected tab's layout.
+              if (webRtl) revealMeasuredSelection();
+            }}
             scrollEventThrottle={16}
             onLayout={(e) => {
               edges.onLayout(e);
-              viewportWidthRef.current = e.nativeEvent.layout.width;
               // Child geometry may arrive first, and a viewport resize need not
               // change any trigger's layout. Reveal the current selection in both
               // cases without depending on another child measurement or render.
-              const selected = selectedValueRef.current;
-              const target =
-                selected === undefined ? undefined : triggerLayoutsRef.current[selected];
-              if (hasSelection && target) revealTrigger(target, false);
+              revealMeasuredSelection();
             }}
             testID={testID}
           >
@@ -1045,10 +1071,18 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
             {isUnderline ? indicator : null}
           </ScrollArea>
           {fadeMode === 'overlay' && edges.canScrollStart ? (
-            <ScrollEdgeFade edge="start" testID={testID ? `${testID}-fade-start` : undefined} />
+            <ScrollEdgeFade
+              edge="start"
+              webRtl={webRtl}
+              testID={testID ? `${testID}-fade-start` : undefined}
+            />
           ) : null}
           {fadeMode === 'overlay' && edges.canScrollEnd ? (
-            <ScrollEdgeFade edge="end" testID={testID ? `${testID}-fade-end` : undefined} />
+            <ScrollEdgeFade
+              edge="end"
+              webRtl={webRtl}
+              testID={testID ? `${testID}-fade-end` : undefined}
+            />
           ) : null}
         </EdgeHost>
       )}

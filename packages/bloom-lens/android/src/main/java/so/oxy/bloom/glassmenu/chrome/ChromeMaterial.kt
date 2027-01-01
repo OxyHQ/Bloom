@@ -9,7 +9,7 @@ import so.oxy.bloom.glassmenu.GlassMenuAndroidView
 
 // The ONE material configuration of the chrome (Android twin of chrome-material.web.ts). Every chrome surface
 // (tab bar, search circle, create circle, headers, toolbars, circular buttons) goes through apply(): the menu's
-// material (same records, same recipes, same shadow and rim) with refraction zeroed. The menu is not changed.
+// material (same records, same recipes, same outline) with refraction zeroed. The menu is not changed.
 internal object ChromeMaterial {
   // Multiplies the menu's refraction in GlassRenderer.drawGlass. 0 = no lens, no outer displacement (option B).
   const val REFRACTION_SCALE = 0f

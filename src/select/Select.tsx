@@ -232,10 +232,7 @@ export function SelectTrigger({
   const t = palette.trigger;
   const [display, setDisplay] = useState<string | undefined>(undefined);
 
-  // The same field the web fork draws — a bordered white select trigger
-  // with the xs contact shadow, as a full pill — so the two platforms agree about
-  // what a select trigger looks like even though only one of them opens an
-  // anchored list. No hover or focus ring here: native has neither.
+  // The field's border is shared with the web trigger and owns the outline.
   const field = (
     <View
       style={[
@@ -245,12 +242,12 @@ export function SelectTrigger({
           ...(touch ? { minHeight: 44 } : null),
           borderRadius: borderRadius.full,
           borderColor: t.border,
-          boxShadow: isDisabled ? undefined : t.shadow,
         },
         fieldStyle,
       ]}
     >
       <SurfacePaint
+        rim={false}
         fill={isDisabled ? t.disabledBackground : t.background}
         radius={selectTriggerPaintRadius(fieldStyle)}
       />
