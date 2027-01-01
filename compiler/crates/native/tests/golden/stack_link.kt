@@ -20,7 +20,7 @@ inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Un
         open()
       }
     }
-}).bloomLinkRole("https://mention.org/@nate/followers")) {
+}, link = "https://mention.org/@nate/followers")) {
       Text("Followers")
     }
   }
@@ -33,9 +33,16 @@ inline fun Labelled(href: String? = null, modifier: Modifier = Modifier) {
       Text("Joined")
     }
     HStack(modifier = Modifier.bloomFocusLook().bloomRole(AccessibilityRole.button).bloomOnPress({ 
-})) {
+}, link = href, announceLink = false)) {
       Text("About")
     }
+  }
+}
+
+@Composable @androidx.compose.ui.UiComposable
+inline fun LinkedCard(href: String? = null, noinline open: (() -> Unit)? = null, noinline hold: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+  VStack(modifier = modifier.bloomFocusLook().bloomOnPress(open, link = href, onLongPress = hold)) {
+    Text("Listing")
   }
 }
 

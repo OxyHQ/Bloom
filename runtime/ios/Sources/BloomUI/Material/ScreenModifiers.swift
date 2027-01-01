@@ -478,15 +478,24 @@ extension Button {
 #if canImport(SwiftUI)
 // ---- a stack that is a link -----------------------------------------------------------------
 
-/// `.link(href)` on a stack: a press opens `href` with the system's opener (none: no link), announced as a link.
+/// `.link(href)` follows a path in the active stack and leaves external addresses to the system.
 struct StackLink: ViewModifier {
   let href: String?
   @Environment(\.openURL) private var openURL
+
+  @MainActor static func follow(_ href: String, external: (URL) -> Void) {
+    if isExternalAddress(href) {
+      if let url = URL(string: href.hasPrefix("//") ? "https:" + href : href) { external(url) }
+    } else {
+      push(href: href)
+    }
+  }
+
   func body(content: Content) -> some View {
-    if let href, let url = URL(string: href) {
+    if let href, !href.isEmpty {
       content
         .contentShape(Rectangle())
-        .onTapGesture { openURL(url) }
+        .onTapGesture { Self.follow(href) { openURL($0) } }
         .accessibilityAddTraits(.isLink)
     } else {
       content

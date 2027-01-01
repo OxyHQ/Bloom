@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,6 +40,10 @@ import so.oxy.bloom.ui.FollowButton
 import so.oxy.bloom.ui.Item
 import so.oxy.bloom.ui.ListItem
 import so.oxy.bloom.ui.Text
+import so.oxy.bloom.ui.NavigationStack
+import so.oxy.bloom.ui.Routable
+import so.oxy.bloom.ui.RouteTable
+import so.oxy.bloom.ui.bloomLink
 import so.oxy.bloom.ui.bloomOnPress
 
 /**
@@ -64,6 +71,51 @@ class NestedPressTest {
   private fun tap(tag: String) {
     compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { down(center); advanceEventTime(60); up() }
     compose.waitForIdle()
+  }
+
+  private enum class Page(override val routeSegments: List<String>) : Routable {
+    Home(emptyList()), Detail(listOf("items", "one two"));
+
+    override val routeTable: RouteTable get() = RouteTable { segments -> entries.firstOrNull { it.routeSegments == segments } }
+  }
+
+  @Test fun aCardFollowsItsLocalLinkWhenTheOptionalTapIsMissing() {
+    var saved = 0
+    show {
+      NavigationStack(root = Page.Home) { page ->
+        if (page == Page.Home) {
+          Box(Modifier.size(220.dp).bloomOnPress(null, onLongPress = {}, link = "/items/one%20two").testTag("card")) {
+            Box(Modifier.size(48.dp).bloomOnPress({ saved++ }).testTag("save"))
+          }
+        } else {
+          Box(Modifier.size(32.dp).testTag("detail"))
+        }
+      }
+    }
+    tap("save")
+    assertEquals(1, saved)
+    compose.onNodeWithTag("detail").assertDoesNotExist()
+    tap("card")
+    compose.onNodeWithTag("detail", useUnmergedTree = true).assertExists()
+    assertEquals(1, saved)
+  }
+
+  @Test fun aCustomPressOverridesTheLinkAndAnExternalLinkStillUsesThePlatform() {
+    val events = mutableListOf<String>()
+    val uri = object : UriHandler { override fun openUri(uri: String) { events.add(uri) } }
+    show {
+      CompositionLocalProvider(LocalUriHandler provides uri) {
+        Row {
+          Box(Modifier.size(72.dp).bloomOnPress({ events.add("custom") }, link = "https://other.example/").testTag("custom"))
+          Box(Modifier.size(72.dp).bloomLink("https://example.org/").testTag("bare"))
+          Box(Modifier.size(72.dp).bloomOnPress(null, link = "https://example.org/card").testTag("optional"))
+        }
+      }
+    }
+    tap("custom")
+    tap("bare")
+    tap("optional")
+    assertEquals(listOf("custom", "https://example.org/", "https://example.org/card"), events)
   }
 
   @Test fun aContextMenuKeepsTheSwipeInTheListViewport() {

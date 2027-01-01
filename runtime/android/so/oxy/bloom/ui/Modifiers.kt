@@ -574,7 +574,19 @@ fun Modifier.bloomOnPress(
   onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
   states: Boolean = false,
   stateShape: Shape = androidx.compose.ui.graphics.RectangleShape,
-): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
+  link: String? = null,
+  announceLink: Boolean = true,
+): Modifier = if (action == null && link == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
+  // A written but absent optional press leaves the link working. One recognizer owns the tap and
+  // the hold, so a child button, a long press or a custom handler never also follows the link.
+  val tap: (() -> Unit)? = action ?: link?.let { href ->
+    if (isExternalPath(href)) {
+      val uri = androidx.compose.ui.platform.LocalUriHandler.current
+      ({ runCatching { uri.openUri(href) }; Unit })
+    } else {
+      { navigationAddress(href) }
+    }
+  }
   val tick = rememberLongPressTick()
   // `.pressFade(…)` is TouchableOpacity: the fade is its whole feedback, no layer.
   val layer = if (states && pressFade == null) {
@@ -610,9 +622,9 @@ fun Modifier.bloomOnPress(
       }
     }
   }
-  if (onLongPress == null && doubleTap == null) {
+  val pressed = if (onLongPress == null && doubleTap == null) {
     then(faded).clickable(interactionSource = source, indication = layer, onClickLabel = onClickLabel) {
-      action?.invoke()
+      tap?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
@@ -631,9 +643,10 @@ fun Modifier.bloomOnPress(
       },
       onDoubleClick = doubleTap,
     ) {
-      action?.invoke()
+      tap?.invoke()
     }
   }
+  if (announceLink) pressed.bloomLinkRole(link) else pressed
 }
 
 /**
@@ -853,16 +866,9 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
   }
 }
 
-/**
- * `.link(href)` on a stack with no `.onPress`: a tap opens `href` with the platform's opener (the
- * browser, or the app that takes it), announced as a link unless the view names its own role
- * (`announce = false`); `null` is no link.
- */
-fun Modifier.bloomLink(href: String?, announce: Boolean = true): Modifier = if (href == null) this else composed {
-  val uri = androidx.compose.ui.platform.LocalUriHandler.current
-  val pressed = bloomOnPress({ runCatching { uri.openUri(href) } })
-  if (announce) pressed.bloomRole(AccessibilityRole.link) else pressed
-}
+/** `.link(href)`: app paths use the live stack and external addresses the platform opener. */
+fun Modifier.bloomLink(href: String?, announce: Boolean = true): Modifier =
+  bloomOnPress(null, link = href, announceLink = announce)
 
 /** `.link(href)` on a stack with its own `.onPress`: announced as a link while `href` is one. */
 fun Modifier.bloomLinkRole(href: String?): Modifier =

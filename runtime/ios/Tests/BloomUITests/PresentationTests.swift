@@ -24,6 +24,21 @@ import Testing
     return task
   }
 
+  #if canImport(SwiftUI)
+  @Test func aStackLinkUsesTheAppForPathsAndTheSystemForExternalURLs() {
+    let router = router()
+    defer { BloomRouter.current = nil }
+    let address = "/items/one%20two?mode=buy"
+    router.routeOfHref = { $0 == address ? AnyHashable("detail") : nil }
+    var external: [String] = []
+    for href in [address, "/unknown", "https://example.org/", "//example.org/item", "mailto:hello@example.org"] {
+      StackLink.follow(href) { external.append($0.absoluteString) }
+    }
+    #expect(router.paths[0] == [AnyHashable("detail")])
+    #expect(external == ["https://example.org/", "https://example.org/item", "mailto:hello@example.org"])
+  }
+  #endif
+
   @Test func completeHandsTheValueBackAndCloses() async {
     let router = router()
     defer { BloomRouter.current = nil }
