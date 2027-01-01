@@ -50,6 +50,10 @@ The controls take their language and direction from Bloom and use a dark
 monochrome palette over the picture. `labels` lets an app override individual
 phrases. Keep the rest of the page in its own theme.
 
+When playback fails, set `failed`. The controls keep the exit action available
+in fullscreen even when the source has no `onRetry`. On web, F still exits and
+playback shortcuts stay inactive until the source recovers.
+
 ## Moving the picture to a native window
 
 Use `renderSurface` when switching between inline and full-screen parents.

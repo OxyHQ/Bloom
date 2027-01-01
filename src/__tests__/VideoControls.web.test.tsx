@@ -132,3 +132,18 @@ it('does not seek into unknown media and does not let a handled child key reach 
   key(by('Video controls'), 'ArrowRight');
   expect(onSeek).not.toHaveBeenCalled();
 });
+
+it('keeps fullscreen exit available on failure without accepting playback shortcuts', () => {
+  mount({ fullscreen: true, failed: true });
+  const group = by('Video controls');
+  expect(by('Exit full screen')).toBeTruthy();
+  expect(key(group, 'f')).toBe(true);
+  expect(onFullscreenChange).toHaveBeenCalledWith(false);
+  expect(key(group, 'k')).toBe(false);
+  expect(key(group, 'ArrowRight')).toBe(false);
+  expect(onPlayingChange).not.toHaveBeenCalled();
+  expect(onSeek).not.toHaveBeenCalled();
+  mount({ failed: true });
+  expect(key(by('Video controls'), 'f')).toBe(false);
+  expect(onFullscreenChange).toHaveBeenCalledTimes(1);
+});

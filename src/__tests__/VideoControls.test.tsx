@@ -1,3 +1,5 @@
+import { SurfaceLevelProvider, useSurfaceFill } from '../styles/surface-levels';
+import { useTheme } from '../theme/use-theme';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import type { ReactElement } from 'react';
 function mount(element: ReactElement) {
@@ -175,4 +177,56 @@ it('counts down once, supports cancellation and never advances after unmount', (
   ui.unmount();
   act(() => jest.advanceTimersByTime(6000));
   expect(next).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a way out after a fullscreen error, even when the source cannot be retried', () => {
+  const exit = jest.fn();
+  const retry = jest.fn();
+  const player = (fullscreen: boolean, onRetry?: () => void) => (
+    <VideoControls
+      {...base}
+      failed
+      fullscreen={fullscreen}
+      onFullscreenChange={exit}
+      onRetry={onRetry}
+      labels={{ exitFullscreen: 'Salir' }}
+    />
+  );
+  const ui = mount(player(true));
+  fireEvent.press(ui.getByLabelText('Salir'));
+  expect(exit).toHaveBeenCalledWith(false);
+  expect(ui.queryByText('Retry')).toBeNull();
+  ui.rerender(player(true, retry));
+  fireEvent.press(ui.getByText('Retry'));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(exit).toHaveBeenCalledTimes(1);
+  expect(ui.getByLabelText('Salir')).toBeTruthy();
+  ui.rerender(player(false, retry));
+  expect(ui.queryByLabelText('Salir')).toBeNull();
+  expect(ui.queryByLabelText('Full screen')).toBeNull();
+  expect(ui.getByText('Retry')).toBeTruthy();
+});
+
+function ControlBacking() {
+  const fill = useSurfaceFill();
+  const { colors } = useTheme();
+  return (
+    <Text testID="paint" accessibilityLabel={colors.background}>
+      {fill}
+    </Text>
+  );
+}
+
+it('keeps controls on the same backing when the picture is moved into a tinted panel', () => {
+  const renderPlayer = (fullscreen: boolean) => (
+    <SurfaceLevelProvider level={1} fill={fullscreen ? '#601f62' : '#006063'}>
+      <VideoControls {...base} fullscreen={fullscreen} actions={<ControlBacking />} />
+    </SurfaceLevelProvider>
+  );
+  const ui = mount(renderPlayer(false));
+  const paint = () => ui.getByTestId('paint').props;
+  const inline = paint().children;
+  expect(inline).toBe(paint().accessibilityLabel);
+  ui.rerender(renderPlayer(true));
+  expect(paint().children).toBe(inline);
 });

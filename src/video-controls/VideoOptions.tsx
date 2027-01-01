@@ -139,6 +139,27 @@ function trackMenu(name: string, track?: VideoTrackSelection, reset?: string) {
   );
 }
 
+export function VideoFullscreenButton({
+  fullscreen,
+  onChange,
+  words,
+}: {
+  fullscreen?: boolean;
+  onChange: (fullscreen: boolean) => void;
+  words: Required<VideoLabels>;
+}) {
+  const label = fullscreen ? words.exitFullscreen : words.fullscreen;
+  return (
+    <Button
+      iconOnly
+      icon={fullscreen ? RiCollapseDiagonalLine : RiExpandDiagonalSLine}
+      accessibilityLabel={label}
+      title={label}
+      onPress={() => onChange(!fullscreen)}
+    />
+  );
+}
+
 export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
   const {
     words: w,
@@ -165,7 +186,6 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
   const { colors } = useTheme();
   const cc = captions?.options.length ? captions : null;
   const pip = pictureInPicture ? w.exitPictureInPicture : w.pictureInPicture;
-  const label = fullscreen ? w.exitFullscreen : w.fullscreen;
   const sleepLabel = (value: SleepTimer) =>
     value === 'off'
       ? w.sleepTimerOff
@@ -289,13 +309,7 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
           />
         )}
         {onFullscreenChange && (
-          <Button
-            iconOnly
-            icon={fullscreen ? RiCollapseDiagonalLine : RiExpandDiagonalSLine}
-            accessibilityLabel={label}
-            title={label}
-            onPress={() => onFullscreenChange(!fullscreen)}
-          />
+          <VideoFullscreenButton words={w} fullscreen={fullscreen} onChange={onFullscreenChange} />
         )}
       </Button.Group>
     </>

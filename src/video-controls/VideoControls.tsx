@@ -23,6 +23,7 @@ import { IS_WEB } from '../styles/platform';
 import { useTouchInput } from '../styles/pointer';
 import { pointerEventsStyles } from '../styles/pointer-events';
 import { Surface } from '../surface';
+import { surfaceFillVars, SurfaceLevelProvider } from '../styles/surface-levels';
 import { BloomColorScope } from '../theme/color-scope';
 import { Text } from '../typography';
 import { MEDIA_CONTROLS_MESSAGES } from '../media-controls/messages';
@@ -38,7 +39,12 @@ import {
   type VideoLabels,
 } from './video-model';
 import type { VideoControlsProps } from './video-types';
-import { VideoChapters, VideoOptions, type SleepTimer } from './VideoOptions';
+import {
+  VideoChapters,
+  VideoFullscreenButton,
+  VideoOptions,
+  type SleepTimer,
+} from './VideoOptions';
 import { useVideoCountdown, VideoEnd } from './VideoEnd';
 import { VideoTimeline } from './VideoTimeline';
 import { VolumeControl, volumeIconFor } from '../media-controls/VolumeControl';
@@ -253,10 +259,12 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     if (dir && duration) pendingTap.current = { dir, timer: setTimeout(single, DOUBLE_TAP_MS) };
     else single();
   }
+  const exitFullscreen = props.fullscreen ? props.onFullscreenChange : undefined;
   function shortcut(event: React.KeyboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || menu || failed)
-      return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key.toLowerCase();
+    if (failed && !(key === 'f' && exitFullscreen)) return;
+    if (menu && !failed) return;
     if ((key === ' ' || key.startsWith('arrow')) && event.target !== event.currentTarget) return;
     if (key === ' ' || key === 'k') toggle();
     else if (key === 'm') onMutedChange(!muted);
@@ -297,7 +305,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
         },
       }
     : undefined;
-  const overlay = (
+  const controls = (
     <FullscreenAnchor.Provider value={root}>
       <BloomColorScope mode="dark" colorPreset="mono" asChild>
         <View
@@ -311,23 +319,26 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
             setSize({ width: layout.width, height: layout.height });
           }}
         >
-          <Pressable
-            accessible={false}
-            focusable={false}
-            style={StyleSheet.absoluteFill}
-            onPress={picturePress}
-          />
           {failed ? (
             <View style={styles.center}>
               <Text style={styles.message}>{words.unavailable}</Text>
-              {props.onRetry && (
-                <Button material="lens" tone="neutral" onPress={props.onRetry}>
-                  {words.retry}
-                </Button>
+              {(props.onRetry || exitFullscreen) && (
+                <Button.Group material="lens" style={styles.recovery}>
+                  {props.onRetry && <Button onPress={props.onRetry}>{words.retry}</Button>}
+                  {exitFullscreen && (
+                    <VideoFullscreenButton words={words} fullscreen onChange={exitFullscreen} />
+                  )}
+                </Button.Group>
               )}
             </View>
           ) : (
             <>
+              <Pressable
+                accessible={false}
+                focusable={false}
+                style={StyleSheet.absoluteFill}
+                onPress={picturePress}
+              />
               {visible && (
                 <>
                   <View style={[styles.scrim, pointerEventsStyles.none]}>
@@ -522,12 +533,15 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       </BloomColorScope>
     </FullscreenAnchor.Provider>
   );
+  // The picture, not a parent card or dialog, is behind these controls.
+  const overlay = <SurfaceLevelProvider level={0}>{controls}</SurfaceLevelProvider>;
   return props.renderSurface ? props.renderSurface(overlay) : overlay;
 });
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFill },
+  root: { ...StyleSheet.absoluteFill, ...surfaceFillVars('var(--background)') },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  recovery: { alignSelf: 'center' },
   message: {
     color: 'white',
     fontWeight: '600',
