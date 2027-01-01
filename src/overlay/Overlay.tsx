@@ -385,6 +385,18 @@ function StaticBackdropLayers({
   );
 }
 
+// RNW Pressable assigns tabIndex=0 even with focusable={false}. A button with
+// tabIndex=-1 still takes focus on mousedown, which looks like a deliberate
+// move outside the dialog to the focus restorer. Keep the press itself intact.
+const backdropFocus = IS_WEB
+  ? {
+      tabIndex: -1 as const,
+      onMouseDown: (event: React.MouseEvent) => {
+        if (event.button === 0) event.preventDefault();
+      },
+    }
+  : {};
+
 /**
  * Full-bleed blur + dim that dismisses the surface when pressed.
  *
@@ -461,6 +473,7 @@ export const Backdrop = memo(function Backdrop({
         // controls are the keyboard paths out. It stays labelled for screen
         // readers that surface it as the dismiss affordance.
         focusable={false}
+        {...backdropFocus}
         accessibilityRole={inert ? undefined : 'button'}
         accessibilityLabel={inert ? undefined : accessibilityLabel}
         testID={testID}

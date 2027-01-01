@@ -65,6 +65,29 @@ describe('Backdrop DOM nesting (web)', () => {
     container.remove();
   });
 
+  it('keeps the dismiss target out of Tab and pointer focus without blocking panel controls', () => {
+    const { root, container } = render(
+      createElement(
+        Backdrop,
+        { onPress: () => {}, testID: 'backdrop' },
+        createElement('button', { type: 'button', id: 'panel-action' }, 'Finish'),
+      ),
+    );
+    const backdrop = container.querySelector<HTMLButtonElement>('[data-testid="backdrop"]');
+    const panelAction = container.querySelector<HTMLButtonElement>('#panel-action');
+    expect(backdrop?.tabIndex).toBe(-1);
+    // JSDOM does not focus buttons on mousedown. Check the actual RNW handler and
+    // leave the subsequent click to Pressable, including a touch compatibility click.
+    const mouseDown = () => new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    expect(backdrop?.dispatchEvent(mouseDown())).toBe(false);
+    expect(panelAction?.dispatchEvent(mouseDown())).toBe(true);
+    const secondary = new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true });
+    expect(backdrop?.dispatchEvent(secondary)).toBe(true);
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('still dismisses when the backdrop itself is pressed', () => {
     const onPress = jest.fn();
     const { root, container } = render(
