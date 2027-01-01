@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The check-seal next to a person's name, tinted by the account's reputation
+ * The check-seal next to a person's name, tinted by the account's trust
  * score (0..100, computed by Oxy): grey at 1, blending smoothly to the
  * verified blue at 100. Score 0 renders nothing. The shape is the same at every
  * score, a plain solid seal with nothing around it, and the accessible name says
@@ -33,6 +33,7 @@ const styles = StyleSheet.create({
  */
 function TrustBadgeComponent({
   score: scoreProp,
+  variant = 'standard',
   size: sizeProp,
   onPress,
   accessibilityLabel,
@@ -55,7 +56,12 @@ function TrustBadgeComponent({
   if (score === 0) return null;
 
   const side = TRUST_BADGE_SIZE[size];
-  const color = trustBadgeColor(score, theme);
+  const color =
+    variant === 'gold' && scoreProp === TRUST_MAX_SCORE
+      ? theme.isDark
+        ? '#e5b544'
+        : '#9b6b00'
+      : trustBadgeColor(score, theme);
   const label = accessibilityLabel ?? messages.score(Math.round(score), TRUST_MAX_SCORE);
   const boxStyle: ViewStyle = { width: side, height: side };
 

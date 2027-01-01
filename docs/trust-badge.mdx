@@ -1,6 +1,6 @@
 ---
 title: Trust Badge
-description: The check-seal beside a person's name, tinted from grey to verified blue by the account's reputation score.
+description: The check-seal beside a person's name, tinted from grey to verified blue by the account's Ethos score.
 order: 107
 ---
 
@@ -15,10 +15,11 @@ import { TrustBadge } from '@oxy.so/bloom/trust-badge';
 ```
 
 `TrustBadge` is the mark that sits next to a name and says how much the
-account's reputation has earned. It is a statement, not a control.
+account's Ethos has earned. It is a statement, not a control.
 
 | prop                 | decides                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------- |
+| `variant`            | `standard` by default. `gold` requires the service to confirm eligibility and a score of exactly 100. |
 | `score`              | `0`..`100`, a percentage computed by Oxy; any number is clamped, a non-finite one is `0`. Score `0` renders nothing |
 | `size`               | `xs` 14, `sm` 16, `md` 18 (default), `lg` 22; follows the nearest `BloomScope`           |
 | `onPress`            | opts in to a pressable `button`; absent, the mark is inert                               |
