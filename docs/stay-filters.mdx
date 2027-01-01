@@ -82,7 +82,10 @@ Pass a `minDate` when only future dates are valid.
 
 `OfferingBadge(offering:)` displays a label and glyph for a long-term rental,
 sale, vacation rental or exchange. Use `style: .onMedia` over a photo. The badge
-uses fixed semantic tones across app color presets.
+uses fixed semantic tones across app color presets. Its `StayOffering` value
+conforms to `Codable` and `CaseIterable`. It accepts `long_term_rent`,
+`short_term_rent`, `sale` and `exchange` as raw values, so a client can pass a
+listing’s typed offer directly from the network to the badge.
 
 Localize the controls with `stayFilters.*` catalog keys or the label arguments.
 The controls include English defaults and use Bloom’s shared Show more label.

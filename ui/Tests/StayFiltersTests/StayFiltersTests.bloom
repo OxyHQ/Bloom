@@ -102,3 +102,12 @@ test("each offering has its word") {
 test("the trigger names how many filters apply") {
   #expect(FilterText.filtersApplied("Filters", 3) == "Filters, 3 applied")
 }
+
+test("the badge and API share stable offering values without changing display order") {
+  #expect(StayOffering.allCases.map { $0.rawValue } == ["long_term_rent", "short_term_rent", "sale", "exchange"])
+  #expect(OFFERINGS.map { $0.rawValue } == ["long_term_rent", "sale", "short_term_rent", "exchange"])
+  for value in OFFERINGS {
+    #expect(StayOffering(rawValue: value.rawValue) == value)
+  }
+  #expect(StayOffering(rawValue: "unknown") == none)
+}
