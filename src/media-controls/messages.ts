@@ -1,3 +1,4 @@
+import type { VideoWords } from '../video-controls/video-model';
 import { defineMessages, type MessageCatalog } from '../locale/messages';
 
 /**
@@ -29,6 +30,7 @@ export interface MediaControlsMessages {
   volume: string;
   /** `NowPlayingIndicator`'s name, and the word a row adds while it plays. */
   nowPlaying: string;
+  video: VideoWords;
 }
 
 export const MEDIA_CONTROLS_MESSAGES: MessageCatalog<MediaControlsMessages> =
@@ -46,4 +48,30 @@ export const MEDIA_CONTROLS_MESSAGES: MessageCatalog<MediaControlsMessages> =
     unmute: 'Unmute',
     volume: 'Volume',
     nowPlaying: 'Now playing',
+    video: {
+      controls: 'Video controls',
+      fullscreen: 'Full screen',
+      exitFullscreen: 'Exit full screen',
+      pictureInPicture: 'Picture in picture',
+      exitPictureInPicture: 'Exit picture in picture',
+      playbackSpeed: 'Playback speed',
+      skipBack: 'Back 10 seconds',
+      skipForward: 'Forward 10 seconds',
+      unavailable: 'Video unavailable',
+      settings: 'Settings',
+      captions: 'Captions',
+      captionsOff: 'Off',
+      chapters: 'Chapters',
+      autoplay: 'Autoplay',
+      upNext: 'Up next',
+      replay: 'Replay',
+      playNext: 'Play now',
+      quality: 'Quality',
+      qualityAuto: 'Auto',
+      loop: 'Loop',
+      sleepTimer: 'Sleep timer',
+      sleepTimerOff: 'Off',
+      endOfVideo: 'End of video',
+      audio: 'Audio',
+    },
   });

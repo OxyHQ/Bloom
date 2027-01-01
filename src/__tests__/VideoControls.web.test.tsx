@@ -1,0 +1,134 @@
+/** @jest-environment jsdom */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-svg', () => {
+  const Svg = () => null;
+  return {
+    ...jest.requireActual('../../__mocks__/react-native-svg'),
+    __esModule: true,
+    default: Svg,
+    Svg,
+  };
+});
+jest.mock('../dropdown-menu', () => jest.requireActual('../dropdown-menu/index.web'));
+jest.mock('../button', () => jest.requireActual('../button/index.web'));
+
+import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { VideoControls, type VideoControlsProps } from '../video-controls';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+let host: HTMLDivElement;
+const onSeek = jest.fn(),
+  onPlayingChange = jest.fn(),
+  onMutedChange = jest.fn(),
+  onFullscreenChange = jest.fn();
+const props: VideoControlsProps = {
+  playing: false,
+  muted: false,
+  currentTime: 23,
+  duration: 100,
+  onPlayingChange,
+  onMutedChange,
+  onSeek,
+  onFullscreenChange,
+};
+const mount = (changes: Partial<VideoControlsProps> = {}) =>
+  act(() =>
+    root.render(
+      <BloomThemeProvider mode="light" colorPreset="teal">
+        <VideoControls {...props} {...changes} />
+      </BloomThemeProvider>,
+    ),
+  );
+const by = (label: string) => host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+function key(node: HTMLElement | null, key: string) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  act(() => {
+    node?.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  jest.useRealTimers();
+});
+
+it('offers only available actions and handles player and slider keys exactly once', () => {
+  mount();
+  const group = by('Video controls');
+  expect(by('Picture in picture')).toBeNull();
+  expect(key(group, 'k')).toBe(true);
+  expect(onPlayingChange).toHaveBeenCalledWith(true);
+  expect(key(group, 'm')).toBe(true);
+  expect(onMutedChange).toHaveBeenCalledWith(true);
+  expect(key(group, 'f')).toBe(true);
+  expect(onFullscreenChange).toHaveBeenCalledWith(true);
+  expect(key(group, 'Tab')).toBe(false);
+  expect(key(group, 'ArrowLeft')).toBe(true);
+  expect(onSeek).toHaveBeenLastCalledWith(13);
+  const track = by('Seek');
+  expect(track?.getAttribute('aria-valuenow')).toBe('23');
+  expect(key(track, 'ArrowRight')).toBe(true);
+  expect(onSeek).toHaveBeenLastCalledWith(33);
+  expect(onSeek).toHaveBeenCalledTimes(2);
+  expect(key(track, 'End')).toBe(true);
+  expect(onSeek).toHaveBeenLastCalledWith(100);
+  expect(key(track, 'Home')).toBe(true);
+  expect(onSeek).toHaveBeenLastCalledWith(0);
+  expect(onSeek).toHaveBeenCalledTimes(4);
+});
+it('keeps time going left to right under RTL and keeps focusable controls off the hidden toolbar', () => {
+  host.dir = 'rtl';
+  mount({ playing: true });
+  expect(by('Seek')?.querySelector('[dir=ltr]')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(3001));
+  expect(by('Seek')).toBeNull();
+  key(by('Video controls'), 'k');
+  expect(onPlayingChange).toHaveBeenCalledWith(false);
+  expect(by('Seek')).not.toBeNull();
+});
+it('switches the back-button clearance with document direction while keeping the physical seek axis', async () => {
+  const dir = document.documentElement.dir;
+  const cue = () => host.querySelector('[data-testid="video-overlay"]');
+  const setDirection = async (next: string) => {
+    await act(async () => {
+      document.documentElement.dir = next;
+      await Promise.resolve();
+    });
+  };
+  try {
+    await setDirection('ltr');
+    mount({ testID: 'video', caption: <span>Subtitle</span> });
+    const seek = by('Seek');
+    expect(cue()?.closest('[dir="rtl"]')).toBeNull();
+    await setDirection('rtl');
+    expect(cue()?.closest('[dir="rtl"]')).toBeTruthy();
+    expect(by('Seek')).toBe(seek);
+    expect(seek?.querySelector('[dir="ltr"]')).toBeTruthy();
+    await setDirection('ltr');
+    expect(cue()?.closest('[dir="rtl"]')).toBeNull();
+    expect(by('Seek')).toBe(seek);
+  } finally {
+    await setDirection(dir);
+  }
+});
+it('does not seek into unknown media and does not let a handled child key reach the player', () => {
+  mount({ duration: Infinity, currentTime: NaN });
+  expect(by('Seek')?.getAttribute('aria-valuemax')).toBe('0');
+  key(by('Seek'), 'End');
+  key(by('Video controls'), 'ArrowRight');
+  expect(onSeek).not.toHaveBeenCalled();
+});

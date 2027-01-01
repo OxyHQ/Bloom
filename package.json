@@ -2144,6 +2144,20 @@
         "default": "./lib/commonjs/video-view/index.js"
       }
     },
+    "./video-controls": {
+      "react-native": {
+        "types": "./lib/typescript/module/video-controls/index.d.ts",
+        "default": "./src/video-controls/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/video-controls/index.d.ts",
+        "default": "./lib/module/video-controls/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/video-controls/index.d.ts",
+        "default": "./lib/commonjs/video-controls/index.js"
+      }
+    },
     "./video-playback": {
       "react-native": {
         "types": "./lib/typescript/module/video-playback/index.d.ts",
@@ -4878,6 +4892,9 @@
       ],
       "video-view": [
         "./lib/typescript/module/video-view/index.d.ts"
+      ],
+      "video-controls": [
+        "./lib/typescript/module/video-controls/index.d.ts"
       ],
       "video-playback": [
         "./lib/typescript/module/video-playback/index.d.ts"

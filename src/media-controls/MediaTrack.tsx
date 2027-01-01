@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   View,
@@ -27,8 +28,23 @@ export const MEDIA_TRACK_THUMB = 12;
 
 /** The position under a pointer `x` px into a `width` px track, clamped to `0..max`. */
 export function valueAtPosition(x: number, width: number, max: number): number {
-  if (width <= 0 || max <= 0) return 0;
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(max) ||
+    width <= 0 ||
+    max <= 0
+  )
+    return 0;
   return clamp(x / width, 0, 1) * max;
+}
+
+interface MediaTrackVisuals {
+  width: number;
+  shown: number;
+  fraction: number;
+  dragging: boolean;
+  hover: number | null;
 }
 
 export interface MediaTrackProps {
@@ -46,6 +62,8 @@ export interface MediaTrackProps {
   valueText: (value: number) => string;
   /** The position being dragged to, or `null` when the drag ends. */
   onDragChange?: (value: number | null) => void;
+  /** The video timeline uses the same input and accessibility as an audio track. */
+  renderRail?: (state: MediaTrackVisuals) => React.ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -74,6 +92,7 @@ export function MediaTrack({
   accessibilityLabel,
   valueText,
   onDragChange,
+  renderRail,
   style,
   testID,
 }: MediaTrackProps) {
@@ -86,60 +105,66 @@ export function MediaTrack({
   const [dragValue, setDragValue] = useState<number | null>(null);
   const { state: hovered, onIn: onHoverIn, onOut: onHoverOut } = useInteractionState();
 
-  const safeMax = max > 0 ? max : 0;
-  const shown = clamp(dragValue ?? value, 0, safeMax);
+  const [hover, setHover] = useState<number | null>(null);
+  const safeMax = Number.isFinite(max) && max > 0 ? max : 0;
+  const shown = clamp(dragValue ?? (Number.isFinite(value) ? value : 0), 0, safeMax);
 
   const stateRef = useRef({ width, max: safeMax, disabled, value: shown });
   stateRef.current = { width, max: safeMax, disabled, value: shown };
   const callbacksRef = useRef({ onPreview, onCommit, onDragChange });
   callbacksRef.current = { onPreview, onCommit, onDragChange };
-  const dragRef = useRef({ startX: 0, current: 0 });
+  const dragRef = useRef<{ startX: number; current: number } | null>(null);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !stateRef.current.disabled && stateRef.current.max > 0,
-        onMoveShouldSetPanResponder: () => !stateRef.current.disabled && stateRef.current.max > 0,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e: GestureResponderEvent) => {
-          const s = stateRef.current;
-          const x = e.nativeEvent.locationX;
-          const next = valueAtPosition(x, s.width, s.max);
-          dragRef.current = { startX: x, current: next };
-          setDragValue(next);
-          callbacksRef.current.onDragChange?.(next);
-          callbacksRef.current.onPreview?.(next);
-        },
-        onPanResponderMove: (_e: GestureResponderEvent, g: PanResponderGestureState) => {
-          const s = stateRef.current;
-          const next = valueAtPosition(dragRef.current.startX + g.dx, s.width, s.max);
-          if (next === dragRef.current.current) return;
-          dragRef.current.current = next;
-          setDragValue(next);
-          callbacksRef.current.onDragChange?.(next);
-          callbacksRef.current.onPreview?.(next);
-        },
-        onPanResponderRelease: () => {
-          setDragValue(null);
-          callbacksRef.current.onDragChange?.(null);
-          callbacksRef.current.onCommit?.(dragRef.current.current);
-        },
-        onPanResponderTerminate: () => {
-          setDragValue(null);
-          callbacksRef.current.onDragChange?.(null);
-          callbacksRef.current.onCommit?.(dragRef.current.current);
-        },
-      }),
-    [],
-  );
+  const panResponder = useMemo(() => {
+    const ready = () => {
+      const s = stateRef.current;
+      return !s.disabled && s.max > 0 && s.width > 0;
+    };
+    const finish = () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      setDragValue(null);
+      callbacksRef.current.onDragChange?.(null);
+      if (ready()) callbacksRef.current.onCommit?.(Math.min(drag.current, stateRef.current.max));
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: ready,
+      onMoveShouldSetPanResponder: ready,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e: GestureResponderEvent) => {
+        const s = stateRef.current;
+        const x = e.nativeEvent.locationX;
+        if (!ready() || !Number.isFinite(x)) return;
+        const next = valueAtPosition(x, s.width, s.max);
+        dragRef.current = { startX: x, current: next };
+        setDragValue(next);
+        callbacksRef.current.onDragChange?.(next);
+        callbacksRef.current.onPreview?.(next);
+      },
+      onPanResponderMove: (_e: GestureResponderEvent, g: PanResponderGestureState) => {
+        const s = stateRef.current;
+        if (!dragRef.current || !ready() || !Number.isFinite(g.dx)) return;
+        const next = valueAtPosition(dragRef.current.startX + g.dx, s.width, s.max);
+        if (next === dragRef.current.current) return;
+        dragRef.current.current = next;
+        setDragValue(next);
+        callbacksRef.current.onDragChange?.(next);
+        callbacksRef.current.onPreview?.(next);
+      },
+      onPanResponderRelease: finish,
+      onPanResponderTerminate: finish,
+    });
+  }, []);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
-    setWidth(e.nativeEvent.layout.width);
+    const next = e.nativeEvent.layout.width;
+    setWidth(Number.isFinite(next) ? next : 0);
   }, []);
 
   const stepBy = useCallback(
     (target: number) => {
-      if (disabled || safeMax <= 0) return;
+      if (disabled || safeMax <= 0 || !Number.isFinite(target)) return;
       const next = clamp(target, 0, safeMax);
       if (next !== value) onCommit?.(next);
     },
@@ -158,7 +183,19 @@ export function MediaTrack({
     ? {
         tabIndex: disabled ? -1 : 0,
         onPointerEnter: onHoverIn,
-        onPointerLeave: onHoverOut,
+        onPointerLeave: () => {
+          onHoverOut();
+          if (renderRail) setHover(null);
+        },
+        onPointerMove: renderRail
+          ? (event: React.PointerEvent<HTMLElement>) => {
+              if (disabled || event.pointerType === 'touch' || safeMax <= 0) return;
+              const { left, width: span } = event.currentTarget.getBoundingClientRect();
+              if (span > 0 && Number.isFinite(event.clientX)) {
+                setHover(valueAtPosition(event.clientX - left, span, safeMax));
+              }
+            }
+          : undefined,
         onKeyDown: (e: { key: string; preventDefault: () => void }) => {
           switch (e.key) {
             case 'ArrowRight':
@@ -219,62 +256,68 @@ export function MediaTrack({
       style={[rootStyle, style]}
       testID={testID}
     >
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: railTop,
-          height: MEDIA_TRACK_RAIL,
-          borderRadius: borderRadius.full,
-          backgroundColor: paint.rail,
-          overflow: 'hidden',
-        }}
-      >
-        {bufferedFraction > 0 && (
+      {renderRail ? (
+        renderRail({ width, shown, fraction, dragging: dragValue !== null, hover })
+      ) : (
+        <>
           <View
-            testID={testID ? `${testID}-buffered` : undefined}
+            pointerEvents="none"
             style={{
               position: 'absolute',
               left: 0,
-              top: 0,
-              bottom: 0,
-              width: `${bufferedFraction * 100}%`,
-              backgroundColor: paint.buffered,
+              right: 0,
+              top: railTop,
+              height: MEDIA_TRACK_RAIL,
+              borderRadius: borderRadius.full,
+              backgroundColor: paint.rail,
+              overflow: 'hidden',
+            }}
+          >
+            {bufferedFraction > 0 && (
+              <View
+                testID={testID ? `${testID}-buffered` : undefined}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: `${bufferedFraction * 100}%`,
+                  backgroundColor: paint.buffered,
+                }}
+              />
+            )}
+            <View
+              testID={testID ? `${testID}-fill` : undefined}
+              {...webDataSet({ bloomMediaFill: '' })}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: `${fraction * 100}%`,
+                borderRadius: borderRadius.full,
+                backgroundColor: active ? paint.accent : paint.text,
+              }}
+            />
+          </View>
+          <View
+            pointerEvents="none"
+            {...webDataSet({ bloomMediaThumb: '' })}
+            style={{
+              position: 'absolute',
+              top: (MEDIA_TRACK_HIT - MEDIA_TRACK_THUMB) / 2,
+              left: `${fraction * 100}%`,
+              marginLeft: -MEDIA_TRACK_THUMB / 2,
+              width: MEDIA_TRACK_THUMB,
+              height: MEDIA_TRACK_THUMB,
+              borderRadius: borderRadius.full,
+              backgroundColor: paint.text,
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.24)',
+              opacity: active ? 1 : 0,
             }}
           />
-        )}
-        <View
-          testID={testID ? `${testID}-fill` : undefined}
-          {...webDataSet({ bloomMediaFill: '' })}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: `${fraction * 100}%`,
-            borderRadius: borderRadius.full,
-            backgroundColor: active ? paint.accent : paint.text,
-          }}
-        />
-      </View>
-      <View
-        pointerEvents="none"
-        {...webDataSet({ bloomMediaThumb: '' })}
-        style={{
-          position: 'absolute',
-          top: (MEDIA_TRACK_HIT - MEDIA_TRACK_THUMB) / 2,
-          left: `${fraction * 100}%`,
-          marginLeft: -MEDIA_TRACK_THUMB / 2,
-          width: MEDIA_TRACK_THUMB,
-          height: MEDIA_TRACK_THUMB,
-          borderRadius: borderRadius.full,
-          backgroundColor: paint.text,
-          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.24)',
-          opacity: active ? 1 : 0,
-        }}
-      />
+        </>
+      )}
     </View>
   );
 }

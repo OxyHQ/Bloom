@@ -1,0 +1,51 @@
+---
+title: Video controls
+description: Responsive inline and full-screen controls for one video decoder on native and web.
+order: 80
+---
+
+# Video controls
+
+Mount `VideoControls` above the picture, inside a parent that gives the
+picture its size. The controls draw over that area. Your player supplies the
+current state and receives playback requests in seconds.
+
+```tsx
+import { VideoControls, type VideoControlsProps } from '@oxy.so/bloom/video-controls';
+import { View } from 'react-native';
+
+function Picture({ controls, picture }: { controls: VideoControlsProps; picture: React.ReactNode }) {
+  return (
+    <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: 'black' }}>
+      {picture}
+      <VideoControls {...controls} />
+    </View>
+  );
+}
+```
+
+Supply `playing`, `muted`, `currentTime`, `duration`, `onPlayingChange`,
+`onMutedChange` and `onSeek`. The seek bar waits for a finite positive
+duration. A double tap seeks ten seconds towards the tapped edge. On the
+web the left and right arrows use the same direction even in RTL languages.
+
+## Optional capabilities
+
+- Each track has an id and a localized display label. Use a null selection
+  to disable captions or return quality to automatic. A sidecar caption
+  belongs in `caption`. Keep the cue short and give assistive technology
+  the full text. Bloom clears the playback bar and leaves space beside a
+  floating back button in short pictures.
+- Pass chapter and skip-range times in seconds. Supply a readable action
+  label with each skip range. The player still owns the seek.
+- Keep the decoder mounted when responding to `onFullscreenChange`.
+  On the web, request full screen on the element containing both the
+  picture and controls. The player's open settings menu then stays visible.
+- Set `ended` when playback finishes. With `autoplay`, `suggestions` and
+  `onSuggestionPress` the first item advances after five seconds. Viewers
+  can cancel, replay or choose a different suggestion. Only offer items
+  that the viewer is allowed to open.
+
+The controls take their language and direction from Bloom and use a dark
+monochrome palette over the picture. `labels` lets an app override individual
+phrases. Keep the rest of the page in its own theme.

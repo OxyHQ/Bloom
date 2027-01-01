@@ -126,7 +126,7 @@ export interface PlaybackProgressProps {
 }
 
 /** `always` (default) or `hover`: on web the slider fades in on hover or keyboard focus. Native always shows it. */
-export type VolumeSliderVisibility = 'always' | 'hover';
+export type VolumeSliderVisibility = 'always' | 'hover' | 'expand';
 
 export interface VolumeControlProps {
   /** Level, `0`..`1`. */
@@ -140,6 +140,7 @@ export interface VolumeControlProps {
   /** Width of the slider. Default `96`. */
   sliderWidth?: number;
   /** Default `always`. */
+  /** 'expand' reclaims the rail's space when idle in a floating video toolbar. */
   sliderVisibility?: VolumeSliderVisibility;
   disabled?: boolean;
   /** Button name while sounding (`"Mute"` in English). */

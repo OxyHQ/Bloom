@@ -105,6 +105,23 @@ ${VOLUME}[data-bloom-volume-reveal="hover"]:focus-within ${VOLUME_SLIDER} {
     opacity: 1;
   }
 }
+@media (hover: hover) {
+  ${VOLUME}[data-bloom-volume-reveal="expand"] ${VOLUME_SLIDER} {
+    box-sizing: content-box;
+    padding-inline-end: 12px;
+  }
+  ${VOLUME}[data-bloom-volume-reveal="expand"]:not(:hover):not(:focus-within) ${VOLUME_SLIDER} {
+    max-width: 0;
+    opacity: 0;
+    padding-inline-end: 0;
+    pointer-events: none;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  ${VOLUME}[data-bloom-volume-reveal="expand"] ${VOLUME_SLIDER} {
+    transition: opacity 150ms ease-out, padding 150ms ease-out;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   ${VOLUME} ${VOLUME_SLIDER} {
     transition: none;

@@ -264,6 +264,9 @@ const SUBPATHS = /** @type {const} */ ([
   // video, so it has the optional peer; an app that renders none never loads
   // those declarations.
   ['./video-view', 'video-view/index.ts'],
+  // The optional full video toolbar is independent of PlayButton and the feed.
+  // Metro otherwise loads the player menus for every lightweight audio control.
+  ['./video-controls', 'video-controls/index.ts'],
   // Which video plays now: one audible player, visibility-driven, paused off a
   // visible screen. Links no package (the player is a structural slice).
   ['./video-playback', 'video-playback/index.ts'],

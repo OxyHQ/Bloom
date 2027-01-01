@@ -1,0 +1,178 @@
+import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import type { ReactElement } from 'react';
+function mount(element: ReactElement) {
+  return render(element, { wrapper: BloomThemeProvider });
+}
+import { fireEvent, render, act } from '@testing-library/react-native';
+import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
+import { VideoControls, type VideoControlsProps } from '../video-controls';
+import {
+  barSegments,
+  placeChapters,
+  chapterIndexAt,
+  skipRangeAt,
+  skipTarget,
+  qualityBadge,
+} from '../video-controls/video-model';
+
+const base: VideoControlsProps = {
+  playing: false,
+  muted: false,
+  duration: 90,
+  currentTime: 10,
+  onPlayingChange: jest.fn(),
+  onSeek: jest.fn(),
+  onMutedChange: jest.fn(),
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  Platform.OS = 'ios';
+  Object.assign(AccessibilityInfo, { isScreenReaderEnabled: jest.fn().mockResolvedValue(false) });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it('sorts, clamps and segments chapters, without mutating incoming media', () => {
+  const chapters = Object.freeze([
+    { start: 120, title: 'Outside' },
+    { start: 60, title: 'Second' },
+    { start: 12, title: 'First' },
+    { start: 60, title: 'Duplicate' },
+    { start: Number.NaN, title: 'Invalid' },
+  ]);
+  const placed = placeChapters(chapters, 90);
+  expect(placed).toEqual([
+    { start: 0, end: 60, title: 'First' },
+    { start: 60, end: 90, title: 'Second' },
+  ]);
+  expect(chapterIndexAt(placed, 59.9)).toBe(0);
+  expect(chapterIndexAt(placed, 60)).toBe(1);
+  expect(barSegments(placed, 30, 75, 90)).toMatchObject([
+    { share: 2 / 3, played: 0.5, buffered: 1 },
+    { share: 1 / 3, played: 0, buffered: 0.5 },
+  ]);
+  expect(barSegments([], Number.NaN, Infinity, 0)).toEqual([
+    { start: 0, end: 0, title: '', share: 1, played: 0, buffered: 0 },
+  ]);
+  expect([0, 480, 720, 1080, 2160, Infinity].map(qualityBadge)).toEqual([
+    null,
+    null,
+    'HD',
+    'HD',
+    '4K',
+    null,
+  ]);
+});
+
+it('skips only a currently active finite range and clamps the target', () => {
+  const intro = { start: 5, end: 120, label: 'Skip intro' };
+  const invalid = { start: 3, end: Infinity, label: 'Broken' };
+  expect(skipRangeAt([invalid, intro], 3, 90)).toBeNull();
+  expect(skipRangeAt([invalid, intro], 5, 90)).toBe(intro);
+  expect(skipRangeAt([intro], 120, 240)).toBeNull();
+  expect(skipTarget(intro, 90)).toBe(90);
+  const ui = mount(<VideoControls {...base} skipRanges={[intro]} />);
+  fireEvent.press(ui.getByLabelText('Skip intro'));
+  expect(base.onSeek).toHaveBeenCalledWith(90);
+});
+
+it('exposes actions and assistive seeking only while the decoder supports them', () => {
+  const fullscreen = jest.fn();
+  const ui = mount(
+    <VideoControls {...base} onFullscreenChange={fullscreen} labels={{ fullscreen: 'Ampliar' }} />,
+  );
+  fireEvent.press(ui.getByLabelText('Play'));
+  fireEvent.press(ui.getByLabelText('Mute'));
+  fireEvent.press(ui.getByLabelText('Ampliar'));
+  expect(base.onPlayingChange).toHaveBeenCalledWith(true);
+  expect(base.onMutedChange).toHaveBeenCalledWith(true);
+  expect(fullscreen).toHaveBeenCalledWith(true);
+  fireEvent(ui.getByLabelText('Seek'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'increment' },
+  });
+  expect(base.onSeek).toHaveBeenCalledWith(20);
+  ui.rerender(<VideoControls {...base} currentTime={NaN} duration={Infinity} />);
+  expect(ui.queryByLabelText('Ampliar')).toBeNull();
+  expect(ui.queryByLabelText('Full screen')).toBeNull();
+  fireEvent(ui.getByLabelText('Seek'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'increment' },
+  });
+  expect(base.onSeek).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a playing toolbar available to a screen reader and presents the retry action alone on failure', async () => {
+  jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValue(true);
+  const ui = mount(<VideoControls {...base} playing />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => jest.advanceTimersByTime(3100));
+  expect(ui.getByLabelText('Pause')).toBeTruthy();
+  const retry = jest.fn();
+  ui.rerender(<VideoControls {...base} failed onRetry={retry} />);
+  expect(ui.queryByLabelText('Play')).toBeNull();
+  fireEvent.press(ui.getByText('Retry'));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it('keeps cues and the skip action above the toolbar and clears inline header controls in both directions', () => {
+  const renderPlayer = (fullscreen = false, ended = false) => (
+    <VideoControls
+      {...base}
+      testID="picture"
+      fullscreen={fullscreen}
+      ended={ended}
+      caption={<Text accessibilityLiveRegion="polite">A line of dialogue</Text>}
+      skipRanges={[{ start: 0, end: 30, label: 'Skip intro' }]}
+      suggestions={[{ id: '2', title: 'A longer next title' }]}
+      onSuggestionPress={jest.fn()}
+    />
+  );
+  const ui = mount(renderPlayer());
+  function resize(width: number, height: number) {
+    fireEvent(ui.getByTestId('picture'), 'layout', { nativeEvent: { layout: { width, height } } });
+  }
+  resize(320, 180);
+  const overlay = () => StyleSheet.flatten(ui.getByTestId('picture-overlay').props.style);
+  expect(overlay().paddingStart).toBeGreaterThanOrEqual(56);
+  expect(overlay().bottom).toBeGreaterThan(76);
+  fireEvent.press(ui.getByLabelText('Skip intro'));
+  expect(base.onSeek).toHaveBeenCalledWith(30);
+  resize(640, 300);
+  expect(overlay().paddingStart).toBe(12);
+  resize(320, 180);
+  ui.rerender(renderPlayer(true));
+  expect(overlay().paddingStart).toBe(12);
+  ui.rerender(renderPlayer(false, true));
+  expect(ui.queryByText('A line of dialogue')).toBeNull();
+  expect(ui.queryByLabelText('Skip intro')).toBeNull();
+  expect(ui.getByText('A longer next title')).toBeTruthy();
+});
+
+it('counts down once, supports cancellation and never advances after unmount', () => {
+  const next = jest.fn();
+  const suggestion = { id: '2', title: 'Next' };
+  const end = (
+    <VideoControls {...base} ended autoplay suggestions={[suggestion]} onSuggestionPress={next} />
+  );
+  const ui = mount(end);
+  act(() => jest.advanceTimersByTime(4800));
+  expect(next).not.toHaveBeenCalled();
+  fireEvent.press(ui.getByText('Cancel'));
+  act(() => jest.advanceTimersByTime(6000));
+  expect(next).not.toHaveBeenCalled();
+  ui.rerender(<VideoControls {...base} />);
+  ui.rerender(end);
+  act(() => jest.advanceTimersByTime(10000));
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(next).toHaveBeenCalledWith(suggestion);
+  ui.rerender(<VideoControls {...base} />);
+  ui.rerender(end);
+  ui.unmount();
+  act(() => jest.advanceTimersByTime(6000));
+  expect(next).toHaveBeenCalledTimes(1);
+});
