@@ -126,6 +126,11 @@ const PANEL_CURVE = surfaceStyle({ curve: SURFACE_SHAPES.menu.curve });
 /** `AriaView` for its `listbox` role, which React Native's `Role` lacks. */
 const AnimatedPanel = Animated.createAnimatedComponent(AriaView);
 
+// A click in a portal still bubbles through the React tree to the card or link
+// hosting its trigger. Stop it after the menu and its controls have handled it,
+// leaving the browser's default action for anchors intact.
+const stopMenuClick = (event: { stopPropagation(): void }) => event.stopPropagation();
+
 /** The hook the surface material's stylesheet paints the panel through (`useSurfaceMaterial`). */
 const MATERIAL_HOOK = webDataSet({ 'bloom-floating-surface': '' });
 
@@ -616,6 +621,7 @@ export function FloatingPanel({
           collapsable={false}
           nativeID={nativeID}
           aria-busy={busy}
+          onClick={role === 'menu' ? stopMenuClick : undefined}
           {...(onMouseDown ? { onMouseDown } : {})}
           ref={attach}
           role={role}

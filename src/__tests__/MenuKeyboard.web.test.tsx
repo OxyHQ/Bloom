@@ -23,7 +23,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
-import { Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import {
@@ -151,6 +151,124 @@ function openWith(key: string, testID = 'menu') {
 
 const row = (name: string) =>
   document.querySelector<HTMLElement>(`[role="menu"] [aria-label="${name}"]`) as HTMLElement;
+
+describe('a web menu inside a pressable card', () => {
+  it.each(['click', 'Enter', ' '])('%j activates only the chosen action', (key) => {
+    const openCard = jest.fn();
+    mount(
+      <Pressable onPress={openCard} testID="card">
+        <Actions />
+      </Pressable>,
+    );
+    openWith('Enter');
+    expect(openCard).not.toHaveBeenCalled();
+    if (key === 'click') {
+      act(() => row('Rename').click());
+      flush();
+    } else {
+      press(key);
+    }
+    expect(actions.rename).toHaveBeenCalledTimes(1);
+    expect(expanded('menu')).toBe(false);
+    expect(document.activeElement).toBe(trigger('menu'));
+    expect(openCard).not.toHaveBeenCalled();
+    act(() => document.querySelector<HTMLElement>('[data-testid="card"]')?.click());
+    expect(openCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps custom menu controls and ordinary anchors independent of an enclosing link', () => {
+    const openParent = jest.fn();
+    const adjust = jest.fn();
+    mount(
+      <DropdownMenu>
+        <DropdownMenuTrigger label="Options" testID="menu">
+          <Text>Options</Text>
+        </DropdownMenuTrigger>
+        <a href="/posts/42" onClick={openParent}>
+          <Text>Linked card</Text>
+          <DropdownMenuContent>
+            <button type="button" role="menuitem" aria-label="Adjust" onClick={adjust}>
+              <span>
+                <Text>Adjust</Text>
+              </span>
+            </button>
+            <DropdownMenuItem href="#source" accessibilityLabel="Source">
+              <Text>Source</Text>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </a>
+      </DropdownMenu>,
+    );
+    openWith('ArrowDown');
+    act(() => row('Adjust').querySelector('span')?.click());
+    expect(adjust).toHaveBeenCalledTimes(1);
+    expect(expanded('menu')).toBe(true);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    act(() => {
+      row('Source').dispatchEvent(click);
+    });
+    flush();
+    expect(click.defaultPrevented).toBe(false);
+    expect(openParent).not.toHaveBeenCalled();
+    expect(expanded('menu')).toBe(false);
+    expect(document.activeElement).toBe(trigger('menu'));
+  });
+
+  it('keeps a nested control local and lets a router intercept only plain link activations', () => {
+    const openCard = jest.fn();
+    const toggle = jest.fn();
+    const navigate = jest.fn();
+    mount(
+      <Pressable onPress={openCard}>
+        <DropdownMenu>
+          <DropdownMenuTrigger label="Options" testID="menu">
+            <Text>Options</Text>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuCheckboxItem
+              checked={false}
+              keepOpen
+              onCheckedChange={toggle}
+              accessibilityLabel="Pin"
+            >
+              <Text>Pin</Text>
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuItem href="#article" onPress={navigate} accessibilityLabel="Read">
+              <Text>Read</Text>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Pressable>,
+    );
+    openWith('ArrowDown');
+    press(' ');
+    expect(toggle).toHaveBeenCalledWith(true);
+    expect(openCard).not.toHaveBeenCalled();
+    expect(expanded('menu')).toBe(true);
+    press('ArrowDown');
+    const link = row('Read');
+    expect(link).toBeInstanceOf(HTMLAnchorElement);
+    expect(link.getAttribute('href')).toBe('#article');
+    const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    act(() => {
+      link.dispatchEvent(modified);
+    });
+    expect(modified.defaultPrevented).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(expanded('menu')).toBe(true);
+    expect(openCard).not.toHaveBeenCalled();
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true });
+    act(() => {
+      link.dispatchEvent(plain);
+    });
+    flush();
+    expect(plain.defaultPrevented).toBe(true);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(expanded('menu')).toBe(false);
+    expect(document.activeElement).toBe(trigger('menu'));
+    expect(openCard).not.toHaveBeenCalled();
+  });
+});
 
 describe('DropdownMenu (web) — keyboard', () => {
   it.each(['Enter', ' ', 'ArrowDown'])('%j opens the menu with focus on the first row', (key) => {
