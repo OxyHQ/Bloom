@@ -17,7 +17,7 @@ import type { Entity, List } from './entity';
 import { MODEL_ID, type Model } from './model';
 import { currentStore, withStore } from './root';
 import { IDLE_STATE, type ListSource, type RecordSource, type SourceState } from './source';
-import type { Listener, Store } from './store';
+import { type Listener, reportError, type Store } from './store';
 import { Tracker } from './track';
 
 const StoreContext = createContext<Store | null>(null);
@@ -395,7 +395,7 @@ export function useModel<T, S>(
     [select],
   );
   useEffect(() => {
-    void withStore(store, () => model.load());
+    void withStore(store, () => model.load()).catch(reportError);
   }, [model, store]);
   return useEntityIn(store, model.entity, MODEL_ID, read) as T | S | undefined;
 }
