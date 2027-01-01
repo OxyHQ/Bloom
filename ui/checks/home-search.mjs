@@ -280,6 +280,34 @@ check(
   "the app's own line for pets is drawn",
   await p.evaluate(() => document.body.textContent.includes('Cats, dogs and other pets')),
 );
+const preview = p.locator('[data-testid="preview"]');
+const other = p.locator('[data-testid="other-preview"]');
+const includes = async (pane, text) => (await pane.innerText()).includes(text);
+check(
+  'the host starts with a read-only card and a price',
+  (await includes(preview, 'Draft loft')) &&
+    (await includes(preview, '€850')) &&
+    (await includes(preview, 'Choose a cover photo')) &&
+    !(await includes(preview, 'Sunlit living room')) &&
+    (await preview.locator('a, [aria-label="Save"]').count()) === 0,
+);
+await preview.getByText('Page', { exact: true }).click();
+check(
+  'the host can show the same price and description in page mode',
+  (await includes(preview, 'Sunlit living room')) &&
+    (await includes(preview, '€850')) &&
+    (await includes(preview, 'Choose a cover photo')),
+);
+check('a host can replace the page', await includes(other, 'Custom page: Cottage'));
+await other.getByText('Card', { exact: true }).click();
+check(
+  'an uncontrolled preview changes only its own mode',
+  !(await includes(other, 'Custom page: Cottage')) &&
+    (await includes(other, 'Cottage')) &&
+    (await includes(preview, 'Sunlit living room')),
+);
+await preview.getByText('Card', { exact: true }).click();
+check('the host can return to the card', !(await includes(preview, 'Sunlit living room')));
 check('no page errors', logs.length === 0, logs.join(' | '));
 
 await b.close();

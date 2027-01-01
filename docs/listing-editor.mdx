@@ -1,12 +1,39 @@
 ---
 title: ListingEditor
-description: The pieces of a listing's publish flow, in BloomUI - how complete the listing is.
+description: Show a live draft as a card or a page and check how complete it is.
 ---
 
 # ListingEditor
 
 `import ListingEditor` (BloomUI, `ui/Sources/ListingEditor`): the kit's listing editor, ported from its code and drawn from
 Bloom's own nodes on the web, Android and iOS. The kind of home's tiles (`PropertyTypeSelector`) are HomeSearch's (`import HomeSearch`).
+
+## ListingPreviewPane
+
+Use a single set of display fields to preview a listing as a card or a page. Supply only the text, photos, and location a reader can see. Keep private address fields, submission data, and editing actions in the form.
+
+```bloom
+import Listing
+import ListingEditor
+
+ListingPreviewPane(
+  listing: ListingPreviewData(
+    title: "Loft in Girona",
+    photos: publicPhotos,
+    subtitle: "Girona, Catalunya",
+    facts: "2 beds · 68 m²",
+    priceLines: [ListingPriceLine(price: "€850", unit: "/ month")],
+    description: draftDescription,
+  ),
+)
+```
+
+The card uses [ListingCard](listing.mdx#listingcard) without links or actions. The page uses [ListingPhotoGrid and ListingHeader](listing-details.mdx) and the same price lines. Pass `location` when the listing includes a public location separate from its subtitle. Photos can be paged in either mode.
+
+- Set `defaultMode` to `.page` to start on the page. The default is `.card`. For a controlled preview, pass `mode` and update it from `onModeChange`.
+- Pass `photoPlaceholder` to show guidance in both built-in modes until the first photo is added. Keep it small enough to fit inside the cover tile.
+- Pass `badges` to show an optional badge row in both modes. A `renderPage` closure can replace the built-in page with a read-only view of `ListingPreviewData`.
+- Use `title`, `description`, `cardLabel`, `pageLabel`, and `toggleLabel` for the editor’s language. An empty `description` hides the explanation under the preview heading.
 
 ## ListingQualityMeter
 

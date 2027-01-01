@@ -1,0 +1,125 @@
+import Listing
+import ListingDetails
+
+/// The two views of a draft.
+public enum ListingPreviewMode: String, Equatable {
+  case card, page
+}
+
+/// Public-facing fields of a draft. The editor keeps its private data and its actions.
+/// The caller formats the facts and prices just as it does on the live listing.
+public struct ListingPreviewData: Equatable {
+  public let title: String
+  public var photos: [String] = []
+  public var subtitle: String? = none
+  public var facts: String? = none
+  public var location: String? = none
+  public var priceLines: [ListingPriceLine] = []
+  public var description: String? = none
+}
+
+/// The controlled mode wins over local changes. Until the first change the initial mode wins.
+public func listingPreviewMode(
+  _ mode: ListingPreviewMode?,
+  picked: ListingPreviewMode?,
+  initial: ListingPreviewMode,
+) -> ListingPreviewMode {
+  mode ?? picked ?? initial
+}
+
+/// The search card and the listing page as a draft is edited.
+/// Both are read-only: the photos can be paged, but the draft has no navigation, save or booking action.
+public struct ListingPreviewPane: View {
+  public let listing: ListingPreviewData
+  public var mode: ListingPreviewMode? = none
+  public var defaultMode: ListingPreviewMode = .card
+  public var onModeChange: ((ListingPreviewMode) -> Void)? = none
+  /// Replaces the built-in page when a product has its own detail view.
+  public var renderPage: ((ListingPreviewData) -> View)? = none
+  /// An optional row of badges such as the ways a place is offered.
+  public var badges: (() -> View)? = none
+  public var title: String? = none
+  /// An empty string hides the explanation.
+  public var description: String? = none
+  public var cardLabel: String? = none
+  public var pageLabel: String? = none
+  public var toggleLabel: String? = none
+  /// Read-only guidance shown by both built-in modes until the first photo is added.
+  public var photoPlaceholder: View? = none
+
+  @State private var picked: ListingPreviewMode? = none
+
+  func choose(_ id: String) {
+    guard let next = ListingPreviewMode(rawValue: id) else { return }
+    if mode == none { picked = next }
+    onModeChange?(next)
+  }
+
+  public var body: some View {
+    let current = listingPreviewMode(mode, picked: picked, initial: defaultMode)
+    let detail = description ?? String(localized: "listingEditor.previewDescription", defaultValue: "This is how guests will see your listing.")
+    VStack(alignment: .leading, spacing: .lg) {
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(title ?? String(localized: "listingEditor.previewTitle", defaultValue: "Preview"))
+          .font(.headline).weight(.semibold).role(.header)
+        if !detail.isEmpty { Text(detail).font(.body).foreground(.muted) }
+      }
+      Segmented(Binding(get: current.rawValue, set: { choose($0) })) {
+        Option("card", cardLabel ?? String(localized: "listingEditor.card", defaultValue: "Card"))
+        Option("page", pageLabel ?? String(localized: "listingEditor.page", defaultValue: "Page"))
+      }
+      .frame(width: .full)
+      .label(toggleLabel ?? String(localized: "listingEditor.previewAs", defaultValue: "Preview as"))
+      VStack(alignment: .center, spacing: .md) {
+        if let badges {
+          HStack(spacing: .sm) { badges() }.wrap()
+        }
+        if current == .card {
+          ListingCard(
+            title: listing.title,
+            photos: listing.photos,
+            subtitle: listing.subtitle,
+            address: listing.location,
+            dates: listing.facts,
+            priceLines: listing.priceLines,
+            photoPlaceholder: photoPlaceholder,
+          )
+          .frame(width: .full, maxWidth: "320")
+          .id("card-\(listing.photos.count)")
+        } else if let renderPage {
+          renderPage(listing)
+        } else {
+          page()
+        }
+      }
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+  }
+
+  func page() -> View {
+    VStack(alignment: .leading, spacing: .md) {
+      if !listing.photos.isEmpty {
+        ListingPhotoGrid(
+          photos: listing.photos.map { ListingPhoto(source: $0) },
+          layout: .carousel,
+        )
+        .id("photos-\(listing.photos.count)")
+      } else if let photoPlaceholder {
+        photoPlaceholder
+      }
+      ListingHeader(
+        title: listing.title,
+        size: .medium,
+        headingLevel: 2,
+        subtitle: [listing.subtitle ?? "", listing.facts ?? ""],
+        location: listing.location,
+      )
+      if !listing.priceLines.isEmpty { ListingPriceLines(lines: listing.priceLines) }
+      if let words = listing.description, !words.isEmpty {
+        Text(words).font(.body).foreground(.foreground)
+      }
+    }
+    .frame(width: .full, maxWidth: "340")
+  }
+}

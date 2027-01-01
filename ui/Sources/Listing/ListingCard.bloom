@@ -67,6 +67,8 @@ public struct ListingCard: View {
   /// The card's name for a screen reader; none composes it from what the card shows.
   public var label: String? = none
   public var labels: ListingCardLabels = ListingCardLabels()
+  /// Read-only content for the cover tile until there is a photo, also in the compact row.
+  public var photoPlaceholder: View? = none
 
   @State private var page: Int = 0
   @State private var hovered: Bool = false
@@ -137,6 +139,10 @@ public struct ListingCard: View {
           .frame(width: .full, height: .full)
           .scale(zoomed ? "105" : "full")
           .animation(.roll, zoomed)
+        } else if let photoPlaceholder {
+          VStack(alignment: .center, spacing: .none) { photoPlaceholder }
+            .frame(width: .full, height: .full)
+            .justify(.center)
         }
       }
       .background(.mutedFill)
@@ -264,6 +270,8 @@ public struct ListingCard: View {
       ZStack {
         if let url = cover {
           Image(url).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden(true)
+        } else if let photoPlaceholder {
+          photoPlaceholder
         }
       }
       .frame(width: LISTING_COMPACT_PHOTO, height: LISTING_COMPACT_PHOTO)
@@ -406,11 +414,11 @@ struct ListingFacts: View {
 }
 
 /// One line per price: the struck original, the price semibold, its unit, a muted note.
-struct ListingPriceLines: View {
-  let lines: [ListingPriceLine]
-  let small: Bool
+public struct ListingPriceLines: View {
+  public let lines: [ListingPriceLine]
+  public var small: Bool = false
 
-  var body: some View {
+  public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
       for (index, line) in lines.enumerated() {
         HStack(alignment: .center, spacing: .none) {

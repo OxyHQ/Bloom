@@ -36,6 +36,7 @@ ListingCard(
 | --- | --- | --- |
 | `title` | | The first line, semibold, one line. |
 | `photos` | | The photos' addresses, first to last. None draws the muted tile. |
+| `photoPlaceholder` | none | Optional read-only content for the empty cover tile. A compact row gives it the space of a thumbnail. |
 | `subtitle`, `dates` | none | Lines under the title, muted, one line each. |
 | `address`, `approximateLocation` | none, `false` | The location line with its pin; `approximateLocation` adds "Approximate location". |
 | `price`, `priceUnit`, `originalPrice` | none | One price line: the price semibold, its unit, the struck original before it. |
@@ -59,6 +60,10 @@ ListingCard(
 The card is a link and its controls are its siblings: the photo and the words are one link, and the heart, the arrows and the dots are a layer over the photo laid from outside it, so the heart is its own press and its own tab stop. The layer repeats the photo's geometry, so it is right from the first frame. The photos are a `Pager`: only the one in front and its neighbours are drawn, and the dots (at most 5, a sliding window) are BloomUI's `PageDots` on the picture. On the web the previous and next buttons show under the pointer while there is a photo that way.
 
 `ListingFavoriteButton(favorite:onFavoriteChange:size:labels:)` is the heart on its own: a white outline around a dark body at half, the body red once saved, a toggle whose name says what a press does, at least 32 square.
+
+## ListingPriceLines
+
+Use `ListingPriceLines(lines: prices)` to draw the card’s prices elsewhere, including a listing preview. Pass the same array of `ListingPriceLine` values used by the card. Set `small: true` for the compact type size.
 
 ## ListingCardGrid
 
