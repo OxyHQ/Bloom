@@ -1019,3 +1019,50 @@ fn an_app_exports_its_components_without_replacing_the_hosts_router() {
     assert_eq!(exports("Library"), ["Routes"]);
     assert!(graph.manifest.targets.iter().any(|target| target.name == "Routes"));
 }
+
+#[test]
+fn widget_android_receiver_is_optional_and_must_be_a_unique_fully_qualified_class() {
+    let source = |receiver: &str| {
+        format!(
+            r#"{{
+      "name":"Shop","app":{{"widgets":[
+        {{"name":"Deals","view":"DealsWidget","data":"dealsData","label":"deals","androidReceiver":{receiver}}},
+        {{"name":"Cart","view":"CartWidget","data":"cartData","label":"cart","androidReceiver":"org.legacy.CartReceiver"}},
+        {{"name":"Prices","view":"PricesWidget","data":"dealsData","label":"prices"}}
+      ]}}
+    }}"#
+        )
+    };
+    let valid = source(r#""org.legacy.when.DealsReceiver""#);
+    let root = package_at(
+        "widget-class",
+        &[
+            ("bloom.json", &valid),
+            ("app/index.bloom", "struct Home: View { var body: some View { Text(\"Shop\") } }"),
+        ],
+    );
+    let widgets = read(&root).expect("a full name").app.widgets;
+    assert_eq!(widgets[0].android_receiver.as_deref(), Some("org.legacy.when.DealsReceiver"));
+    assert!(widgets[2].android_receiver.is_none());
+    for name in [
+        r#""Receiver""#,
+        r#"".Receiver""#,
+        r#""a..Receiver""#,
+        r#""org.legacy.0Deals""#,
+        r#""a.R\" injected=\"true""#,
+        r#""a.\u0060Rx""#,
+        r#""a.bad/Receiver""#,
+        r#""org.legacy.CartReceiver""#,
+        "42",
+    ] {
+        let invalid = source(name);
+        let root = package_at("widget-class-mistake", &[("bloom.json", &invalid)]);
+        let diagnostics = errors(&root);
+        assert!(
+            diagnostics.iter().any(|d| d.code == "B0811"
+                && (d.message.contains("androidReceiver")
+                    || d.message.contains("two widgets use Android receiver"))),
+            "{name}: {diagnostics:?}"
+        );
+    }
+}

@@ -37,6 +37,7 @@ A home-screen widget is not a screen of the app. The launcher draws it in its ow
 | Key | What it says | Default |
 |---|---|---|
 | `name` | The widget's kind, a type name. | required |
+| `androidReceiver` | Full Android receiver class name of a widget already shipped in this app. | `<namespace>.widgets.<name>WidgetReceiver` |
 | `view` | The view of `widgets/` it draws. | required |
 | `data` | The function of `widgets/` its entry comes from: `async`, no parameters, returning a `Codable` struct. | required |
 | `label`, `description` | Catalog keys of the picker's name and sentence, read from every `locales/<lang>.json`. | `description` none |
@@ -116,6 +117,27 @@ Anything else is a diagnostic where the program is loaded (`bloom check`, `bloom
 
 The layout is flow, as everywhere in Bloom: a stack's spacing, padding, and `.grow()` on the child that takes the slack (a headline that pushes the line under it to the bottom). There is no `Spacer`.
 
+## Keeping an existing Android widget
+
+When migrating a published widget, keep the app ID and copy the receiver’s full name
+from the previous AndroidManifest.xml into that widget’s `androidReceiver` field. Each
+widget needs its own receiver.
+
+```jsonc
+{
+  "name": "Deals",
+  "view": "DealsWidget",
+  "data": "dealsData",
+  "label": "widgets.deals",
+  "androidReceiver": "org.example.store.widgets.DealsProvider"
+}
+```
+
+Bloom generates the receiver in the original package, registers it once and sends
+refreshes to that same class. Android can keep the existing placement during the
+update. Bloom fetches a new entry through the widget’s data function and does not
+read state stored by the earlier implementation. New widgets can omit this field.
+
 ## Android
 
 `bloom build android` compiles the widgets to Jetpack Glance (`androidx.glance:glance-appwidget` 1.1.1) and WorkManager:
@@ -131,4 +153,4 @@ Text is drawn in the system's sans-serif: `RemoteViews` cannot load an app's fon
 
 ## iOS and the web
 
-The declaration names no platform. On iOS the same widgets will be WidgetKit's (`TimelineProvider` over the data function, the views through the SwiftUI backend, the families picked from `cells`); that backend is not written yet. The web has no home-screen widgets: the `Widgets` module compiles there like any module, and nothing draws it.
+The Android receiver name applies only to Android. On iOS the same widgets will be WidgetKit's (`TimelineProvider` over the data function, the views through the SwiftUI backend, the families picked from `cells`); that backend is not written yet. The web has no home-screen widgets: the `Widgets` module compiles there like any module, and nothing draws it.

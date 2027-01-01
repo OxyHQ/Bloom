@@ -1899,7 +1899,15 @@ fn write_widgets(dir: &Path, program: &Program, namespace: &str) -> Result<Strin
     }
     let Some(glue) = crate::widgets::glue(program, namespace) else { return Ok(String::new()) };
     write(&glue_dir.join("BloomAppWidgets.kt"), &glue)?;
+    let mut receivers = std::collections::HashSet::new();
     for widget in &program.app.widgets {
+        let receiver = crate::widgets::receiver_name(widget, namespace);
+        if !receivers.insert(receiver.clone()) {
+            return Err(format!("two widgets use Android receiver `{receiver}`"));
+        }
+        if let Some(source) = crate::widgets::receiver_file(widget, namespace) {
+            write(&glue_dir.join(format!("BloomReceiver{}.kt", widget.name)), &source)?;
+        }
         let name = crate::widgets::resource_name(widget);
         write(&res.join("xml").join(format!("{name}.xml")), &crate::widgets::provider_info(widget))?;
         if let Some(preview) = &widget.preview {

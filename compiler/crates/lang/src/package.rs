@@ -333,6 +333,9 @@ pub struct WidgetSettings {
     /// The widget's kind, a Bloom type name (`TrendsList`): Android's provider is
     /// `<name>WidgetReceiver`, WidgetKit's kind the same name.
     pub name: String,
+    /// Android's existing provider class when an app migrates an installed widget.
+    /// The generated receiver keeps this component name so placements survive an update.
+    pub android_receiver: Option<String>,
     /// The view of the `Widgets` module it draws (`TrendsListWidget`). Its props are `entry` (what
     /// `data` last returned, `none` before the first read) and any of `width`, `height` (dp),
     /// `tick` (the rotation's step) and `fontScale`.
@@ -426,6 +429,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
 /// What a `Widget(…)` of `widgets:` says.
 pub(crate) const WIDGET_LABELS: &[&str] = &[
     "name",
+    "androidReceiver",
     "view",
     "data",
     "label",
@@ -2416,6 +2420,7 @@ impl Eval<'_> {
             && let Some((items, _)) = self.array(v, "`widgets:`")
         {
             for item in items {
+                let span = item.span;
                 let Some(widget) = self.widget(item) else { continue };
                 if settings.widgets.iter().any(|w| w.name == widget.name) {
                     self.error(
@@ -2426,6 +2431,21 @@ impl Eval<'_> {
                         )
                         .label("a widget's name is its kind on every platform")
                         .help("give each widget its own name")
+                        .toolchain(SPEC),
+                    );
+                    continue;
+                }
+                if let Some(receiver) = widget.android_receiver.as_deref()
+                    && settings.widgets.iter().any(|w| w.android_receiver.as_deref() == Some(receiver))
+                {
+                    self.error(
+                        Diagnostic::error(
+                            "B0811",
+                            span,
+                            format!("two widgets use Android receiver `{receiver}`"),
+                        )
+                        .label("each widget needs its own receiver")
+                        .help("use the published receiver of this widget or omit `androidReceiver:`")
                         .toolchain(SPEC),
                     );
                     continue;
@@ -2473,6 +2493,25 @@ impl Eval<'_> {
             Some(text)
         };
         let name = name_of(self, &mut args, "name", true);
+        let android_receiver = self
+            .take(&mut args, "androidReceiver")
+            .and_then(|v| self.string(v, "`androidReceiver:`"))
+            .and_then(|(text, span)| {
+                if text.contains('.') && is_android_name(&text) {
+                    return Some(text);
+                }
+                self.error(
+                    Diagnostic::error(
+                        "B0811",
+                        span,
+                        "`androidReceiver:` needs a fully qualified Android class name",
+                    )
+                    .label("expected a package and class, such as `org.example.widget.DealsReceiver`")
+                    .help("copy the existing widget receiver's full name from AndroidManifest.xml")
+                    .toolchain(SPEC),
+                );
+                None
+            });
         let view = name_of(self, &mut args, "view", true);
         let data = name_of(self, &mut args, "data", false);
         let label = self
@@ -2540,6 +2579,7 @@ impl Eval<'_> {
             self.take(&mut args, "preview").and_then(|v| self.string(v, "`preview:`")).map(|(s, _)| s);
         Some(WidgetSettings {
             name: name?,
+            android_receiver,
             view: view?,
             data: data?,
             label: label?,

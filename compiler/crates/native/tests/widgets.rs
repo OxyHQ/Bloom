@@ -224,3 +224,50 @@ fn a_rotation_parks_with_the_screen_off_and_never_cancels_itself() {
     );
     assert!(!runtime.contains("ExistingWorkPolicy.REPLACE else"), "the step replaces (cancels) itself again");
 }
+
+#[test]
+fn a_migrated_widget_uses_the_published_receiver_in_the_manifest_and_refresh_group() {
+    let custom = MANIFEST.replace(
+        r#""name": "Deals""#,
+        r#""name": "Deals", "androidReceiver": "org.old.when.saved.DealsProvider""#,
+    );
+    let root = package("preserve-receiver", WIDGETS, &custom);
+    let mut program = bloom_native::load_modules_for_target(
+        &root,
+        &["JSON"],
+        Some(&["Shop".to_string()]),
+        bloom_native::Target::KotlinCompose,
+    )
+    .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let out = root.join("out");
+    let widgets = out.join("app/src/main/kotlin/so/example/shop/widgets");
+    bloom_native::android::write_app_project(&out, &program, "so.example.shop", 26).expect("project");
+    let manifest = std::fs::read_to_string(out.join("app/src/main/AndroidManifest.xml")).unwrap();
+    assert_eq!(manifest.matches("<receiver ").count(), 2);
+    assert!(manifest.contains(r#"<receiver android:name="org.old.when.saved.DealsProvider" android:enabled="@bool/glance_appwidget_available" android:exported="false""#), "{manifest}");
+    assert!(manifest.contains("so.example.shop.widgets.DealCardWidgetReceiver"));
+    assert!(!manifest.contains("so.example.shop.widgets.DealsWidgetReceiver"));
+    let glue = std::fs::read_to_string(widgets.join("BloomAppWidgets.kt")).unwrap();
+    assert!(glue.contains("org.old.`when`.saved.DealsProvider::class.java"), "{glue}");
+    assert!(glue.contains("DealCardWidgetReceiver::class.java"), "{glue}");
+    assert!(!glue.contains("class DealsWidgetReceiver"), "{glue}");
+    let file = widgets.join("BloomReceiverDeals.kt");
+    let receiver = std::fs::read_to_string(&file).unwrap();
+    assert!(receiver.contains("package org.old.`when`.saved"), "{receiver}");
+    assert!(receiver.contains("class DealsProvider : "), "{receiver}");
+    assert!(receiver.contains("get() = so.example.shop.widgets.DealsWidget()"), "{receiver}");
+    assert!(receiver.contains("get() = so.example.shop.widgets.DealsDataGroup"), "{receiver}");
+
+    // A rebuild must remove the old class when migrating back to default generation.
+    program.app.widgets[0].android_receiver = None;
+    bloom_native::android::write_app_project(&out, &program, "so.example.shop", 26).expect("rebuild");
+    assert!(!file.exists());
+    let rebuilt = std::fs::read_to_string(widgets.join("BloomAppWidgets.kt")).unwrap();
+    golden("BloomAppWidgets.kt", &rebuilt);
+
+    // Explicitly choosing another widget's default receiver is a collision too.
+    program.app.widgets[0].android_receiver = Some("so.example.shop.widgets.DealCardWidgetReceiver".into());
+    let error = bloom_native::android::write_app_project(&out, &program, "so.example.shop", 26).unwrap_err();
+    assert!(error.contains("two widgets use Android receiver"), "{error}");
+    let _ = std::fs::remove_dir_all(&root);
+}
