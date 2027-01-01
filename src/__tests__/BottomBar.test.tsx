@@ -10,6 +10,7 @@ jest.mock('../layout/bottom-edge', () => ({
   ...jest.requireActual('../layout/bottom-edge'),
   useClaimBottomEdge: jest.fn(),
 }));
+import { mockWindowSize } from './support/window-size';
 import { resolvedStyle } from './support/rendered-style';
 import { useSearchPresentation } from '../search/use-search-presentation';
 import { SEARCH_EXPAND } from '../search/context';
@@ -216,6 +217,45 @@ it('lifts the action when measured width cannot fit comfortable targets and rese
   expect(view.getByTestId('bar-action')).toBe(actionBefore);
   expect(resolvedStyle(actionBefore.props.style).position).toBeUndefined();
 });
+it.each([
+  [320, 245, false],
+  [320, 320, true],
+  [250, 245, true],
+])('measures both axes for automatic action placement at %i by %i', (width, height, above) => {
+  const dimensions = mockWindowSize({ width, height });
+  try {
+    const view = render(
+      <BottomBarBase
+        Navigation={Navigation}
+        Item={Item}
+        Blur={Blur}
+        items={[
+          ...items,
+          { name: 'saved', label: 'Saved', icon: null },
+          { name: 'profile', label: 'Profile', icon: null },
+        ]}
+        value="home"
+        onValueChange={() => {}}
+        action={<Text>Compose</Text>}
+        testID="bar"
+      />,
+    );
+    act(() => {
+      view
+        .getByTestId('bar-action-content')
+        .props.onLayout({ nativeEvent: { layout: { width: 56, height: 56 } } });
+      view
+        .getByTestId('bar-row')
+        .props.onLayout({ nativeEvent: { layout: { width, height: 58 } } });
+    });
+    expect(resolvedStyle(view.getByTestId('bar-action').props.style).position).toBe(
+      above ? 'absolute' : undefined,
+    );
+  } finally {
+    dimensions.mockRestore();
+  }
+});
+
 it.each(['above', 'beside'] as const)(
   'honors explicit action placement %s independently of available width',
   (actionPlacement) => {

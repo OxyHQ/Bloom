@@ -53,7 +53,7 @@ import type { BottomBarProps } from './types';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 import { UNSET } from '../styles/animated-style';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
-import { useWindowWidthClass } from '../hooks/use-width-class';
+import { useBottomBarRoom } from '../layout/use-bottom-bar-room';
 import { BREAKPOINTS } from '../styles/breakpoints';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { cssLength, type WebCssStyle } from '../styles/web-view-style';
@@ -128,7 +128,7 @@ export function BottomBarBase({
           transitionTimingFunction: searchMotion.easing,
         }
       : undefined;
-  const sizeClass = useWindowWidthClass(COMPACT_THRESHOLDS);
+  const { width: sizeClass, short } = useBottomBarRoom(COMPACT_THRESHOLDS);
   const keyboardVisible = useKeyboardVisible();
   const showNavigation =
     navigationVisibility !== 'never' &&
@@ -184,6 +184,10 @@ export function BottomBarBase({
   const [actionHeight, setActionHeight] = useState<number>(FAB_METRICS.md.diameter);
   const [rowWidth, setRowWidth] = useState(0);
   const actionSpace = action ? (actionWidth ?? FAB_METRICS.md.diameter) + 10 : 0;
+  const minimumNavigationWidth = items.length * 44 + ROW_PAD_H * 2;
+  // In a short window a second row can cover the content's own controls.
+  // Prefer a single row while each destination still gets its full hit target.
+  const sideBySideWidth = short ? minimumNavigationWidth : items.length * 56 + ROW_PAD_H * 2;
   const above = Boolean(
     !dock &&
       action &&
@@ -193,7 +197,7 @@ export function BottomBarBase({
         : actionPlacement === 'above' ||
           (actionPlacement === 'auto' &&
             rowWidth > 0 &&
-            rowWidth - inset * 2 - actionSpace < items.length * 56 + ROW_PAD_H * 2)),
+            rowWidth - inset * 2 - actionSpace < sideBySideWidth)),
   );
   const footprint =
     EXPANDED_HEIGHT +
@@ -332,7 +336,6 @@ export function BottomBarBase({
     },
     IS_WEB ? [dock, navigationProgress, rowWidth, inset, fallbackNavigationWidth] : undefined,
   );
-  const minimumNavigationWidth = items.length * 44 + ROW_PAD_H * 2;
   const navigationMinimumStyle = useAnimatedStyle(
     () => ({
       minWidth: dock
@@ -534,8 +537,8 @@ export function BottomBarBase({
                   dock
                     ? { width: '100%' }
                     : Platform.OS === 'web'
-                      ? { width: '100%', minWidth: items.length * 44 + 8 }
-                      : { width: Math.max(navigationWidth, items.length * 44 + 8) },
+                      ? { width: '100%', minWidth: minimumNavigationWidth }
+                      : { width: Math.max(navigationWidth, minimumNavigationWidth) },
                   navigationMinimumStyle,
                 ]}
               >

@@ -1,7 +1,7 @@
 import { memo, useContext } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { useMeasuredSizeClass } from '../hooks/use-width-class';
+import { COMPACT_HEIGHT, useBottomBarRoom } from '../layout/use-bottom-bar-room';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { Button } from '../button';
 import { Text } from '../typography';
@@ -11,7 +11,6 @@ import type { BottomPromoProps } from './types';
 
 // The fade and spacing shrink together. A one-point window resize must
 // never take a whole row's worth of space away from the screen above.
-const COMPACT_HEIGHT = 320;
 const REGULAR_HEIGHT = 440;
 const SIDE_PADDING = 16;
 
@@ -21,10 +20,7 @@ const SIDE_PADDING = 16;
  * invitation and moving the page. Only a change of tier re-renders the shell.
  */
 export function useBottomPromoFits(): boolean {
-  const insets = useContext(SafeAreaInsetsContext);
-  const minimum = COMPACT_HEIGHT + (insets?.top ?? 0) + (insets?.bottom ?? 0);
-  const { height } = useMeasuredSizeClass([], [minimum]);
-  return height >= minimum;
+  return !useBottomBarRoom().short;
 }
 
 /**
