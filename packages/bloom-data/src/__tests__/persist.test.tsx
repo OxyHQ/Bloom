@@ -32,6 +32,19 @@ afterEach(async () => {
 const feedPage = (ids: string[]) => ({ items: ids.map((id) => post(id)), extra: { cards: [] } });
 
 describe('durable copy', () => {
+  it.each(['record', 'list', 'boot'])(
+    'ignores a late %s read after the store closed',
+    async (kind) => {
+      const openHandle = jest.fn(() => openTestDatabase());
+      const store = new Store({ persister: sqlitePersister(openHandle) });
+      await store.close();
+      if (kind === 'record') await store.hydrate(User.definition, ['public']);
+      if (kind === 'list') expect(await store.hydrateList(Feed.definition, 'home')).toBe(false);
+      if (kind === 'boot') expect(store.loadListNow(Feed.definition, 'home')).toBe(false);
+      expect(openHandle).not.toHaveBeenCalled();
+    },
+  );
+
   it('writes in the background after the frame, in one transaction', async () => {
     const { store, db } = open('a.db');
     await store.ready();

@@ -810,7 +810,7 @@ export class Store {
   /** Reads records from the durable copy into memory, with the records their refs name. */
   async hydrate(definition: EntityDefinition, ids: readonly string[]): Promise<void> {
     const persister = this.persister;
-    if (!persister || definition.persistVersion === null) return;
+    if (this.closed || !persister || definition.persistVersion === null) return;
     const missing = ids.filter((id) => !this.slot(definition, id)?.base);
     if (missing.length === 0) return;
     await this.ready();
@@ -894,7 +894,8 @@ export class Store {
    */
   loadListNow(definition: ListDefinition, key: string): boolean {
     const persister = this.persister;
-    if (!persister?.openNow || !persister.readListNow || !persister.readRecordsNow) return false;
+    if (this.closed || !persister?.openNow || !persister.readListNow || !persister.readRecordsNow)
+      return false;
     if (!definition.persist(key) || this.listSlot(definition, key)?.base || this.opened)
       return false;
     try {
@@ -959,7 +960,7 @@ export class Store {
 
   private async readList(definition: ListDefinition, key: string): Promise<boolean> {
     const persister = this.persister;
-    if (!persister || !definition.persist(key)) return false;
+    if (this.closed || !persister || !definition.persist(key)) return false;
     if (this.listSlot(definition, key)?.base) return false;
     await this.ready();
     if (this.persisterFailed || this.closed) return false;
