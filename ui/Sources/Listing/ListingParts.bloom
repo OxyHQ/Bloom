@@ -29,10 +29,11 @@ public enum ListingCardDensity: Equatable {
   case compact
 }
 
-/// A results grid's density: a results page's (`results`) or a collection's (`compact`).
+/// A results page, a collection or a catalog of small product cards.
 public enum ListingGridDensity: Equatable {
   case results
   case compact
+  case catalog
 }
 
 /// Whether a listing can still be had. Anything but `available` washes its photo and draws its status pill.
@@ -188,26 +189,32 @@ public func listingPhotoStep(_ page: Int, by step: Int, count: Int) -> Int {
   return next
 }
 
-/// A grid's least cell width and the room between two cells, by density. Bloom's `Grid` counts its own columns from its own width
-/// (as many cells at least `listingGridMinCell` wide fit, `listingGridGap` apart, at most 4), so a grid beside a map counts the room it
-/// has: `results` 2 from 624, 3 from 948 and 4 from 1272; `compact` 2 from 464, 3 from 704 and 4 from 944.
+/// A grid's least cell width and the room between two cells, by density. Bloom's `Grid` counts columns from its own width
+/// so a narrow grid beside a map uses the same rules as one on a phone.
 public func listingGridMinCell(_ density: ListingGridDensity) -> Double {
-  density == .results ? 300.0 : 224.0
+  if density == .catalog { return 140.0 }
+  return density == .results ? 300.0 : 224.0
 }
 
 public func listingGridGap(_ density: ListingGridDensity) -> Double {
-  density == .results ? 24.0 : 16.0
+  if density == .catalog { return 12.0 }
+  return density == .results ? 24.0 : 16.0
 }
 
-/// The most columns a listing grid takes.
+/// The most columns a results or collection grid takes.
 public let LISTING_GRID_MAX_COLUMNS = 4
+
+/// Catalogs can fit six small product cards across a wide panel.
+public func listingGridMaxColumns(_ density: ListingGridDensity) -> Int {
+  density == .catalog ? 6 : LISTING_GRID_MAX_COLUMNS
+}
 
 /// How many columns a listing grid of `count` cards takes at `width`: Bloom's `Grid` rule with the density's cell and gap (at least
 /// one, at most the cards).
 public func listingGridColumns(width: Double, count: Int, density: ListingGridDensity) -> Int {
   let gap = listingGridGap(density)
   let fit = Int(trunc((width + gap) / (listingGridMinCell(density) + gap)))
-  var columns = min(LISTING_GRID_MAX_COLUMNS, fit)
+  var columns = min(listingGridMaxColumns(density), fit)
   if count > 0 && columns > count { columns = count }
   return max(columns, 1)
 }

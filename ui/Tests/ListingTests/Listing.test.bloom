@@ -73,6 +73,17 @@ test("a compact grid takes 2 from 464, 3 from 704 and 4 from 944") {
   #expect(listingGridColumns(width: 944, count: 20, density: .compact) == 4)
 }
 
+test("the product grid fits a pair at 292, scales to six and never reserves empty columns") {
+  #expect(listingGridColumns(width: 0, count: 6, density: .catalog) == 1)
+  #expect(listingGridColumns(width: 291, count: 6, density: .catalog) == 1)
+  #expect(listingGridColumns(width: 292, count: 6, density: .catalog) == 2)
+  #expect(listingGridColumns(width: 443, count: 6, density: .catalog) == 2)
+  #expect(listingGridColumns(width: 444, count: 6, density: .catalog) == 3)
+  #expect(listingGridColumns(width: 900, count: 12, density: .catalog) == 6)
+  #expect(listingGridColumns(width: 2000, count: 12, density: .catalog) == 6)
+  #expect(listingGridColumns(width: 2000, count: 2, density: .catalog) == 2)
+}
+
 test("a wishlist's cover: one photo fills it, two side by side, three one tall beside two, four two by two") {
   #expect(wishlistCoverColumns(0) == [])
   #expect(wishlistCoverColumns(1) == [[0]])

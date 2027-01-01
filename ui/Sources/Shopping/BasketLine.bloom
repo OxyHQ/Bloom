@@ -1,0 +1,86 @@
+import Listing
+import Stepper
+
+/// A quantity edit is absolute. Removing a line is always a separate
+/// action, never a keyboard step or a consequence of stock falling to zero.
+public func basketQuantityEdit(
+  _ next: Int,
+  quantity: Int,
+  available: Int?,
+  busy: Bool = false,
+) -> Int? {
+  guard !busy, next > 0, next != quantity else { return none }
+  if let available, next > available { return none }
+  return next
+}
+
+/// A basket line uses the listing's own link and thumbnail. Quantity,
+/// removal and optional actions are siblings of the link. Prices and any
+/// change to review come from the host, as does the confirmed quantity.
+public struct BasketLine: View {
+  public let title: String
+  public var photo: String? = none
+  public var detail: String? = none
+  public let amount: String
+  public var href: String? = none
+  public var onOpen: (() -> Void)? = none
+  public let quantity: Int
+  public var available: Int? = none
+  public var notice: String? = none
+  public var busy: Bool = false
+  public let onQuantityChange: (Int) -> Void
+  public let onRemove: () -> Void
+  public var removeLabel: String? = none
+  public var actions: View? = none
+
+  func edit(_ next: Int) {
+    if let value = basketQuantityEdit(next, quantity: quantity, available: available, busy: busy) {
+      onQuantityChange(value)
+    }
+  }
+
+  public var body: some View {
+    let unavailable = (available ?? 1) <= 0
+    let remove = removeLabel ?? StepperText.remove()
+    VStack(alignment: .leading, spacing: .sm) {
+      ListingCard(
+        title: title,
+        photos: photo.map { [$0] } ?? [],
+        subtitle: detail,
+        price: amount,
+        status: unavailable ? .unavailable : .available,
+        href: href,
+        onPress: onOpen,
+        density: .compact,
+      )
+      if let notice, !notice.isEmpty { Text(notice).font("body-2").foreground(.error).role(.alert) }
+      HStack(alignment: .center, spacing: .sm) {
+        if unavailable {
+          Text("× \(quantity)").monospacedDigit()
+          Button(remove)
+          .style(.outline)
+          .tint(.neutral)
+          .disabled(busy)
+          .onPress { if !busy { onRemove() } }
+        } else {
+          Stepper(
+            value: Binding(get: quantity, set: { edit($0) }),
+            minValue: 1,
+            maxValue: available,
+            disabled: busy,
+            size: .sm,
+            style: .outline,
+            label: title,
+            onRemove: { if !busy { onRemove() } },
+            removeLabel: remove,
+          )
+        }
+        if let actions { actions }
+      }
+      .wrap()
+      .frame(width: .full)
+    }
+    .frame(width: .full)
+    .accessibilityState(busy: busy)
+  }
+}

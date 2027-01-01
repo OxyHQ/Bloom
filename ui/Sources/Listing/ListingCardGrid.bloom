@@ -1,6 +1,6 @@
 // Listing: a results grid of listing cards, laid out by its OWN width, so a grid beside a map or inside a sheet counts the room it has
 // (the kit's `ListingCardGrid`). Bloom's `Grid` counts the columns: as many cells at least `listingGridMinCell` wide as fit,
-// `listingGridGap` apart, at most 4 (`listingGridColumns` says how many at a width).
+// `listingGridGap` apart (`listingGridColumns` says how many at a width).
 //
 //     ListingCardGrid {
 //       for home in homes { ListingCard(title: home.title, photos: home.photos, href: "/homes/\(home.id)").id(home.id) }
@@ -14,21 +14,12 @@ public struct ListingCardGrid: View {
   public let content: View
 
   public var body: some View {
-    if density == .results {
-      Grid { content }
-      .columns(LISTING_GRID_MAX_COLUMNS)
-      .minCellWidth("300")
-      .spacing("2xl")
-      .frame(width: .full)
-      .role(.list)
-    } else {
-      Grid { content }
-      .columns(LISTING_GRID_MAX_COLUMNS)
-      .minCellWidth("224")
-      .spacing(.lg)
-      .frame(width: .full)
-      .role(.list)
-    }
+    Grid { content }
+    .columns(listingGridMaxColumns(density))
+    .minCellWidth(density == .catalog ? "140" : (density == .results ? "300" : "224"))
+    .spacing(density == .catalog ? .md : (density == .results ? "2xl" : .lg))
+    .frame(width: .full)
+    .role(.list)
   }
 }
 
