@@ -145,12 +145,13 @@ describe('sortStories', () => {
     const order = sortStories([
       { id: 'a', name: 'A', state: 'seen' },
       { id: 'b', name: 'B', state: 'unseen' },
+      { id: 'f', name: 'Friend', state: 'closeFriends' },
       { id: 'c', name: 'C', state: 'seen' },
       { id: 'd', name: 'D' },
       { id: 'e', name: 'E', state: 'none' },
     ]).map((story) => story.id);
     // `d` has no state and defaults to unseen; `none` counts as seen.
-    expect(order).toEqual(['b', 'd', 'a', 'c', 'e']);
+    expect(order).toEqual(['b', 'f', 'd', 'a', 'c', 'e']);
   });
 
   it('never mutates its input', () => {
@@ -675,6 +676,32 @@ describe('StoriesRow', () => {
     { id: 'a', name: 'Ana', state: 'seen' as const },
     { id: 'b', name: 'Bru', state: 'unseen' as const },
   ];
+
+  it.each([
+    ['normal', 66],
+    ['xl', 74],
+    [60, 68],
+  ] as const)('keeps %s tiles aligned across all story states', (size, outer) => {
+    mount(
+      <StoriesRow
+        size={size}
+        stories={STORIES}
+        own={{ canAdd: false }}
+        onOwnPress={() => undefined}
+        labels={{ own: 'Your story', add: 'Create' }}
+        testID="stories"
+      />,
+    );
+    const own = byTestId('stories-own');
+    expect(own.getAttribute('aria-label')).toBe('Your story');
+    expect(own.querySelector('svg')).toBeNull();
+    const seen = byTestId('stories-story-a');
+    for (const entry of [own, seen, byTestId('stories-story-b')]) {
+      expect(getComputedStyle(entry).width).toBe(`${outer}px`);
+      expect(getComputedStyle(entry).height).toBe(`${outer}px`);
+    }
+    expect(getComputedStyle(seen.firstElementChild as HTMLElement).borderTopWidth).toBe('1px');
+  });
 
   it('puts your own entry first and the unseen stories before the seen', () => {
     mount(

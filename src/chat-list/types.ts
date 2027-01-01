@@ -227,11 +227,16 @@ export interface StoriesRowProps {
    * picture) and draw only the avatar — its initial and tint, or the image; the
    * caption is `labels.own`. With neither, the avatar is the placeholder.
    */
-  own?: Omit<StoryEntry, 'id' | 'name'> & { name?: string };
+  own?: Omit<StoryEntry, 'id' | 'name'> & {
+    name?: string;
+    /** Set to false for read-only trays. The add badge and its spoken label disappear together. */
+    canAdd?: boolean;
+  };
   onStoryPress?: (id: string) => void;
   onOwnPress?: () => void;
-  /** Avatar diameter. The ring sits outside it. Default `60`. */
-  size?: number;
+  /** Avatar diameter. `normal` (56) and `xl` (64) share a 5px ring inset.
+   * Numeric sizes keep the chat strip's original geometry and default of 60. */
+  size?: number | 'normal' | 'xl';
   /** Put the seen stories after the unseen ones. Default `true`. */
   seenLast?: boolean;
   /** Space between entries. Default `12`. */

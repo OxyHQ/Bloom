@@ -473,6 +473,24 @@ describe('StoryRing', () => {
     expect(getComputedStyle(byTestId('r')).width).toBe('54px');
   });
 
+  it('draws close friends with success tones and separate gradient identities', () => {
+    mount(
+      <>
+        <StoryRing size={56} state="closeFriends" testID="friends" />
+        <StoryRing size={56} state="unseen" testID="others" />
+      </>,
+    );
+    const ring = byTestId('friends');
+    const colors = Array.from(ring.querySelectorAll('stop'), (stop) =>
+      normalise(stop.getAttribute('stop-color') ?? ''),
+    );
+    expect(colors).toEqual(paint().ringCloseFriends.map(normalise));
+    expect(colors).not.toEqual(paint().ringUnseen.map(normalise));
+    expect(ring.querySelector('circle')?.getAttribute('stroke')).not.toBe(
+      byTestId('others').querySelector('circle')?.getAttribute('stroke'),
+    );
+  });
+
   it('draws a gradient for unseen, a plain border for seen, nothing for none', () => {
     mount(
       <StoryRing state="unseen" size={56} testID="r">

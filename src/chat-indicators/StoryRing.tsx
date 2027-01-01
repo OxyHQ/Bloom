@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useId, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
@@ -9,7 +9,8 @@ import type { StoryRingProps } from './types';
 /**
  * The ring around an avatar that says there is a story to open.
  *
- *   unseen   an accent gradient sweep (accent-400 → accent-600/700)
+ *   unseen   an accent gradient sweep
+ *   closeFriends   a success gradient sweep
  *   seen     a quiet neutral hairline
  *   none     no ring, SAME footprint
  *
@@ -29,10 +30,6 @@ import type { StoryRingProps } from './types';
  * draws no text to be named by.
  */
 
-// Deterministic ids, matching `avatar/AvatarRing.tsx` — `Math.random()` in a
-// gradient id makes two renders of the same tree disagree.
-let storyGradientIdCounter = 0;
-
 function StoryRingComponent({
   state = 'unseen',
   size,
@@ -48,13 +45,14 @@ function StoryRingComponent({
 }: StoryRingProps) {
   const theme = useTheme();
   const paint = useMemo(() => resolveChatIndicatorPaint(theme), [theme]);
-  const gradientId = useMemo(() => `bloom-story-ring-${storyGradientIdCounter++}`, []);
+  const gradientId = `bloom-story-ring-${useId().replace(/:/g, '')}`;
 
   const outer = size + 2 * (thickness + gap);
   const ringColors = useMemo<string[]>(() => {
     if (colors) return Array.isArray(colors) ? colors : [colors];
+    if (state === 'closeFriends') return [...paint.ringCloseFriends];
     return state === 'unseen' ? [...paint.ringUnseen] : [paint.ringSeen];
-  }, [colors, state, paint.ringSeen, paint.ringUnseen]);
+  }, [colors, state, paint]);
   const gradient = ringColors.length >= 2;
 
   const ring =
@@ -62,7 +60,7 @@ function StoryRingComponent({
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0 }}>
         <Svg width={outer} height={outer} viewBox={`0 0 ${outer} ${outer}`}>
           <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+            <LinearGradient id={gradientId} x1="0%" y1="100%" x2="100%" y2="0%">
               {ringColors.map((color, index) => (
                 <Stop
                   key={`${gradientId}-${index}`}
@@ -108,7 +106,9 @@ function StoryRingComponent({
     >
       {ring}
       <View style={{ width: size, height: size }}>{children}</View>
-      {badge ? <View style={{ position: 'absolute', right: 0, bottom: 0 }}>{badge}</View> : null}
+      {badge ? (
+        <View style={{ position: 'absolute', insetInlineEnd: 0, bottom: 0 }}>{badge}</View>
+      ) : null}
     </View>
   );
 
