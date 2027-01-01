@@ -2,6 +2,7 @@ import type React from 'react';
 import { useContext, useEffect } from 'react';
 import * as Native from 'react-native';
 import { render } from '@testing-library/react-native';
+import { Dialog } from '../dialog';
 import { AppShell } from '../app-shell';
 import type { AppShellPanelLayout } from '../app-shell';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -43,7 +44,11 @@ const main = <Main />;
 
 // Mention's main panel: a split group of the content and a post-engagement
 // inspector that floats below 990 px.
-function layout(inspector: boolean, horizontal: boolean): AppShellPanelLayout {
+function layout(
+  inspector: boolean,
+  horizontal: boolean,
+  sheet?: { maxHeightRatio?: number },
+): AppShellPanelLayout {
   return {
     gap: 0,
     activePanel: 'main',
@@ -83,7 +88,8 @@ function layout(inspector: boolean, horizontal: boolean): AppShellPanelLayout {
               floating: {
                 below: horizontal ? 990 : 'md',
                 whenConstrained: true,
-                open: false,
+                open: !!sheet,
+                ...sheet,
                 onOpenChange: () => {},
                 placement: 'bottom',
                 label: 'Replies',
@@ -142,6 +148,19 @@ it.each([
   expect(mounts).toHaveBeenCalledTimes(1);
   screen.rerender(<Shell layout={layout(inspector, horizontal)} />);
   screen.rerender(<Shell layout={layout(start, false)} />);
+  expect(unmounts).not.toHaveBeenCalled();
+  expect(mounts).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the clip mounted and limits only the requested replies sheet', () => {
+  const screen = render(<Shell layout={layout(true, true, { maxHeightRatio: 0.7 })} />, {
+    wrapper,
+  });
+  const sheet = () => screen.UNSAFE_getByType(Dialog).props;
+  expect(sheet().placement).toBe('bottom');
+  expect(sheet().maxHeightRatio).toBe(0.7);
+  screen.rerender(<Shell layout={layout(true, true, {})} />);
+  expect(sheet().maxHeightRatio).toBeUndefined();
   expect(unmounts).not.toHaveBeenCalled();
   expect(mounts).toHaveBeenCalledTimes(1);
 });

@@ -1106,6 +1106,12 @@ focus, Escape/Back, backdrop dismissal and close control:
 }
 ```
 
+For a panel that should leave the video above it visible, set
+`floating.placement` to `'bottom'` and `floating.maxHeightRatio` to `0.7`.
+The sheet fills up to 70% of the viewport and scrolls its own content.
+Omit the ratio to use the default dialog height. Inline, side and centered
+presentations keep their existing sizes.
+
 `floating.open` controls only the compact surface. On desktop the descriptor uses
 its ordinary inline visibility; `visible: false` hides both presentations.
 `activePanel` continues to select collapsed tracks, so it does not replace the
