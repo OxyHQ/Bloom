@@ -29,6 +29,9 @@ recording the toolbars' islands sample) and the content's host (`ContentGlassHos
 such glass and its content where its view is, clipped as its view is; the view draws nothing in its place and keeps its touches. A solid
 surface (`bloomMaterial`: a card, a toast, a field) is its fill alone, as the web's `.bl-material`: no rim, sheen or lens (`content_glass.rs`).
 
+The Android host checks the visibility of each control's navigation layer at draw time. A covered page can keep its
+composition and measured coordinates for Back. Its glass stays hidden until that layer is visible again.
+
 ## How the web draws it
 
 - The island reads no backdrop itself: its two pseudo-elements do, siblings under its content in its stacking context (`isolation`). The

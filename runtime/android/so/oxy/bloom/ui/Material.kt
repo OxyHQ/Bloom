@@ -451,6 +451,7 @@ private class ScreenLensPlacement(
 
 /** A glass the content's host draws over the content ([ContentGlassHost]): its glass and its content, at its place. */
 internal interface ContentGlass {
+  fun visible(): Boolean
   fun draw(scope: DrawScope, host: LayoutCoordinates)
 }
 
@@ -472,7 +473,9 @@ internal fun ContentGlassHost(source: ScreenBackdrop?, modifier: Modifier) {
       val canvas = drawContext.canvas.nativeCanvas
       val saved = canvas.save()
       canvas.clipRect(0f, 0f, size.width, size.height)
-      for (glass in source.glass) glass.draw(this, host)
+      // A retained screen or tab can still have attached, measured coordinates while covered.
+      // Read its live visibility here, so returning also invalidates this draw without re-registering.
+      for (glass in source.glass) if (glass.visible()) glass.draw(this, host)
       canvas.restoreToCount(saved)
     },
   )
@@ -542,7 +545,8 @@ internal fun GlassLazyColumn(
 private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue, corner: Dp): Modifier = composed {
   val view = LocalView.current
   val density = LocalDensity.current.density
-  val surface = remember(source, view, density) { ContentSurface(source, density, view.context) }
+  val visible by rememberUpdatedState(LocalLayerVisible.current)
+  val surface = remember(source, view, density) { ContentSurface(source, density, view.context) { visible() } }
   surface.dark = LocalDark.current
   surface.backing = (LocalBacking.current ?: source.background).toArgb()
   surface.trigger = rememberLensTrigger(value)
@@ -590,7 +594,14 @@ private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue,
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class ContentSurface(private val source: ScreenBackdrop, private val density: Float, context: android.content.Context) : ContentGlass {
+private class ContentSurface(
+  private val source: ScreenBackdrop,
+  private val density: Float,
+  context: android.content.Context,
+  private val layerVisible: () -> Boolean,
+) : ContentGlass {
+  override fun visible(): Boolean = layerVisible()
+
   // Under the chrome: it samples the content alone, never the toolbars' fills that pass over it.
   val placement = ScreenLensPlacement(source, chrome = false)
   val lens = PageLens(density, context) { source.redraw() }

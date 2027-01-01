@@ -128,3 +128,15 @@ fn scrolling_glass_is_composited_inside_the_same_edge_effect_as_the_scrolling_co
     assert!(views.contains("GlassLazyColumn("));
     assert!(ui("Sheets.kt").contains("verticalScroll(rememberScrollState(), events)"));
 }
+
+/// A shared host can outlive an unplaced screen. Read the layer in the host's draw, before using
+/// attached coordinates. ChromeGlassLayeringTest exercises pushing and popping a detail.
+#[test]
+fn a_retained_layer_reveals_its_content_glass_only_while_visible() {
+    let material = ui("Material.kt");
+    let control = function(&material, "private fun Modifier.bloomContentLens(");
+    let host = function(&material, "internal fun ContentGlassHost(");
+    assert!(control.contains("rememberUpdatedState(LocalLayerVisible.current)"));
+    assert!(control.contains("ContentSurface(source, density, view.context) { visible() }"));
+    assert!(host.contains("if (glass.visible()) glass.draw(this, host)"));
+}
