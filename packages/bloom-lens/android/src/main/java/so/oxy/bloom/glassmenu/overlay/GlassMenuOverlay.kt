@@ -304,7 +304,7 @@ internal class GlassMenuOverlay private constructor(
   private fun insets(): Rect {
     val window = rootWindowInsets ?: return Rect()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val insets = window.getInsets(WindowInsets.Type.systemBars())
+      val insets = window.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
       return Rect(insets.left, insets.top, insets.right, insets.bottom)
     }
     @Suppress("DEPRECATION")
@@ -412,17 +412,23 @@ internal class GlassMenuOverlay private constructor(
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (session?.expanded == true && event.keyCode == KeyEvent.KEYCODE_BACK) {
-      if (event.action == KeyEvent.ACTION_UP) requestClose()
+      if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) handleBack()
       return true
     }
     return super.dispatchKeyEvent(event)
+  }
+
+  fun rowsChanged() = accessibility.invalidateRoot()
+
+  private fun handleBack() {
+    if (session?.backGestureInvoke() != true) requestClose()
   }
 
   private fun registerBack() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null) return
     val dispatcher = findOnBackInvokedDispatcher() ?: return
     val callback: OnBackInvokedCallback =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { requestClose() }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { handleBack() }
     dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
     backCallback = callback
   }
@@ -444,10 +450,7 @@ internal class GlassMenuOverlay private constructor(
       session?.backGestureCancel()
     }
 
-    override fun onBackInvoked() {
-      val active = session
-      if (active == null || !active.backGestureInvoke()) requestClose()
-    }
+    override fun onBackInvoked() = handleBack()
   }
 
   private fun unregisterBack() {
@@ -484,8 +487,7 @@ internal class GlassMenuOverlay private constructor(
 
     override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
       if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
-      session?.select(id) ?: return false
-      return true
+      return session?.select(id) == true
     }
   }
 

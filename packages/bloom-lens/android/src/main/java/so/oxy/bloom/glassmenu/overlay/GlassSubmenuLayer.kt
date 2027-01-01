@@ -30,7 +30,7 @@ internal class GlassSubmenuLayer(
 ) {
   private val state = GlassSurfaceState()
   // Draws the parent's own row (the header) at its place: set by the session, which owns that row.
-  var drawHeader: ((Canvas, Float) -> Unit)? = null
+  var drawHeader: ((Canvas, Float, Float) -> Unit)? = null
   val target = RectF()
   private val row = RectF()
   private val shown = RectF()
@@ -179,8 +179,8 @@ internal class GlassSubmenuLayer(
         recording.drawRenderNode(rows)
         recording.restore()
       }
-      // The header is the parent's row: it stays where it is and its chevron turns from right to down.
-      drawHeader?.invoke(recording, BackChevronDown * p)
+      // The parent row follows the same interpolation as the panel.
+      drawHeader?.invoke(recording, BackChevronDown * p, p)
     }
   }
 

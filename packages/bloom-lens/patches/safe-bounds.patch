@@ -1,0 +1,395 @@
+--- a/overlay/GlassMenuOverlay.kt
++++ b/overlay/GlassMenuOverlay.kt
+@@ -305,5 +305,5 @@
+     val window = rootWindowInsets ?: return Rect()
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-      val insets = window.getInsets(WindowInsets.Type.systemBars())
++      val insets = window.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+       return Rect(insets.left, insets.top, insets.right, insets.bottom)
+     }
+@@ -413,8 +413,14 @@
+   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+     if (session?.expanded == true && event.keyCode == KeyEvent.KEYCODE_BACK) {
+-      if (event.action == KeyEvent.ACTION_UP) requestClose()
++      if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) handleBack()
+       return true
+     }
+     return super.dispatchKeyEvent(event)
++  }
++
++  fun rowsChanged() = accessibility.invalidateRoot()
++
++  private fun handleBack() {
++    if (session?.backGestureInvoke() != true) requestClose()
+   }
+
+@@ -423,5 +429,5 @@
+     val dispatcher = findOnBackInvokedDispatcher() ?: return
+     val callback: OnBackInvokedCallback =
+-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { requestClose() }
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { handleBack() }
+     dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+     backCallback = callback
+@@ -445,8 +451,5 @@
+     }
+
+-    override fun onBackInvoked() {
+-      val active = session
+-      if (active == null || !active.backGestureInvoke()) requestClose()
+-    }
++    override fun onBackInvoked() = handleBack()
+   }
+
+@@ -485,6 +488,5 @@
+     override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+       if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+-      session?.select(id) ?: return false
+-      return true
++      return session?.select(id) == true
+     }
+   }
+--- /dev/null
++++ b/overlay/GlassMenuRange.kt
+@@ -0,0 +1,17 @@
++package so.oxy.bloom.glassmenu.overlay
++
++/** One safe interval for the root, a resized list and every submenu. All distances are window px. */
++internal class GlassMenuRange(start: Float, end: Float, margin: Float) {
++  private val padding = margin.coerceIn(0f, ((end - start - 1f) / 2f).coerceAtLeast(0f))
++  private val min = start + padding
++  private val max = end - padding
++  val size = (max - min).coerceAtLeast(1f)
++
++  fun fit(origin: Float, extent: Float) = origin.coerceIn(min, (max - extent).coerceAtLeast(min))
++
++  fun opensAbove(top: Float, bottom: Float, height: Float): Boolean {
++    val below = max - top
++    val above = bottom - min
++    return height > below && above > below
++  }
++}
+--- a/overlay/GlassMenuSession.kt
++++ b/overlay/GlassMenuSession.kt
+@@ -28,8 +28,4 @@
+ import kotlin.math.min
+
+-// Stacked submenu panels (iOS-style): the submenu is a second glass surface over the root, with its own
+-// renderer and GlassMotion. Off until the stacked model is verified; the navigation model is the default.
+-internal const val GLASS_SUBMENU_LAYERS = true
+-
+ internal class GlassMenuSession(
+   private val overlay: GlassMenuOverlay,
+@@ -79,5 +75,5 @@
+   private var levelItems: GlassMenuItemRecord? = null
+   private val nav = GlassSpring(0.001f, 0.01f)
+-  // Stacked submenu (flag GLASS_SUBMENU_LAYERS): the panel over the root, and the root's recede amount.
++  // Stacked submenu: the panel over the root, and the root's recede amount.
+   private var child: GlassSubmenuLayer? = null
+   // The root row that opened the submenu: it is drawn by the submenu (as its header), not by the root.
+@@ -89,6 +85,8 @@
+   private val parentDim = GlassSpring(0.001f, 0.01f)
+   private val availableWidth: Float
+-  private val maximumHeight: Float
+-  private val opensAbove: Boolean
++  private val horizontal = GlassMenuRange(insets.left.toFloat(), windowWidth - insets.right.toFloat(), 16f * density)
++  private val vertical = GlassMenuRange(insets.top.toFloat(), windowHeight - insets.bottom.toFloat(), 8f * density)
++  private var parentScroll = 0f
++  private var opensAbove = false
+   private val opensFromRight: Boolean
+
+@@ -100,6 +98,5 @@
+
+   init {
+-    val margin = 16f * density
+-    availableWidth = windowWidth - margin * 2f
++    availableWidth = horizontal.size
+     content.dark = anchor.isDark()
+     content.ink = anchor.config
+@@ -112,22 +109,16 @@
+     throughRect.set(through ?: source)
+
+-    val top = insets.top.toFloat()
+-    val bottom = windowHeight - insets.bottom.toFloat()
+-    maximumHeight = bottom - top - margin
+-    val height = min(content.height, maximumHeight)
++    val height = min(content.height, vertical.size)
+     maximumScroll = max(content.height - height, 0f)
+     val width = content.width
+     val alignment = anchor.alignment
+     opensFromRight = alignment == "end" || alignment == "auto" && throughRect.centerX() > windowWidth / 2f
+-    val left = when {
++    val origin = when {
+       alignment == "center" -> throughRect.centerX() - width / 2f
+       opensFromRight -> source.right - width
+       else -> source.left
+-    }.coerceIn(margin, max(windowWidth - width - margin, margin))
+-    val roomBelow = bottom - source.top
+-    val roomAbove = source.bottom - top
+-    opensAbove = roomBelow < height && roomAbove > roomBelow
+-    val menuTop = (if (opensAbove) source.bottom - height else source.top)
+-      .coerceIn(top, max(bottom - height, top))
++    }
++    val left = horizontal.fit(origin, width)
++    val menuTop = anchoredTop(height)
+     target.set(left, menuTop, left + width, menuTop + height)
+     updateCaptureBounds()
+@@ -144,8 +135,13 @@
+   }
+
++  private fun anchoredTop(height: Float): Float {
++    opensAbove = vertical.opensAbove(source.top, source.bottom, height)
++    return vertical.fit(if (opensAbove) source.bottom - height else source.top, height)
++  }
++
+   fun refreshItems() {
+     if (!expanded) return
+     content.setItems(levelItems?.items ?: anchor.items, anchor.menuWidth, availableWidth, anchor.fontFamily, levelItems)
+-    val height = min(content.height, maximumHeight)
++    val height = min(content.height, vertical.size)
+     maximumScroll = max(content.height - height, 0f)
+     scroll = min(scroll, maximumScroll)
+@@ -155,6 +151,6 @@
+     rowsDirty = true
+     if (height != target.height() || content.width != target.width()) {
+-      val left = if (opensFromRight) target.right - content.width else target.left
+-      val top = if (opensAbove) target.bottom - height else target.top
++      val left = horizontal.fit(if (opensFromRight) target.right - content.width else target.left, content.width)
++      val top = anchoredTop(height)
+       target.set(left, top, left + content.width, top + height)
+       updateCaptureBounds()
+@@ -199,5 +195,5 @@
+
+   fun backGestureStart() {
+-    if (closing()) return
++    if (closing() || levelItems != null) return
+     gesturing = true
+     gestureProgress = 0f
+@@ -238,4 +234,8 @@
+   // Returns true when the back event was taken (the menu stays open, or finishes its own close).
+   fun backGestureInvoke(): Boolean {
++    if (child == null && levelItems != null) {
++      leaveLevel()
++      return true
++    }
+     // The system decides the commit on release. Once it invokes, the back completes: no second threshold.
+     val layer = child
+@@ -267,4 +267,5 @@
+         openedRow = null
+         rowsDirty = true
++        overlay.rowsChanged()
+       }
+     }
+@@ -538,8 +539,5 @@
+         when {
+           dismissOnUp -> overlay.requestClose()
+-          row != null && row.back && !scrolling -> leaveLevel()
+-          row != null && row.submenu && !scrolling && GLASS_SUBMENU_LAYERS -> enterLayer(row)
+-          row != null && row.submenu && !scrolling -> enterLevel(row.item)
+-          row != null && !scrolling -> select(row.index)
++          row != null && !scrolling -> activate(row)
+           else -> highlight(null, immediate = false)
+         }
+@@ -556,4 +554,6 @@
+   // RowsRevealSpring as the morph, so the material and the physics are the root menu's.
+   private fun enterLevel(sub: GlassMenuItemRecord) {
++    parentScroll = scroll
++    scroll = 0f
+     levelItems = sub
+     navigateLevel()
+@@ -561,4 +561,5 @@
+
+   private fun leaveLevel() {
++    scroll = parentScroll
+     levelItems = null
+     navigateLevel()
+@@ -567,4 +568,5 @@
+   private fun navigateLevel() {
+     refreshItems()
++    overlay.rowsChanged()
+     nav.reset(0f)
+     nav.target(1f, GlassMotion.RowsRevealSpring)
+@@ -574,33 +576,36 @@
+   }
+
+-  // Stacked submenu (flag on): the panel grows out of the tapped row over the root, which recedes.
++  // Stacked submenu: the panel grows out of the tapped row over the root, which recedes.
+   private fun enterLayer(row: GlassRow) {
+     val sub = row.item.items ?: return
++    if (!supportsGlass || !overlay.isHardwareAccelerated) return enterLevel(row.item)
++    val submenu = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }
++    submenu.dark = content.dark
++    submenu.ink = content.ink
++    submenu.forceCheckColumn = content.reservesCheckColumn
++    submenu.setItems(sub, target.width() / density, availableWidth, anchor.fontFamily, row.item)
++    // The stacked surface has no scroller. Reuse the root's scroll and hit testing
++    // instead of clipping the last options off the bottom of a short window.
++    if (submenu.height > vertical.size) return enterLevel(row.item)
+     val layer = GlassSubmenuLayer(
+-      anchor, density,
+-      GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }.also {
+-        it.dark = content.dark
+-        it.ink = content.ink
+-        it.forceCheckColumn = content.reservesCheckColumn
+-      },
+-      if (supportsGlass) RenderNode("GlassMenu.submenu.rows") else null,
+-      if (supportsGlass) RenderNode("GlassMenu.submenu.plate") else null,
++      anchor, density, submenu,
++      RenderNode("GlassMenu.submenu.rows"),
++      RenderNode("GlassMenu.submenu.plate"),
+       anchor.newRenderer(density),
+     )
+-    layer.content.setItems(sub, target.width() / density, availableWidth, anchor.fontFamily, row.item)
+-    val height = min(layer.content.height, maximumHeight)
+     val rowRect = RectF(
+       target.left + row.rect.left, target.top + row.rect.top - scroll,
+       target.left + row.rect.right, target.top + row.rect.bottom - scroll,
+     )
+-    // The panel's header is the tapped row: the panel starts at the row and stays inside the root's bounds.
+-    // The header row is the parent's row: the panel is placed so that the header row's rect is the tapped row's rect.
+-    val headerTop = layer.content.rows.firstOrNull { it.back }?.rect?.top ?: 0f
+-    val panelTop = rowRect.top - headerTop
+-    val panel = RectF(target.left, panelTop, target.right, panelTop + height)
++    // Keep the tapped row in place if possible. Move its ink with the surface
++    // when the safe edge forces a shift so that all rows still match their hits.
++    val headerTop = submenu.rows.firstOrNull { it.back }?.rect?.top ?: 0f
++    val panelTop = vertical.fit(rowRect.top - headerTop, submenu.height)
++    val panel = RectF(target.left, panelTop, target.right, panelTop + submenu.height)
++    val headerShift = panelTop + headerTop - rowRect.top
+     layer.open(rowRect, panel)
+-    layer.drawHeader = { canvas, rotation ->
++    layer.drawHeader = { canvas, rotation, progress ->
+       canvas.save()
+-      canvas.translate(target.left, target.top - scroll)
++      canvas.translate(target.left, target.top - scroll + headerShift * progress)
+       content.drawRow(canvas, row, rotation)
+       canvas.restore()
+@@ -608,4 +613,5 @@
+     child = layer
+     openedRow = row
++    overlay.rowsChanged()
+     rowsDirty = true
+     // The row that opens the submenu leaves its press/hover state at once: the tap's highlight must not fade
+@@ -625,20 +631,8 @@
+     val y = pendingUpY
+     if (layer != null) {
+-      if (!layer.contains(x, y)) {
+-        closeChild()
+-        return
+-      }
+-      when (val row = layer.rowAt(x, y)) {
+-        null -> layer.highlight(null, immediate = false)
+-        else -> when {
+-          row.back -> closeChild()
+-          row.selectable -> selectChild(layer, row)
+-          else -> layer.highlight(null, immediate = false)
+-        }
+-      }
+-      return
+-    }
+-    val row = content.rowAt(x - target.left, y - target.top + scroll) ?: return
+-    if (row.submenu) enterLayer(row) else if (row.selectable) select(row.index)
++      if (!layer.contains(x, y)) closeChild() else activate(layer.rowAt(x, y))
++    } else {
++      activate(content.rowAt(x - target.left, y - target.top + scroll))
++    }
+   }
+
+@@ -672,21 +666,9 @@
+       }
+       MotionEvent.ACTION_UP -> {
+-        val row = layer.rowAt(x, y)
+-        when {
+-          // A tap outside the submenu goes back to the root, as the header does.
+-          dismissOnUp -> closeChild()
+-          row != null && row.back -> closeChild()
+-          row != null && row.selectable -> selectChild(layer, row)
+-          else -> layer.highlight(null, immediate = false)
+-        }
++        if (dismissOnUp) closeChild() else activate(layer.rowAt(x, y))
+       }
+       MotionEvent.ACTION_CANCEL -> layer.highlight(null, immediate = false)
+     }
+     overlay.requestFrame()
+-  }
+-
+-  private fun selectChild(layer: GlassSubmenuLayer, row: GlassRow) {
+-    anchor.notifySelect(row.item, row.index)
+-    if (row.item.keepOpen) layer.highlight(null, immediate = false) else overlay.requestClose()
+   }
+
+@@ -720,23 +702,42 @@
+   }
+
+-  fun select(index: Int) {
+-    val row = content.rows.firstOrNull { it.index == index }?.takeIf { it.selectable } ?: return
+-    anchor.notifySelect(row.item, row.index)
+-    if (row.item.keepOpen) {
+-      highlight(null, immediate = false)
+-    } else {
+-      overlay.requestClose()
+-    }
+-  }
+-
+-  fun rowIndexAt(x: Float, y: Float): Int = content.rowAt(x - target.left, y - target.top + scroll)?.index ?: -1
+-
+-  fun accessibleRows(): List<GlassRow> = if (expanded) content.rows.filter { !it.isSeparator } else emptyList()
++  // A tap, a queued release and an accessibility action always target the visible level.
++  private fun activate(row: GlassRow?) {
++    val layer = child
++    if (row?.selectable == true) {
++      if (row.back) {
++        if (layer != null) closeChild() else leaveLevel()
++        return
++      }
++      if (row.submenu && layer == null) return enterLayer(row)
++      anchor.notifySelect(row.item, row.index)
++      if (!row.item.keepOpen) return overlay.requestClose()
++    }
++    if (layer != null) layer.highlight(null, immediate = false) else highlight(null, immediate = false)
++  }
++
++  fun select(index: Int): Boolean {
++    val row = accessibleRows().firstOrNull { it.index == index && it.selectable } ?: return false
++    activate(row)
++    return true
++  }
++
++  fun rowIndexAt(x: Float, y: Float): Int {
++    val layer = child
++    val row = if (layer != null) layer.rowAt(x, y) else content.rowAt(x - target.left, y - target.top + scroll)
++    return row?.takeUnless { it.isSeparator }?.index ?: -1
++  }
++
++  fun accessibleRows(): List<GlassRow> =
++    if (expanded) (child?.content ?: content).rows.filter { !it.isSeparator } else emptyList()
+
+   fun screenRect(row: GlassRow?): Rect {
+     val rect = row?.rect ?: return Rect(0, 0, 1, 1)
++    val layer = child
++    val bounds = layer?.target ?: target
++    val top = if (layer == null) bounds.top - scroll else bounds.top
+     return Rect(
+-      (target.left + rect.left).toInt(), (target.top + rect.top - scroll).toInt(),
+-      (target.left + rect.right).toInt(), (target.top + rect.bottom - scroll).toInt(),
++      (bounds.left + rect.left).toInt(), (top + rect.top).toInt(),
++      (bounds.left + rect.right).toInt(), (top + rect.bottom).toInt(),
+     )
+   }
+--- a/overlay/GlassSubmenuLayer.kt
++++ b/overlay/GlassSubmenuLayer.kt
+@@ -31,5 +31,5 @@
+   private val state = GlassSurfaceState()
+   // Draws the parent's own row (the header) at its place: set by the session, which owns that row.
+-  var drawHeader: ((Canvas, Float) -> Unit)? = null
++  var drawHeader: ((Canvas, Float, Float) -> Unit)? = null
+   val target = RectF()
+   private val row = RectF()
+@@ -180,6 +180,6 @@
+         recording.restore()
+       }
+-      // The header is the parent's row: it stays where it is and its chevron turns from right to down.
+-      drawHeader?.invoke(recording, BackChevronDown * p)
++      // The parent row follows the same interpolation as the panel.
++      drawHeader?.invoke(recording, BackChevronDown * p, p)
+     }
+   }
