@@ -2557,7 +2557,18 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @media(max-width:560px){.bl-chat-user-card{max-width:calc(80% + 6px)}}
 /*end*/
 
-/*needs:bl-message-context*/.bl-message-context{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;max-inline-size:100%;inline-size:fit-content;border-radius:19px}
+/*needs:bl-hold-trigger*/.bl-hold-trigger{display:contents}
+.bl-hold-trigger>:first-child{-webkit-touch-callout:none;user-select:none}
+.bl-hold-picker{position:fixed;inset:0;display:grid;grid-template-columns:var(--bl-tray-left, 0px) minmax(0,1fr);grid-template-rows:var(--bl-tray-top, 0px) minmax(0,1fr);overscroll-behavior:contain}
+.bl-hold-picker .bl-hold-scrim{grid-area:1 / 1 / -1 / -1;--scrim-color: rgb(0 0 0 / 32%);--scrim-filter: none;mask-image:radial-gradient(circle at var(--bl-hold-x) var(--bl-hold-y),transparent var(--bl-hold-radius),#000 calc(var(--bl-hold-radius) + 1px))}
+.bl-hold-tray{grid-area:2 / 2;place-self:start;border-radius:999px;padding:8px;width:max-content;max-width:calc(100vw - 16px);overflow-x:auto;overscroll-behavior:contain}
+.bl-button.bl-hold-option{--bl-btn-label-pad: 0px;height:auto;padding:0;touch-action:manipulation}
+.bl-hold-option>*{pointer-events:none}
+.bl-hold-option:is([data-aimed],:focus-visible){outline:3px solid var(--primary);outline-offset:2px;transform:scale(1.04)}
+@media(hover:hover){.bl-hold-option:hover{outline:2px solid var(--primary);outline-offset:2px}}
+@media(prefers-reduced-motion:no-preference){.bl-hold-tray{animation:bl-hold-in 160ms cubic-bezier(0.2,0.8,0.2,1)}.bl-hold-option{transition:transform 110ms ease-out}}
+@keyframes bl-hold-in{from{opacity:0;transform:scale(0.9)}}
+.bl-message-context{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;max-inline-size:100%;inline-size:fit-content;border-radius:19px}
 .bl-message-context img{-webkit-user-drag:none}
 @media(prefers-reduced-motion:no-preference){[data-bl-id=message-reaction]{animation:bl-reaction-in var(--bl-island-motion) cubic-bezier(0.22,0.9,0.32,1.25)}}
 @keyframes bl-reaction-in{from{opacity:0;scale:0.55}}

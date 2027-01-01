@@ -234,6 +234,8 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("ConnectionStatus", "@oxy.so/bloom-language/overlays"),
     ("ContactMessage", "@oxy.so/bloom-language/chat"),
     ("ContextMenu", "@oxy.so/bloom-language/context-menu"),
+    ("HoldPicker", "@oxy.so/bloom-language/context-menu"),
+    ("HoldOption", "@oxy.so/bloom-language/context-menu"),
     ("ContributionsCard", "@oxy.so/bloom-language/chart-cards"),
     ("ConversationRow", "@oxy.so/bloom-language/list"),
     ("ConversationSidebar", "@oxy.so/bloom-language/agents"),

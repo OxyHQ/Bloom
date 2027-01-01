@@ -169,6 +169,8 @@ pub(crate) const NODES: &[&str] = &[
     "AiChatAssistantMessage",
     "AiChatMessageLine",
     "ContextMenu",
+    "HoldPicker",
+    "HoldOption",
     "MessageContextMenu",
     "AmbientField",
     "SuggestionStack",

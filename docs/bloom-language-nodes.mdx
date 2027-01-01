@@ -177,6 +177,8 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [inputOtp](#inputotp) | `InputOtp` |
 | [animatedCheck](#animatedcheck) | `AnimatedCheck` |
 | [spinnerIcon](#spinnericon) | `SpinnerIcon` |
+| [holdPicker](#holdpicker) | `HoldPicker` |
+| [holdOption](#holdoption) | `HoldOption` |
 | [contextMenu](#contextmenu) | `ContextMenu` |
 | [collapsible](#collapsible) | `Collapsible` |
 | [dropZone](#dropzone) | `DropZone` |
@@ -3191,6 +3193,14 @@ Modifiers:
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: InkToken)`: Its colour (Bloom's `color`): a role painted from the theme, or an app's own colour (`defineTokens({ color: { onVideo: '#FFFFFF' } })`), drawn as written; the text's colour by default.
 
 And every universal modifier.
+
+### `holdPicker`
+
+- `HoldPicker(trigger: Child, label: string, press: Press, tray: () => Child)` keeps the ordinary tap on `trigger`. A hold opens `tray` beside it. Bloom measures the control, fits the tray to the available space and tracks movement between options. Use [QuickSend](share-sheet.mdx#quicksend) for recipients.
+
+### `holdOption`
+
+- `HoldOption(content: Child, label: string, press: Press)` is a named option inside `HoldPicker`. Its press runs once after a tap or an intentional release over that option. The picker dismisses before the action runs.
 
 ### `contextMenu`
 

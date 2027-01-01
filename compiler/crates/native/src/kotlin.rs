@@ -1039,6 +1039,8 @@ const NODES: &[&str] = &[
     "PortableComposer",
     "Menu",
     "ContextMenu",
+    "HoldPicker",
+    "HoldOption",
     "MessageContextMenu",
     "Row",
     "Card",
@@ -11959,7 +11961,9 @@ impl<'a> Emitter<'a> {
         for a in call.args.iter().filter(|_| !runs && icon_button.is_none()) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
-                ("Menu" | "ContextMenu", None) if positional == 0 => self.view_arg(&a.value, indent),
+                ("Menu" | "ContextMenu" | "HoldPicker" | "HoldOption", None) if positional == 0 => {
+                    self.view_arg(&a.value, indent)
+                }
                 ("MessageContextMenu", None) if positional == 0 => {
                     format!("content = {}", self.view_arg(&a.value, indent))
                 }

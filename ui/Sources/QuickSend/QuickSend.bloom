@@ -1,0 +1,81 @@
+/// A person offered in the hold picker. The stable id, not a row number,
+/// identifies who was chosen, even if the host's suggestions change.
+public struct QuickRecipient: Identifiable {
+  public let id: String
+  public let name: String
+  public var picture: String = ""
+  /// Captures the original recipient and the account that supplied it.
+  public let onSend: () -> Void
+}
+
+/// Keep the caller's order. One row of up to four full touch targets fits
+/// beside a post action as well as over a vertical video toolbar.
+public func quickRecipients(_ people: [QuickRecipient]) -> [QuickRecipient] {
+  var row: [QuickRecipient] = []
+  for person in people {
+    if !person.id.trimmed().isEmpty && !person.name.trimmed().isEmpty && !row.contains(where: { $0.id == person.id }) {
+      row.append(person)
+      if row.count == 4 { return row }
+    }
+  }
+  return row
+}
+
+/// A tap opens the normal share flow. A hold reveals a short list of
+/// people. Slide to one and release, or lift over the trigger and tap one.
+/// The host supplies the account's suggestions and owns delivery.
+public struct QuickSend: View {
+  let label: String
+  let trigger: () -> View
+  let onPress: () -> Void
+  let recent: () -> [QuickRecipient]
+  var suggestions: (() async -> [QuickRecipient])? = none
+
+  public var body: some View {
+    HoldPicker(trigger(), label, onPress, {
+      QuickSendTray(label: label, recent: recent, suggestions: suggestions, onPress: onPress)
+    })
+  }
+}
+
+// Constructed only on a hold. Never subscribe each feed row to the
+// directory, and never move a loaded target under a finger.
+private let QUICK_SEND_SIDE: Double = 48.0
+
+private struct QuickSendTray: View {
+  let label: String
+  let recent: () -> [QuickRecipient]
+  let suggestions: (() async -> [QuickRecipient])?
+  let onPress: () -> Void
+  @State private var people: [QuickRecipient] = []
+  @State private var loading: Bool = true
+
+  var body: some View {
+    HStack(spacing: .sm) {
+      if loading {
+        for _ in 0..<4 {
+          Skeleton("circle").frame(width: QUICK_SEND_SIDE, height: QUICK_SEND_SIDE)
+        }
+      } else if people.isEmpty {
+        HoldOption(Icon(.more).frame(width: QUICK_SEND_SIDE, height: QUICK_SEND_SIDE), label, onPress)
+      } else {
+        for person in people {
+          HoldOption(
+            Avatar(person.picture, { name: person.name }).size(Int(QUICK_SEND_SIDE)).accessibilityHidden(true),
+            person.name,
+            { person.onSend() },
+          )
+        }
+      }
+    }
+    .task {
+      let cached = quickRecipients(recent())
+      if cached.isEmpty, let read = suggestions {
+        people = quickRecipients(await read())
+      } else {
+        people = cached
+      }
+      loading = false
+    }
+  }
+}
