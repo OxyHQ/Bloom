@@ -1763,7 +1763,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-hold-trigger{display:contents}
 .bl-hold-trigger>:first-child{-webkit-touch-callout:none;user-select:none}
 .bl-hold-picker{position:fixed;inset:0;display:grid;grid-template-columns:var(--bl-tray-left, 0px) minmax(0,1fr);grid-template-rows:var(--bl-tray-top, 0px) minmax(0,1fr);overscroll-behavior:contain}
-.bl-hold-picker .bl-hold-scrim{grid-area:1 / 1 / -1 / -1;--scrim-color: rgb(0 0 0 / 29%);mask-image:radial-gradient(circle at var(--bl-hold-x) var(--bl-hold-y),transparent var(--bl-hold-radius),#000 calc(var(--bl-hold-radius) + 1px))}
+.bl-hold-picker .bl-hold-scrim{grid-area:1 / 1 / -1 / -1;--scrim-color: rgb(0 0 0 / 32%);--scrim-filter: none;mask-image:radial-gradient(circle at var(--bl-hold-x) var(--bl-hold-y),transparent var(--bl-hold-radius),#000 calc(var(--bl-hold-radius) + 1px))}
 .bl-hold-tray{grid-area:2 / 2;place-self:start;border-radius:999px;padding:8px;width:max-content;max-width:calc(100vw - 16px);overflow-x:auto;overscroll-behavior:contain}
 .bl-button.bl-hold-option{--bl-btn-label-pad: 0px;height:auto;padding:0;touch-action:manipulation}
 .bl-hold-option>*{pointer-events:none}

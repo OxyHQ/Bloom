@@ -7783,7 +7783,10 @@ html.bl-root-chat > body {
 }
 .bl-hold-picker .bl-hold-scrim {
   grid-area: 1 / 1 / -1 / -1;
-  --scrim-color: rgb(0 0 0 / 29%);
+  --scrim-color: rgb(0 0 0 / 32%);
+  /* Match the held control on Android. Keep the post legible while the
+     tray itself still samples its own glass. */
+  --scrim-filter: none;
   /* Keep the original action visible through the wash. Its hit area is
      the same one used when deciding whether to leave the choices up. */
   mask-image: radial-gradient(
