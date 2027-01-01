@@ -1,6 +1,7 @@
 import { memo, useContext } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { COMPACT_HEIGHT, useBottomBarRoom } from '../layout/use-bottom-bar-room';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { Button } from '../button';
 import { Text } from '../typography';
@@ -10,9 +11,17 @@ import type { BottomPromoProps } from './types';
 
 // The fade and spacing shrink together. A one-point window resize must
 // never take a whole row's worth of space away from the screen above.
-const COMPACT_HEIGHT = 320;
 const REGULAR_HEIGHT = 440;
 const SIDE_PADDING = 16;
+
+/**
+ * Whether an optional invitation fits at the foot of this window. The shell can
+ * keep its regular navigation in a shorter window, without first mounting the
+ * invitation and moving the page. Only a change of tier re-renders the shell.
+ */
+export function useBottomPromoFits(): boolean {
+  return !useBottomBarRoom().short;
+}
 
 /**
  * A bottom-of-screen call to action: a fade into the surface, then a solid

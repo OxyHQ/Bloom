@@ -41,8 +41,14 @@ describe('readPersistedThemeSync', () => {
     expect(readPersistedThemeSync('k', undefined)).toEqual({ kind: 'none' });
   });
 
-  it('detects async adapters', () => {
-    expect(readPersistedThemeSync('k', createAsyncStorage())).toEqual({ kind: 'async' });
+  it('keeps a rejected async read safe even when the render never commits', async () => {
+    const getItem = jest.fn(async () => {
+      throw new Error('storage unavailable');
+    });
+    const read = readPersistedThemeSync('k', { getItem, setItem: jest.fn() });
+    expect(read.kind).toBe('async');
+    if (read.kind === 'async') await expect(read.pending).resolves.toBeNull();
+    expect(getItem).toHaveBeenCalledTimes(1);
   });
 
   it('parses valid sync payloads', () => {
@@ -159,12 +165,18 @@ describe('webLocalStorage', () => {
       (): never => {
         throw new Error('SecurityError: the document is sandboxed');
       },
+      undefined,
     ],
-    ['no storage is available', (): undefined => undefined],
-  ] as const)('does not install an adapter when %s', (_, getter) => {
+    ['no storage is available', (): undefined => undefined, undefined],
+    [
+      'the browser allows storage',
+      () => createSyncStorage({ 'app.bloom.theme': 'stored' }),
+      'stored',
+    ],
+  ] as const)('never calls the native fallback when %s', (_, getter, expected) => {
     // A document sandboxed without `allow-same-origin` throws from the getter.
     const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-    const readStorage = jest.fn(getter);
+    const readStorage = jest.fn<unknown, []>(getter);
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
       get: readStorage,
@@ -173,10 +185,16 @@ describe('webLocalStorage', () => {
       jest.isolateModules(() => {
         const { Platform } = require('react-native') as { Platform: { OS: string } };
         Platform.OS = 'web';
-        const { webLocalStorage } =
+        const { createBloomThemeStorage, webLocalStorage } =
           require('../theme/persistence') as typeof import('../theme/persistence');
         expect(readStorage).toHaveBeenCalled();
-        expect(webLocalStorage).toBeUndefined();
+        const native = { getItem: jest.fn(), setItem: jest.fn() };
+        const config = createBloomThemeStorage('app.bloom.theme', native);
+        const saved = config.storage?.getItem(config.persistKey);
+        expect(native.getItem).not.toHaveBeenCalled();
+        expect(config.storage).toBe(webLocalStorage);
+        expect(saved).toBe(expected);
+        if (expected === undefined) expect(webLocalStorage).toBeUndefined();
       });
     } finally {
       if (before) Object.defineProperty(globalThis, 'localStorage', before);

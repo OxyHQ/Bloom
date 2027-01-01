@@ -31,7 +31,7 @@ this bottom region in the default modes; `dock` keeps its editor mounted. Bottom
 Neither the universal entry nor the specialized `tab-bar` subpath uses an
 Apple-only peer.
 
-`actionPlacement="auto"` (default) moves the action above and to the end edge (the right in LTR, the left in RTL) when placing it beside the tabs would leave less than 56 points per destination. `beside` retains the horizontal arrangement; `above` always lifts it. The action uses the same scroll-driven visibility in both placements. Its measured height plus a 10-point gap joins the reserved footprint, so the final content remains reachable.
+`actionPlacement="auto"` (default) moves the action above and to the end edge (the right in LTR, the left in RTL) when placing it beside the tabs would leave less than 56 points per destination. When the usable window height falls below 320 points, it prefers a single row as long as every destination retains a 44-point hit target. `beside` retains the horizontal arrangement; `above` always lifts it. The action uses the same scroll-driven visibility in both placements. Its measured height plus a 10-point gap joins the reserved footprint, so the final content remains reachable.
 
 ## Right-to-left
 

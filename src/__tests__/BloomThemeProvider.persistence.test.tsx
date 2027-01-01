@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { render, act, waitFor } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -53,18 +53,25 @@ function createAsyncStorage(initial?: PersistedThemeState): BloomThemeStorage & 
 }
 
 describe('BloomThemeProvider — persistence', () => {
-  it('hydrates synchronously from sync storage before first paint', () => {
-    const storage = createSyncStorage({ mode: 'dark', colorPreset: 'blue' });
-
-    const { getByTestId } = render(
-      <BloomThemeProvider persistKey="bloom-theme" storage={storage}>
-        <Display />
-      </BloomThemeProvider>,
-    );
-
-    expect(getByTestId('mode').props.children).toBe('dark');
-    expect(getByTestId('preset').props.children).toBe('blue');
-  });
+  it.each(['web', 'ios'] as const)(
+    'hydrates from explicit sync storage before first paint on %s',
+    (os) => {
+      const before = Platform.OS;
+      try {
+        Platform.OS = os;
+        const storage = createSyncStorage({ mode: 'dark', colorPreset: 'blue' });
+        const { getByTestId } = render(
+          <BloomThemeProvider persistKey="bloom-theme" storage={storage}>
+            <Display />
+          </BloomThemeProvider>,
+        );
+        expect(getByTestId('mode').props.children).toBe('dark');
+        expect(getByTestId('preset').props.children).toBe('blue');
+      } finally {
+        Platform.OS = before;
+      }
+    },
+  );
 
   it('falls back to defaults when storage is empty', () => {
     const storage = createSyncStorage();
@@ -132,6 +139,7 @@ describe('BloomThemeProvider — persistence', () => {
 
   it('hydrates asynchronously when the storage adapter is async', async () => {
     const storage = createAsyncStorage({ mode: 'dark', colorPreset: 'pink' });
+    const read = jest.spyOn(storage, 'getItem');
 
     const { getByTestId } = render(
       <BloomThemeProvider
@@ -154,6 +162,56 @@ describe('BloomThemeProvider — persistence', () => {
       expect(getByTestId('mode').props.children).toBe('dark');
     });
     expect(getByTestId('preset').props.children).toBe('pink');
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['key', 'adapter'])(
+    'ignores a stale pending read after changing the %s',
+    async (change) => {
+      let complete!: (raw: string) => void;
+      const pending = new Promise<string>((resolve) => {
+        complete = resolve;
+      });
+      const saved = JSON.stringify({ mode: 'dark', colorPreset: 'pink' });
+      const initial = {
+        getItem: (key: string) => (key === 'a' ? pending : saved),
+        setItem: jest.fn(),
+      };
+      const replacement = { getItem: () => saved, setItem: jest.fn() };
+      function page(key: string, storage: BloomThemeStorage) {
+        return (
+          <BloomThemeProvider persistKey={key} storage={storage}>
+            <Display />
+          </BloomThemeProvider>
+        );
+      }
+      const { getByTestId, rerender } = render(page('a', initial));
+      rerender(change === 'key' ? page('b', initial) : page('a', replacement));
+      await waitFor(() => expect(getByTestId('preset').props.children).toBe('pink'));
+      await act(async () => complete(JSON.stringify({ mode: 'light', colorPreset: 'blue' })));
+      expect(getByTestId('preset').props.children).toBe('pink');
+      expect(initial.setItem).not.toHaveBeenCalled();
+      expect(replacement.setItem).not.toHaveBeenCalled();
+    },
+  );
+
+  it('releases the first frame with the app defaults if the async adapter rejects', async () => {
+    const getItem = jest.fn(async () => {
+      throw new Error('storage unavailable');
+    });
+    const { getByTestId } = render(
+      <BloomThemeProvider
+        persistKey="bloom-theme"
+        storage={{ getItem, setItem: jest.fn() }}
+        defaultMode="light"
+        defaultColorPreset="teal"
+      >
+        <Display />
+      </BloomThemeProvider>,
+    );
+    await waitFor(() => expect(getByTestId('mode').props.children).toBe('light'));
+    expect(getByTestId('preset').props.children).toBe('teal');
+    expect(getItem).toHaveBeenCalledTimes(1);
   });
 
   it('gates children behind onHydrating when awaitHydration is true', async () => {

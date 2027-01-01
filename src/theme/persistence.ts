@@ -56,7 +56,12 @@ function parsePersistedTheme(raw: unknown): PersistedThemeState | null {
 
 export type SyncReadResult =
   | { kind: 'sync'; state: PersistedThemeState | null }
-  | { kind: 'async' }
+  | {
+      kind: 'async';
+      persistKey: string;
+      storage: BloomThemeStorage;
+      pending: Promise<PersistedThemeState | null>;
+    }
   | { kind: 'none' };
 
 const isThenable = (value: unknown): value is Promise<unknown> =>
@@ -68,8 +73,7 @@ const isThenable = (value: unknown): value is Promise<unknown> =>
  *   - `none`: persistence not configured.
  *   - `sync`: adapter returned a value synchronously (web `localStorage`).
  *     Provider can render immediately with the resolved state.
- *   - `async`: adapter returned a Promise (native `AsyncStorage`). Provider
- *     must await `readPersistedTheme` before painting if gating is enabled.
+ *   - `async`: the provider can await the same read during hydration.
  */
 export function readPersistedThemeSync(
   persistKey: string | undefined,
@@ -84,15 +88,31 @@ export function readPersistedThemeSync(
     return { kind: 'sync', state: null };
   }
 
-  if (isThenable(raw)) return { kind: 'async' };
+  if (isThenable(raw)) {
+    // Observe rejection now, even if React discards this render before its
+    // hydration effect runs. An unreadable preference uses the defaults.
+    return {
+      kind: 'async',
+      persistKey,
+      storage,
+      pending: Promise.resolve(raw).then(parsePersistedTheme, () => null),
+    };
+  }
   return { kind: 'sync', state: parsePersistedTheme(raw) };
 }
 
 export async function readPersistedTheme(
   persistKey: string | undefined,
   storage: BloomThemeStorage | undefined,
+  firstRead?: SyncReadResult,
 ): Promise<PersistedThemeState | null> {
   if (!persistKey || !storage) return null;
+  if (
+    firstRead?.kind === 'async' &&
+    firstRead.persistKey === persistKey &&
+    firstRead.storage === storage
+  )
+    return firstRead.pending;
 
   try {
     const raw = await storage.getItem(persistKey);
@@ -201,10 +221,9 @@ export interface BloomThemeStorageConfig {
  * ```
  *
  * On web the storage is {@link webLocalStorage}, synchronous, so Bloom hydrates
- * before the first paint and the palette never flashes. On native it is
- * `adapter` (an `AsyncStorage`-compatible object; `webLocalStorage` is
- * `undefined` there by design) — without one nothing persists, as with
- * `BloomProvider` given no storage.
+ * before the first paint. When the browser blocks storage, the choice stays
+ * in memory. The `adapter` argument is for native. To use a custom store on
+ * web, pass it directly as `BloomProvider`'s `storage`.
  *
  * The key must be the APP's own: two apps (or two surfaces) that share a
  * `localStorage` origin or a native storage group and one key overwrite each
@@ -219,6 +238,6 @@ export function createBloomThemeStorage(
   }
   return {
     persistKey,
-    storage: Platform.OS === 'web' && webLocalStorage ? webLocalStorage : adapter,
+    storage: Platform.OS === 'web' ? webLocalStorage : adapter,
   };
 }

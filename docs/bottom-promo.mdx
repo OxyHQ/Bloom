@@ -21,6 +21,13 @@ import { BottomPromo } from '@oxy.so/bloom';
 reserves its measured height. The fade and the block take the surrounding
 surface fill, and the block adds the bottom safe area on its own.
 
+Use `useBottomPromoFits()` in the shell for an optional invitation. It returns
+`true` with at least 320 points of window height between the top and bottom
+safe areas. Below that threshold, keep navigation or another route to the same
+action available. The hook follows the window even when the footer is absent.
+The component itself always renders when mounted, including its supporting
+links. A required action must remain available.
+
 `title` and `description` are centred. `actionLabel` and `onAction` drive the
 full-width inverse button. `style` styles the outer block and `testID` addresses it.
 

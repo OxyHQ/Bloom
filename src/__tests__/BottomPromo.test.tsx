@@ -1,13 +1,40 @@
-import * as ReactNative from 'react-native';
 import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { BottomPromo } from '../bottom-promo';
+import { BottomPromo, useBottomPromoFits } from '../bottom-promo';
+import { mockWindowSize } from './support/window-size';
 
 const insets = { top: 0, right: 0, bottom: 34, left: 0 };
 
+function Shell() {
+  return <Text>{useBottomPromoFits() ? 'Promo' : 'Navigation'}</Text>;
+}
+
 describe('BottomPromo', () => {
+  it.each([
+    [245, 0, 0, false],
+    [320, 0, 0, true],
+    [363, 10, 34, false],
+    [364, 10, 34, true],
+    [844, 59, 34, true],
+  ])(
+    'lets a shell choose a short-window fallback at %i points with insets %i / %i',
+    (height, top, bottom, fits) => {
+      const dimensions = mockWindowSize({ width: 812, height });
+      try {
+        render(
+          <SafeAreaInsetsContext.Provider value={{ ...insets, top, bottom }}>
+            <Shell />
+          </SafeAreaInsetsContext.Provider>,
+        );
+        expect(screen.getByText(fits ? 'Promo' : 'Navigation')).toBeTruthy();
+      } finally {
+        dimensions.mockRestore();
+      }
+    },
+  );
+
   it('shows the centred copy and presses the full-width action', () => {
     const onAction = jest.fn();
     render(
@@ -41,7 +68,7 @@ describe('BottomPromo', () => {
     [440, 96],
     [900, 96],
   ])('shares the available height with the screen at %i points', (height, fade) => {
-    const dimensions = jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({
+    const dimensions = mockWindowSize({
       width: 812,
       height: height + insets.bottom,
       scale: 2,

@@ -46,6 +46,10 @@ export const BLOOM_THEME = createBloomThemeStorage('noted.bloom.theme', AsyncSto
 ```
 
 On web the storage is the synchronous `webLocalStorage`, so Bloom hydrates before
-the first paint; on native it is `adapter`. Use `<app>.bloom.theme`: two apps or
-surfaces that share an origin or storage group and a key overwrite each other's
-theme. An empty key throws.
+the first paint. If the browser denies access, the theme stays in memory. The
+`adapter` argument is for native. To use a custom store on web, pass it directly
+to `BloomProvider` as `storage` alongside your `persistKey`.
+
+Use `<app>.bloom.theme` to keep each app's choice separate. Two apps or surfaces
+that share an origin or storage group and a key overwrite each other's theme.
+An empty key throws.
