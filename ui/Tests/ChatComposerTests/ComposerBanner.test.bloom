@@ -1,0 +1,22 @@
+import ChatComposer
+
+test("each kind has its own glyph") {
+  let reply: Glyph = .replyLine
+  let edit: Glyph = .pencilLine
+  let forward: Glyph = .shareForward
+  let note: Glyph = .timeLine
+  #expect(composerBannerGlyph(.reply) == reply)
+  #expect(composerBannerGlyph(.edit) == edit)
+  #expect(composerBannerGlyph(.forward) == forward)
+  #expect(composerBannerGlyph(.note) == note)
+}
+
+test("a banner is said as its title, then its preview after a stop") {
+  #expect(composerBannerLabel("Editing message", none) == "Editing message")
+  #expect(composerBannerLabel("Editing message", "") == "Editing message")
+  #expect(composerBannerLabel("Ada", "see you") == "Ada. see you")
+}
+
+test("the close button is Cancel unless the app names it") {
+  #expect(composerBannerCloseWord() == "Cancel")
+}

@@ -1,0 +1,44 @@
+---
+title: ComposerBanner
+description: BloomUI's ComposerBanner — a reply, an edit, a forward or a note over the composer — on the web, Android and iOS from one source.
+order: 110
+---
+
+# ComposerBanner
+
+`ComposerBanner` (`ui/Sources/ChatComposer`, `import ChatComposer`) is what the next message is about, drawn over the composer: the
+message a reply quotes, the message being edited ("Editing message", with Cancel), what is forwarded, or a one-line note about sending
+(a slow mode's countdown, a scheduled send). It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source; the app
+stacks it over its `Composer` and owns what it says and what closing it does.
+
+```swift
+import ChatComposer
+
+VStack(alignment: .leading, spacing: .xs) {
+  if editing {
+    ComposerBanner(kind: .edit, title: "Editing message", onClose: { cancelEdit() }, closeLabel: "Cancel")
+  }
+  Composer($draft, { onSubmit: { _ in send() } })
+}
+```
+
+- **A reply, an edit or a forward** is a row with a 12 corner on the accent's wash (`primarySubtle`), 8 in at the start, 4 at the end
+  and 6 over and under, 10 between its parts: a rail 3 wide (2 corner, at least 32 high, as high as the row) in `tint`, the kind's glyph
+  (18) in `tint`, the title (body 2 medium, in `tint`) over the preview (body 2, secondary), each cut to one line, then `trailing` and the
+  close button (28, its glyph 16).
+- **A note** drops the rail and the wash, the difference between "you are in a mode" and "a fact about sending": 10 in at the start, 6
+  at the end and 2 over and under, 6 between, the glyph (14) and the title (caption 1) in the secondary colour and the preview (caption
+  1) in the tertiary one, side by side, then `trailing` and the close button (24, its glyph 14).
+- **The glyphs** are the kind's: `reply` the reply arrow, `edit` the pencil, `forward` the forward arrow, `note` the clock; `icon`
+  replaces it.
+- **`tint`** colours the rail, the glyph and the title (a sender's own colour, to match the quoted bubble); the wash stays the accent's.
+- **The reader** hears the row as its title and its preview ("Ada. see you"); the close button by `closeLabel`, "Cancel" by default
+  (catalog key `composerBanner.close`). Without `onClose` there is no close button.
+
+| Name | What it is |
+| --- | --- |
+| `ComposerBanner(kind:title:preview:icon:tint:onClose:closeLabel:trailing:)` | The banner. |
+| `ComposerBannerKind` | `reply`, `edit`, `forward`, `note`. |
+| `composerBannerGlyph`, `composerBannerLabel`, `composerBannerCloseWord` | Its rules. |
+
+A `ChatComposer`'s `banner` option (Android) takes any view, this one included.

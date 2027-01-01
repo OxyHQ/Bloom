@@ -1,5 +1,6 @@
 // The parts around a message bar: a banner, the files waiting to be sent, and suggestions under what is
-// typed, standalone or as a `ChatComposer`'s options (the app's own structs are the rows).
+// typed, standalone or as a `ChatComposer`'s options (the app's own structs are the rows). The banner is any view (BloomUI's
+// `ComposerBanner` in an app).
 public struct Person: Identifiable {
   public let id: String
   public let label: String
@@ -21,7 +22,6 @@ public struct Conversation: View {
   func drop(_ id: String) {}
   public var body: some View {
     VStack {
-      ComposerBanner("reply", "Ada", { preview: "see you", onClose: { } })
       SuggestionList("mention", people, { onSelectSuggestion: pick }).activeIndex(0)
       // Searching and nothing found, in the app's words, named and capped as on the DOM.
       SuggestionList(
@@ -39,7 +39,7 @@ public struct Conversation: View {
       )
       ChatComposer($draft, {
         onSend: send,
-        banner: ComposerBanner("edit", "Editing"),
+        banner: Text("Editing"),
         attachments: files,
         onRemoveAttachment: drop,
         suggestions: people,

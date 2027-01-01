@@ -1,7 +1,7 @@
-// The parts around a message bar: `ComposerBanner` (a reply, an edit, a forward or a note above it),
-// `ComposerAttachments` (the files waiting to be sent, each removable) and `SuggestionList` (mentions,
-// commands or emoji under what is being typed), in the page's own colours. A `ChatComposer`'s `banner`,
-// `attachments` and `suggestions` options stack them over the bar (`ChatComposerStack`).
+// The parts around a message bar: `ComposerAttachments` (the files waiting to be sent, each removable) and
+// `SuggestionList` (mentions, commands or emoji under what is being typed), in the page's own colours. A
+// `ChatComposer`'s `banner` (any view: BloomUI's `ComposerBanner`, from `.bloom`), `attachments` and
+// `suggestions` options stack them over the bar (`ChatComposerStack`).
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.background
@@ -9,15 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -37,14 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** What a banner above the bar is: its default glyph and wording come from it. */
-enum class BannerKind(val glyph: IconData) {
-  reply(Icons.reply),
-  edit(Icons.edit),
-  forward(Icons.arrowRightUp),
-  note(Icons.information),
-}
-
 /** What a [SuggestionList] lists: the leading slot differs, the rows do not. */
 enum class SuggestionKind { mention, command, emoji }
 
@@ -63,42 +51,6 @@ class ComposerSuggestion(
   // A mention's picture (a URL or an Oxy file id): drawn in its mark, the initial on a muted disc without one.
   val avatar: String? = null,
 )
-
-/**
- * `ComposerBanner("reply", "Ada")`: what the message being written answers or changes: an accent bar, the
- * kind's glyph, the [title] and a one-line [preview], and a close button named [closeLabel] when
- * [onClose] is given.
- */
-@Composable @androidx.compose.ui.UiComposable
-fun ComposerBanner(
-  kind: BannerKind,
-  title: String,
-  preview: String? = null,
-  tint: Color? = null,
-  onClose: (() -> Unit)? = null,
-  closeLabel: String = so.oxy.bloom.std.BloomWords.close,
-  modifier: Modifier = Modifier,
-) {
-  val accent = tint ?: Colors.accent
-  Row(
-    modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(Colors.mutedFill),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
-    Icon(kind.glyph, IconSize.sm, accent, modifier = Modifier.padding(start = 10.dp))
-    Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
-      Text(title, font = Font.caption1Semibold, foreground = accent, lines = 1)
-      if (preview != null) Text(preview, font = Font.caption1, foreground = Colors.muted, lines = 1)
-    }
-    if (onClose != null) {
-      Box(
-        Modifier.padding(end = 6.dp).size(32.dp).clip(CircleShape).clickable(role = Role.Button) { onClose() }
-          .semantics { contentDescription = closeLabel },
-        contentAlignment = Alignment.Center,
-      ) { Icon(Icons.close, IconSize.sm, Colors.muted) }
-    }
-  }
-}
 
 /** The files waiting to be sent, a tile each (its name and caption, a bar while it uploads) and a remove button. */
 @Composable @androidx.compose.ui.UiComposable
