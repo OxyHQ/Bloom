@@ -739,6 +739,41 @@ describe('StoriesRow', () => {
     expect(pressed).toEqual(['a', 'own']);
   });
 
+  it('keeps viewing and adding distinct without nesting press targets', () => {
+    const view = jest.fn();
+    const add = jest.fn();
+    const tray = (state: 'none' | 'seen', canAdd = true) => (
+      <StoriesRow
+        stories={[]}
+        own={{ state, canAdd }}
+        size="xl"
+        onOwnPress={view}
+        onOwnAddPress={add}
+        testID="stories"
+      />
+    );
+    mount(tray('seen'));
+    const ring = byTestId('stories-own');
+    const plus = byTestId('stories-own-add');
+    expect(ring.contains(plus)).toBe(false);
+    expect(ring.getAttribute('aria-label')).toBe('Your story');
+    expect(plus.getAttribute('aria-label')).toBe('Add to your story');
+    act(() => plus.click());
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(view).not.toHaveBeenCalled();
+    act(() => ring.click());
+    expect(view).toHaveBeenCalledTimes(1);
+
+    mount(tray('seen', false));
+    expect(document.querySelector('[data-testid="stories-own-add"]')).toBeNull();
+    act(() => byTestId('stories-own').click());
+    expect(view).toHaveBeenCalledTimes(2);
+    mount(tray('none'));
+    expect(document.querySelector('[data-testid="stories-own-add"]')).toBeNull();
+    act(() => byTestId('stories-own').click());
+    expect(add).toHaveBeenCalledTimes(2);
+  });
+
   it('draws your avatar from YOUR name and captions it with the label', () => {
     // One string used to feed both: with no name the avatar drew the label's
     // first letter ("Y" of "Your story"), and with a name the caption was it.
