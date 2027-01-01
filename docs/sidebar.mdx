@@ -26,6 +26,13 @@ import { RiHomeLine, RiSettings4Line } from '@oxy.so/bloom/icons';
 
 Give it a height (it fills `100%`); its width is its own.
 
+## Selection
+
+Set `selected` to a destination key and supply `activeIcon` when the selected glyph differs.
+The highlight follows the measured rows within each group. A first selection, a layout
+change or a request for reduced motion places it directly. Changing destination moves
+only the highlight over 240 ms. Links, focus and hit targets stay on their rows.
+
 ## Primary action
 
 Use `primaryAction` for the sidebar's main command. Bloom reuses `Fab` with its action tone and controlled `collapsed` state,

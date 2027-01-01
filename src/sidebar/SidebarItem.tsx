@@ -1,5 +1,5 @@
 import React, { type ComponentRef, memo } from 'react';
-import { View, type GestureResponderEvent } from 'react-native';
+import { View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { AriaPressable } from '../styles/aria-hosts';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
@@ -35,7 +35,14 @@ import { displayShortcut } from './shortcuts';
  */
 const AnimatedPressable = Animated.createAnimatedComponent(AriaPressable);
 
-const SidebarItemComponent: React.FC<SidebarItemProps> = ({
+interface DestinationProps extends SidebarItemProps {
+  onLayout?: (event: LayoutChangeEvent) => void;
+  groupedSelection?: boolean;
+}
+
+const SidebarItemComponent: React.FC<DestinationProps> = ({
+  onLayout,
+  groupedSelection,
   icon: Icon,
   leading,
   label,
@@ -112,13 +119,16 @@ const SidebarItemComponent: React.FC<SidebarItemProps> = ({
     // collapsed is the size's own square.
     alignSelf: collapsed && !inSidebar ? 'flex-start' : 'stretch',
     width: collapsed && !inSidebar ? metrics.row.square : undefined,
-    backgroundColor: selected
-      ? neutral
-        ? palette.tertiary
-        : palette.selected
-      : hovered
-        ? palette.rowHover
-        : 'transparent',
+    backgroundColor:
+      selected && groupedSelection
+        ? 'transparent'
+        : selected
+          ? neutral
+            ? palette.tertiary
+            : palette.selected
+          : hovered
+            ? palette.rowHover
+            : 'transparent',
     '--bloom-sidebar-ring': palette.ring,
   };
 
@@ -132,6 +142,7 @@ const SidebarItemComponent: React.FC<SidebarItemProps> = ({
 
   return (
     <AnimatedPressable
+      onLayout={onLayout}
       {...webProps}
       ref={tooltipRef}
       disabled={disabled}
@@ -227,5 +238,7 @@ const SidebarItemComponent: React.FC<SidebarItemProps> = ({
   );
 };
 
-export const SidebarItem = memo(SidebarItemComponent);
+// Only the destinations host owns grouped paint. Standalone rows always draw their own.
+export const SidebarDestination = memo(SidebarItemComponent);
+export const SidebarItem: React.NamedExoticComponent<SidebarItemProps> = SidebarDestination;
 SidebarItem.displayName = 'SidebarItem';

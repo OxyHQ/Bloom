@@ -230,6 +230,54 @@ describe('Sidebar', () => {
     });
   });
 
+  it('moves one decorative selection without moving the destination links', () => {
+    const choose = jest.fn();
+    const sidebar = (selected: string) => (
+      <BloomThemeProvider mode="dark" colorPreset="teal">
+        <Sidebar items={ITEMS} selected={selected} onNavigate={choose} />
+      </BloomThemeProvider>
+    );
+    const screen = render(sidebar('home'));
+    const home = screen.getByTestId('sidebar-item-home');
+    const board = screen.getByTestId('sidebar-item-board');
+    expect(screen.queryByTestId('sidebar-selection', { includeHiddenElements: true })).toBeNull();
+    const selected = resolvedStyle(home.props.style).backgroundColor;
+    fireEvent(home, 'layout', {
+      nativeEvent: { layout: { x: 4, y: 0, width: 212, height: 52 } },
+    });
+    fireEvent(board, 'layout', {
+      nativeEvent: { layout: { x: 4, y: 56, width: 212, height: 40 } },
+    });
+    const marker = screen.getByTestId('sidebar-selection', { includeHiddenElements: true });
+    expect(marker.props.pointerEvents).toBe('none');
+    expect(resolvedStyle(marker.props.style).backgroundColor).toEqual(selected);
+    expect(resolvedStyle(home.props.style).backgroundColor).toBe('transparent');
+    fireEvent.press(board);
+    expect(choose).toHaveBeenCalledWith(ITEMS[1]);
+    screen.rerender(sidebar('board'));
+    expect(screen.getByTestId('sidebar-selection', { includeHiddenElements: true })).toBe(marker);
+    expect(screen.getByTestId('sidebar-item-board')).toBe(board);
+    expect(board.props.accessibilityState.selected).toBe(true);
+    expect(home.props.accessibilityState.selected).toBe(false);
+    screen.rerender(sidebar('missing'));
+    expect(screen.queryByTestId('sidebar-selection', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('keeps a pinned selection out of the scrolling destination group', () => {
+    const screen = renderIn(
+      <Sidebar items={ITEMS.slice(0, 1)} secondaryItems={ITEMS.slice(1)} selected="board" />,
+    );
+    for (const key of ['home', 'board']) {
+      fireEvent(screen.getByTestId(`sidebar-item-${key}`), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 44 } },
+      });
+    }
+    expect(
+      screen.getByTestId('sidebar-secondary-selection', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('sidebar-selection', { includeHiddenElements: true })).toBeNull();
+  });
+
   it('selected row: named link with selected state, a solid pill and no ring', () => {
     const screen = renderIn(<Sidebar items={ITEMS} selected="home" />);
     const home = screen.getByTestId('sidebar-item-home');
