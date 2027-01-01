@@ -99,11 +99,21 @@ function settle(e: HTMLElement): void {
   let spacer = false;
   let grows = false;
   let fullWidth = false;
+  const overlay = e.classList.contains('bl-z');
   let scroller = false;
   for (const c of laidOut(e)) {
     const l = c.classList;
     if (l.contains('bl-spacer')) spacer = true;
-    if (l.contains('bl-scroll') || l.contains('bl-vlist')) scroller = true;
+    // A bounded shell's viewport height is a fallback for content-sized hosts.
+    // When a sibling takes space, the ZStack's track must fit its allocation.
+    if (
+      overlay &&
+      !scroller &&
+      (l.contains('bl-scroll') ||
+        l.contains('bl-vlist') ||
+        c.getAttribute('data-bl-id') === 'app-shell-bounded')
+    )
+      scroller = true;
     // A limit isn't a request to stretch. In particular, .lines(1) adds a
     // max-width so a timestamp can truncate, while its stack must still hug
     // the text. An explicit .frame(maxWidth: .full) carries bl-fill-w.
@@ -135,7 +145,7 @@ function settle(e: HTMLElement): void {
     e.style.setProperty('--bl-deck-sidebar', side?.style.width || '0px');
   }
   const l = e.classList;
-  if (l.contains('bl-z')) {
+  if (overlay) {
     // A ZStack with nothing of its own around one screen, one page with something under it, or one ZStack with nothing of its own gives way
     // (`display: contents`, one screen, one chrome); one that holds a screen is the size of its cell; one that holds a scroller is bounded by it.
     const one = count === 1 ? only : null;

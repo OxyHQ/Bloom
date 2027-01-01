@@ -60,6 +60,19 @@ test('a ZStack around one screen, or one ZStack with nothing of its own, gives w
   expect(scroller.classList.contains('bl-z-scroller')).toBe(true);
 });
 
+test('a bounded shell fits the space below a call, a document keeps its content height', async () => {
+  let panel!: HTMLElement;
+  let page!: HTMLElement;
+  dispose = mount(() => {
+    panel = ZStack(m$id(el('div', 'bl-chat-shell'), 'app-shell-bounded'));
+    page = ZStack(m$id(el('div', 'bl-chat-shell'), 'app-shell-document'));
+    return VStack(Text('Call'), panel, page);
+  }, host);
+  await settle();
+  expect(panel.classList.contains('bl-z-scroller')).toBe(true);
+  expect(page.classList.contains('bl-z-scroller')).toBe(false);
+});
+
 test('an inner ZStack with an inline style of its own keeps the outer one from giving way', async () => {
   let outer!: HTMLElement;
   dispose = mount(() => {
