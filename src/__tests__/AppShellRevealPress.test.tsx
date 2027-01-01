@@ -21,6 +21,8 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { AppShell } from '../app-shell';
+import { ScreenActivity } from '../screen/ScreenActivity';
+import { useScreenVisible } from '../screen/use-screen-visible';
 import { DRAWER_MS } from '../app-shell/use-drawer-swipe';
 import { RiHomeLine } from '../icons/remix';
 import { PortalOutlet, PortalProvider } from '../portal';
@@ -215,4 +217,97 @@ it('insets the open panel workspace outside its page and inside the native safe 
   fireEvent.press(get('veil'));
   expect(get('reveal-page')).toBe(page);
   expect(resolvedStyle(page.props.style)).toMatchObject({ marginTop: 0, marginBottom: 0 });
+});
+
+function Visibility() {
+  return <ReactNative.View testID={useScreenVisible() ? 'visible-slot' : 'idle-slot'} />;
+}
+
+describe('AppShell reveal preparation', () => {
+  const idle = globalThis.requestIdleCallback;
+  const cancel = globalThis.cancelIdleCallback;
+  const jobs = new Map<number, IdleRequestCallback>();
+  let id = 0;
+  beforeEach(() => {
+    jobs.clear();
+    globalThis.requestIdleCallback = (callback) => {
+      jobs.set(++id, callback);
+      return id;
+    };
+    globalThis.cancelIdleCallback = (handle) => {
+      if (handle != null) jobs.delete(handle);
+    };
+  });
+  afterEach(() => {
+    globalThis.requestIdleCallback = idle;
+    globalThis.cancelIdleCallback = cancel;
+  });
+
+  function flush() {
+    const pending = Array.from(jobs.values());
+    jobs.clear();
+    act(() => {
+      for (const run of pending) run({ didTimeout: false, timeRemaining: () => 10 });
+    });
+  }
+
+  it('prepares one inactive rail and keeps the same rows on press and dismissal', () => {
+    const screen = render(
+      wrap(<Reveal drawerPreload sidebar={{ items: NAV, footer: <Visibility /> }} />),
+    );
+    const hidden = { includeHiddenElements: true };
+    const item = () => screen.queryByTestId('sidebar-item-home', hidden);
+    expect(item()).toBeNull();
+    flush();
+    const row = item();
+    expect(row).toBeTruthy();
+    expect(screen.getByTestId('idle-slot', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
+    const frame = screen.getByTestId('shell-navigation-drawer', hidden);
+    expect(frame.props.pointerEvents).toBe('none');
+    expect(frame.props.importantForAccessibility).toBe('no-hide-descendants');
+    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    expect(screen.getByTestId('visible-slot')).toBeTruthy();
+    expect(screen.getByTestId('sidebar-item-home')).toBe(row);
+    fireEvent.press(screen.getByTestId('shell-veil', hidden));
+    expect(item()).toBe(row);
+    expect(screen.getByTestId('idle-slot', hidden)).toBeTruthy();
+    expect(frame.props.pointerEvents).toBe('none');
+    screen.unmount();
+  });
+
+  it('cancels idle work on blur, releases prepared rows and still opens before idle', () => {
+    const scene = (active: boolean) =>
+      wrap(
+        <ScreenActivity active={active}>
+          <Reveal drawerPreload />
+        </ScreenActivity>,
+      );
+    const screen = render(scene(true));
+    const row = () => screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true });
+    expect(jobs.size).toBeGreaterThan(0);
+    screen.rerender(scene(false));
+    expect(jobs.size).toBe(0);
+    screen.rerender(scene(true));
+    flush();
+    expect(row()).toBeTruthy();
+    screen.rerender(scene(false));
+    expect(row()).toBeNull();
+    screen.rerender(scene(true));
+    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    expect(row()).toBeTruthy();
+    screen.unmount();
+    expect(jobs.size).toBe(0);
+  });
+
+  it('leaves custom renderers and an on-demand sidebar unmounted at rest', () => {
+    const custom = jest.fn(() => null);
+    const screen = render(wrap(<Reveal drawerPreload sidebar={{ items: NAV, render: custom }} />));
+    flush();
+    expect(custom).not.toHaveBeenCalled();
+    screen.rerender(wrap(<Reveal />));
+    flush();
+    expect(screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true })).toBeNull();
+    screen.unmount();
+  });
 });

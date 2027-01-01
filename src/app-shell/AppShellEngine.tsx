@@ -29,7 +29,7 @@ import { useControllableState } from '../hooks/use-controllable-state';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { Portal } from '../portal';
-import { SidebarSlot } from './SidebarSlot';
+import { PreparedReveal, SidebarSlot } from './SidebarSlot';
 import { animateMotion } from '../motion/recipes';
 import { useAppShellSidebarMetrics } from './use-sidebar-metrics';
 import { BREAKPOINTS } from '../styles/breakpoints';
@@ -244,6 +244,7 @@ export function createAppShellEngine() {
     overlay,
     drawerOpen,
     onDrawerOpenChange,
+    drawerPreload = false,
     drawerSwipe = false,
     drawerOpenLabel: drawerOpenLabelProp,
     drawerCloseLabel: drawerCloseLabelProp,
@@ -1391,8 +1392,7 @@ export function createAppShellEngine() {
       IS_WEB ? [revealAvailable, reveal] : undefined,
     );
     // Both native drawers keep their contents while a finger or a closing
-    // animation can expose them. At rest only the lightweight reveal host
-    // needs to be ready for the next press or gesture.
+    // animation can expose them, including before optional preparation finishes.
     const holdDrawerWhileMoving = nativeReveal || swipeOverlay;
     useEffect(() => {
       const target = isOpen && (drawerStyle === 'reveal' || swipeOverlay) ? 1 : 0;
@@ -2006,6 +2006,9 @@ export function createAppShellEngine() {
         : {};
 
     if ((variant === 'feed' || variant === 'dashboard') && drawerStyle === 'reveal' && hasNav) {
+      const rail = drawerAvailable && drawerSidebar && (
+        <SidebarSlot {...drawerSidebar} mobile surface="plain" onClose={() => requestOpen(false)} />
+      );
       return shellRoot(
         <AppShellProvider value={shell}>
           {navigationRecipe.sheet}
@@ -2028,8 +2031,7 @@ export function createAppShellEngine() {
               ]}
             >
               {drawerAvailable && drawerSidebar ? (
-                // The reveal frame retains its geometry while closed. Native
-                // mounts the sidebar itself for the reveal and releases it at rest.
+                // Keep the host laid out, but out of hit testing and accessibility at rest.
                 <View
                   ref={revealDrawerRef}
                   collapsable={false}
@@ -2078,13 +2080,12 @@ export function createAppShellEngine() {
                       railStyle,
                     ]}
                   >
-                    {(!nativeReveal || isOpen || drawerHeld) && (
-                      <SidebarSlot
-                        {...drawerSidebar}
-                        mobile
-                        surface="plain"
-                        onClose={() => requestOpen(false)}
-                      />
+                    {nativeReveal && drawerPreload && !drawerSidebar.render ? (
+                      <PreparedReveal open={isOpen} held={drawerHeld}>
+                        {rail}
+                      </PreparedReveal>
+                    ) : (
+                      (!nativeReveal || isOpen || drawerHeld) && rail
                     )}
                   </Animated.View>
                 </View>

@@ -542,8 +542,11 @@ overlapping another, and no console error.
   - `overlay` — a drawer over the page on a 40% black backdrop (portaled through `OverlayRoot`, so it ranks with every other overlay).
   - `reveal` — the rail waits flat beneath the page; the page slides 272 toward the end edge (right in LTR, left in RTL) and rounds to 32 while the rail scales in from 0.94 (325ms). Pressing the page closes it.
 - `drawerOpen` / `onDrawerOpenChange` control it.
+- `drawerPreload` lets a native `reveal` drawer prepare its built-in sidebar during idle time. Opening early still works. The rail stays inert between visits, and a backgrounded app or covered screen releases the idle content. Overlay drawers and custom `sidebar.render` slots keep their usual mount policy.
 - `drawerSwipe` (native, default off) adds the edge swipe expo-router's `Drawer` has: see [Edge swipe](#edge-swipe-native).
 - `sidebar={{ variant: 'rail', … }}` keeps the 80px navigation rail in flow from `sm` instead of `lg`; below `sm` the menu button opens the drawer, which always shows the full panel.
+
+Use `drawerPreload` when your navigation can render offscreen. An idle footer can render an avatar. Register account actions or start media only while `useScreenVisible()` is true. The default remains on demand for slots that rely on unmounting at close.
 
 An in-flow rail meets the shell's logical start edge and spans its available
 height without an outer gutter. Its own item insets remain inside the rail.
