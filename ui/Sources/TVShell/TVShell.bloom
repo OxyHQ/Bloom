@@ -155,6 +155,10 @@ public struct TVShell: View {
   /// A cover has been drawn since the page last had the focus given back: only its going asks for the focus, never the shell's
   /// first frame, where the page's own default focus (a hero's Play) is the one to take it.
   @State private var covered = false
+  /// The cover holds the focus: asked for when it comes, its section then giving it to its default focus. The view that held it (the
+  /// rail's entry that opened the cover) goes out of reach with the rail, and a default focus alone does not take it back: the keys
+  /// have moved it and a cover is no screen of the stack, so without this nothing would hold it.
+  @State private var coverFocused = false
 
   public var body: some View {
     ZStack {
@@ -183,22 +187,30 @@ public struct TVShell: View {
       })
       .hidden(!rail || cover != none)
       if let cover {
-        VStack(alignment: .leading, spacing: .none) { cover }
+        // Asked of a box around the cover's section, as the page's is: the box's request goes to the section, which gives it to its
+        // default focus.
+        VStack(alignment: .leading, spacing: .none) {
+          VStack(alignment: .leading, spacing: .none) { cover }
+            .frame(width: .full, height: .full)
+            .focusSection()
+            .defaultFocus()
+        }
           .frame(width: .full, height: .full)
-          .focusSection()
-          .defaultFocus()
+          .focused($coverFocused)
       }
     }
     .alignment(.topLeading)
     .frame(width: .full, height: .full)
     .background(.page)
     .focusSection()
-    // The cover gone: the focus back in the page, on the view it left. A task, after the frame that took the cover (and the focus it
-    // held) away, so that loss does not undo the request.
+    // The cover come: the focus in it, the rail closed under it. The cover gone: the focus back in the page, on the view it left. A
+    // task, after the frame that drew the cover (or took it, and the focus it held, away), so that change does not undo the request.
     .task(id: cover == none) {
       let wasCovered = covered
       if cover != none {
         covered = true
+        open = false
+        coverFocused = true
       } else if wasCovered {
         covered = false
         pageFocused = true
