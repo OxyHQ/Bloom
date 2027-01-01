@@ -89,7 +89,9 @@ export interface ScreenHostValue {
   active: boolean;
   restoresDocument?: boolean;
   headerActions?: ReactNode;
-  /** Panel chrome appended once below the route Screen footer. */
+  /** A native overlay is measured once by the panel, outside its navigator. */
+  panelFooterHeight?: number;
+  /** Inset and web panel chrome is measured with the route Screen footer. */
   bottomBar?: ReactNode;
   bottomBarPlacement?: 'inset' | 'overlay';
   /** The active screen's colour (a preset or an exact seed), for the panel or shell hosting it. */

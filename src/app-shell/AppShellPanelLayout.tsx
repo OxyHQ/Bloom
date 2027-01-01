@@ -41,6 +41,7 @@ import { useOptionalScrollRestorationContext } from '../scroll/context';
 import { ScreenContext } from '../screen/context';
 import { ScreenReselectScope } from '../screen/reselect';
 import { ScreenHostContext } from '../screen/context';
+import { PanelScreenHost } from './PanelScreenHost';
 import type { ScreenProps } from '../screen/types';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { PanelErrorBoundary } from '../error-boundary/PanelErrorBoundary';
@@ -879,7 +880,7 @@ export function createPanelLayoutView(
             inheritBottomEdge={document || underBar}
             inheritNavigation={underBar}
           >
-            <ScreenHostContext.Provider value={navigation ? { ...host, navigation } : host}>
+            <PanelScreenHost value={navigation ? { ...host, navigation } : host}>
               <ScrollMetricsContext.Provider value={metrics}>
                 <ScrollOffsetProvider value={scrollY}>
                   {windowed ? (
@@ -889,7 +890,7 @@ export function createPanelLayoutView(
                   )}
                 </ScrollOffsetProvider>
               </ScrollMetricsContext.Provider>
-            </ScreenHostContext.Provider>
+            </PanelScreenHost>
           </ScreenScope>
           <DocumentPanelReserve height={documentFrame ? (region?.bottomReserve ?? 0) : 0} />
         </>

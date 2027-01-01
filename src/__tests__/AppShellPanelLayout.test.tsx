@@ -10,6 +10,8 @@ import { useBloomTheme } from '../theme';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { resolvedStyle } from './support/rendered-style';
 import { Screen } from '../screen';
+import { useScreenInsets } from '../screen/context';
+import * as keyboard from '../hooks/use-keyboard-visible';
 import { buildThemeFromSeed } from '../theme/build-theme-from-seed';
 import { mockWindowSize } from './support/window-size';
 jest.mock('react-native-safe-area-context', () => {
@@ -380,6 +382,83 @@ it('composes descriptor footer chrome into the retained route Screen', () => {
   tree.rerender(ui(false));
   expect(tree.queryByTestId('route-screen-bottom')).toBeNull();
   expect(mounts).toHaveBeenCalledTimes(1);
+});
+
+it('pins one native panel overlay while two pages are visible and stacks local controls above it', () => {
+  const mounted = jest.fn();
+  const routeMounted = jest.fn();
+  const keys = jest.spyOn(keyboard, 'useKeyboardVisible').mockReturnValue(false);
+  function Promo() {
+    useEffect(mounted, []);
+    return <Native.View testID="promo" />;
+  }
+  function Clearance({ name }: { name: string }) {
+    const insets = useScreenInsets();
+    useEffect(routeMounted, []);
+    return <Native.Text testID={name}>{insets?.bottom}</Native.Text>;
+  }
+  const ui = (withFooter = true) => (
+    <AppShell
+      panelLayout={{
+        mode: 'split',
+        panels: [
+          {
+            id: 'main',
+            width: 620,
+            bottomBar: withFooter ? <Promo /> : undefined,
+            bottomBarPlacement: 'overlay',
+            content: (
+              <>
+                <Screen scroll="auto" testID="home" contentClearance={0}>
+                  <Clearance name="home-gap" />
+                </Screen>
+                <Screen
+                  scroll="none"
+                  testID="post"
+                  contentClearance={0}
+                  bottomBar={<Native.View />}
+                >
+                  <Clearance name="post-gap" />
+                </Screen>
+              </>
+            ),
+          },
+        ],
+      }}
+    />
+  );
+  const tree = render(ui(), { wrapper });
+  expect(tree.getAllByTestId('promo', { includeHiddenElements: true })).toHaveLength(1);
+  expect(tree.queryByTestId('home-bottom')).toBeNull();
+  const measure = (testID: string, height: number) =>
+    fireEvent(tree.getByTestId(testID), 'layout', {
+      nativeEvent: { layout: { width: 620, height, x: 0, y: 0 } },
+    });
+  measure('promo', 136);
+  measure('post-bottom', 44);
+  expect(tree.getByTestId('home-gap')).toHaveTextContent('136');
+  expect(tree.getByTestId('post-gap')).toHaveTextContent('180');
+  expect(tree.getByTestId('post-bottom')).toHaveStyle({ bottom: 136 });
+  expect(tree.getByTestId('home-content')).toHaveStyle({ paddingBottom: 0 });
+  expect(tree.getByTestId('post-content')).toHaveStyle({ paddingBottom: 180 });
+
+  tree.rerender(ui());
+  measure('promo', 112);
+  expect(mounted).toHaveBeenCalledTimes(1);
+  expect(tree.getByTestId('home-gap')).toHaveTextContent('112');
+  expect(tree.getByTestId('post-gap')).toHaveTextContent('156');
+
+  keys.mockReturnValue(true);
+  tree.rerender(ui());
+  expect(tree.queryByTestId('promo')).toBeNull();
+  expect(tree.getByTestId('home-gap')).toHaveTextContent(/^0$/);
+  keys.mockReturnValue(false);
+  tree.rerender(ui());
+  expect(tree.getAllByTestId('promo')).toHaveLength(1);
+  tree.rerender(ui(false));
+  expect(tree.getByTestId('post-gap')).toHaveTextContent('44');
+  expect(tree.getByTestId('home-gap')).toHaveTextContent(/^0$/);
+  expect(routeMounted).toHaveBeenCalledTimes(2);
 });
 
 describe('a screen colour preset', () => {
