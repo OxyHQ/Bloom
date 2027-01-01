@@ -158,12 +158,15 @@ struct ThreadInformation: View {
 
   var body: some View {
     ShellPanel {
-      Keyed(identity: info.scrollID) {
-        ScrollView { info.content() }
-        .role(.region)
-        .label(info.title)
-        .frame(width: .full, height: .full)
+      VStack(spacing: .none) {
+        Keyed(identity: info.scrollID) {
+          ScrollView { info.content() }
+          .role(.region)
+          .label(info.title)
+          .frame(width: .full, height: .full)
+        }
       }
+      .frame(width: .full, height: .full)
       .screenScroll(.content)
       .topToolbar(
         TopToolbar(info.title)
