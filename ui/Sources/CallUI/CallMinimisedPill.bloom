@@ -27,6 +27,8 @@ public struct CallMinimisedPill: View {
       if let expand = onExpand {
         Card { CallPillLine(name: name, line: line, muted: struck) }
         .style(.plain)
+        .frame(minHeight: "44")
+        .alignSelf(.stretch)
         .grow()
         .label(callReturnLabel(name, returnToCall: labels.returnToCall))
         .onPress { expand() }
