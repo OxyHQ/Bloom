@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
+import { hostNodes, resolvedStyle } from './support/rendered-style';
 import { BloomProvider } from '../provider';
 import type { PlatformSurfaceAdapter, PopupSurfaceProps } from '../platform-surface/types';
 import { Tooltip, TooltipTextBubble, TooltipTrigger } from '../tooltip';
@@ -70,6 +71,22 @@ it('shows the bubble in the platform popup anchored to the trigger, as a tooltip
   // The pointer leaving closes it.
   fireEvent(screen.getByTestId('icon'), 'hoverOut');
   expect(screen.queryByTestId('platform-popup')).toBeNull();
+});
+
+it.each([false, true])('draws one outline from bubble to caret (contrast %s)', (contrast) => {
+  const screen = render(
+    <BloomProvider mode="light" increaseContrast={contrast} platform={adapter(jest.fn())}>
+      <Hovered initial />
+    </BloomProvider>,
+    hostViews,
+  );
+  const styles = hostNodes(screen.toJSON()).map((node) => resolvedStyle(node.props.style));
+  const edges = styles.filter(
+    (s) => s.borderWidth && s.borderColor && s.borderColor !== 'transparent',
+  );
+  expect(edges).toHaveLength(1);
+  expect(edges[0]).toMatchObject({ borderWidth: 1 });
+  expect(styles.some((s) => s.boxShadow && s.boxShadow !== 'none')).toBe(false);
 });
 
 it('closes when the platform closes the popup', () => {

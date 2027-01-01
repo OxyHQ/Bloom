@@ -1,6 +1,5 @@
 import { useTooltipSize } from './use-tooltip-size';
-import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
-import { SurfaceLevelProvider, surfaceFillVars, useSurfaceFill } from '../styles/surface-levels';
+import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
 import {
   createContext,
   useCallback,
@@ -19,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { usePopupSurface } from '../platform-surface/context';
 import type { PopupSurfaceProps } from '../platform-surface/types';
-import { useMenuPalette } from '../floating/menu-palette';
+import { useTooltipSurface } from './use-tooltip-surface';
 import { atoms as a } from '../styles';
 import { OverlayRoot } from '../overlay';
 import { Portal } from '../portal';
@@ -379,7 +378,7 @@ function Bubble({
           style={{ transformOrigin: opposite(coords.computedPosition) }}
         >
           {/* A light-surface tooltip: `bg-background-primary-default`,
-              1px `border-button-default`, `shadow-dropdown`, `sm` 10/6 padding
+              1px `border-button-default`, `sm` 10/6 padding
               on an 8px corner or `md` 12/8 on 10px. */}
           <View
             style={bubbleStyle}
@@ -392,6 +391,7 @@ function Bubble({
           >
             <SurfacePaint
               floating
+              rim={false}
               fill={palette.surface}
               radius={TOOLTIP_SIZES[size].borderRadius}
             />
@@ -412,14 +412,10 @@ function Bubble({
   );
 }
 
-/** The bubble's surface, its border and shadow: the same in a portal and in a platform popup. */
+/** The bubble's surface, its single border: the same in a portal and in a platform popup. */
 function useBubbleStyle(size: TooltipSize) {
-  const parentFill = useSurfaceFill();
-  const palette = useMenuPalette();
-  const publishedFill = resolveSurfaceMaterial({
-    fill: palette.surface,
-    parentFill: parentFill,
-  }).publishedFill;
+  const palette = useTooltipSurface();
+  const { publishedFill } = palette;
   return {
     palette,
     publishedFill,
@@ -431,7 +427,6 @@ function useBubbleStyle(size: TooltipSize) {
       borderColor: palette.border,
       backgroundColor: 'transparent',
       ...surfaceFillVars(publishedFill),
-      boxShadow: palette.shadow,
     },
   };
 }
@@ -486,7 +481,12 @@ function PopupTooltip({
       <View style={POPUP_TOOLTIP} accessible accessibilityLabel={label}>
         {position === 'bottom' && caret}
         <View style={style}>
-          <SurfacePaint floating fill={palette.surface} radius={TOOLTIP_SIZES[size].borderRadius} />
+          <SurfacePaint
+            floating
+            rim={false}
+            fill={palette.surface}
+            radius={TOOLTIP_SIZES[size].borderRadius}
+          />
           <SurfaceLevelProvider level={1} fill={publishedFill}>
             {children}
           </SurfaceLevelProvider>
