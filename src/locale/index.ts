@@ -17,6 +17,7 @@ export {
   formatPercent,
   formatSignedPercent,
 } from './format-number';
+export { formatGregorian } from './format-date';
 export type { DurationStyle } from './format-number';
 export {
   formatRelativeTime,

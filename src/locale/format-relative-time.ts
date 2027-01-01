@@ -17,6 +17,8 @@ export interface RelativeTimeOptions {
   now?: number;
   /** `long` "3 minutes ago" (default), `short` "3 min. ago", `narrow` "3m ago". */
   style?: RelativeTimeStyle;
+  /** `always` keeps a count for nonzero values, e.g. "1 day ago" instead of "yesterday". */
+  numeric?: Intl.RelativeTimeFormatNumeric;
 }
 
 type Unit = Intl.RelativeTimeFormatUnit;
@@ -41,13 +43,14 @@ const formats = new FormatterCache<Intl.RelativeTimeFormat | null>();
 function createRelativeFormat(
   locale: string | undefined,
   style: RelativeTimeStyle,
+  numeric: Intl.RelativeTimeFormatNumeric,
 ): Intl.RelativeTimeFormat | null {
   if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') return null;
   try {
-    return new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style });
+    return new Intl.RelativeTimeFormat(locale, { numeric, style });
   } catch {
     try {
-      return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style });
+      return new Intl.RelativeTimeFormat(undefined, { numeric, style });
     } catch {
       return null;
     }
@@ -69,13 +72,17 @@ function englishRelative(value: number, unit: Unit): string {
 export function formatRelativeTime(
   at: Date | number,
   locale?: string,
-  { now = Date.now(), style = 'long' }: RelativeTimeOptions = {},
+  { now = Date.now(), style = 'long', numeric = 'auto' }: RelativeTimeOptions = {},
 ): string {
   const diff = (typeof at === 'number' ? at : at.getTime()) - now;
   if (!Number.isFinite(diff)) return '';
   const abs = Math.abs(diff);
   const [, unit, size] = STEPS.find(([limit]) => abs < limit) ?? YEARS;
   const value = unit === 'second' ? 0 : Math.round(diff / size);
-  const format = formats.get(locale, { style }, () => createRelativeFormat(locale, style));
+  // A sub-minute gap always reads "now", never "in 0 seconds".
+  const mode = value === 0 ? 'auto' : numeric;
+  const format = formats.get(locale, { style, numeric: mode }, () =>
+    createRelativeFormat(locale, style, mode),
+  );
   return format ? format.format(value, unit) : englishRelative(value, unit);
 }

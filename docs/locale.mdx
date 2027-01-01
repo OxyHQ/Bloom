@@ -60,7 +60,7 @@ back to plain English formatting rather than throwing.
 | `formatCurrency(amount, currency, locale?, digits?)` | `385000, 'EUR'` → `€385,000` (`385.000 €` in `es`); `digits` `'currency'` → `$9.99`, `¥980` |
 | `formatCompactCurrency(amount, currency, locale?)` | `385000, 'EUR'` → `€385K` |
 | `formatMultiplier(value, locale?)` | `1.5` → `1.5×` |
-| `formatRelativeTime(at, locale?, { now?, style? })` | 3 minutes ago → `3 minutes ago` (`hace 3 minutos` in `es`); within 45 s → `now`; `style: 'short'` → `3 min. ago`; a future time → `in 3 minutes` |
+| `formatRelativeTime(at, locale?, { now?, style?, numeric? })` | 3 minutes ago → `3 minutes ago` (`hace 3 minutos` in `es`); within 45 s → `now`; `style: 'short'` → `3 min. ago`; a future time → `in 3 minutes` |
 | `formatClock(seconds)` | `83` → `1:23`, the same in every locale |
 | `formatBytes(bytes, locale?, digits?)` | `512` → `512 B`, `1536` → `1.5 KB`, `2400000` → `2.3 MB` (`2,3 MB` in `es`); binary steps up to TB, exact bytes under 1 KB |
 | `formatDurationText(seconds, locale?, { style?, maxUnits? })` | `3725` → `1h 2m` (`narrow`), `1 hr 2 min` (`short`), `1 hour 2 minutes` (`long`); the two largest non-zero units, `0s` for none |
@@ -74,8 +74,15 @@ Each formatter is built once per locale and set of options and then reused
 (`src/locale/formatter-cache.ts`), the dates' `formatGregorian` too, so a
 long list of prices or dates constructs one `Intl` formatter, not one per row.
 
-`formatRelativeTime` uses `Intl.RelativeTimeFormat`, which Hermes lacks; there it
-falls back to English words (`3 minutes ago`) rather than throwing.
+Use `formatRelativeTime(at, locale, { numeric: 'always' })` for publication
+times that keep the count (`1 day ago`). The default uses calendar words
+(`yesterday`). Both say `now` for gaps under 45 seconds. On engines without
+`Intl.RelativeTimeFormat`, Bloom can format an interval without that constructor.
+
+`formatGregorian(date, locale, options)` exposes the same cached formatter used
+by Bloom calendars. It returns `null` for an invalid date or an unsupported
+formatter. Pass explicit fields such as `{ day: 'numeric', month: 'long', year: 'numeric' }`
+for a full date that also works on native engines with limited date-style support.
 
 `formatBytes` is for a quota or a download: it keeps an exact byte count under
 1 KB and climbs to terabytes. `formatFileSize` (`@oxy.so/bloom/file-upload`, the
