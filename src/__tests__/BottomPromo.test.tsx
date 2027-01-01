@@ -1,3 +1,4 @@
+import * as ReactNative from 'react-native';
 import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -25,10 +26,41 @@ describe('BottomPromo', () => {
       </BloomThemeProvider>,
     );
 
+    const promo = screen.getByTestId('promo');
+    expect(promo.props.pointerEvents).toBe('box-none');
     expect(screen.getByText('Don’t miss what’s happening')).toBeTruthy();
     expect(screen.getByText('People on Mention are the first to know.')).toBeTruthy();
     expect(screen.getByText('Terms')).toBeTruthy();
     fireEvent.press(screen.getByTestId('promo-action'));
     expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [320, 12],
+    [380, 54],
+    [440, 96],
+    [900, 96],
+  ])('shares the available height with the screen at %i points', (height, fade) => {
+    const dimensions = jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({
+      width: 812,
+      height: height + insets.bottom,
+      scale: 2,
+      fontScale: 1,
+    });
+    try {
+      render(
+        <BloomThemeProvider>
+          <SafeAreaInsetsContext.Provider value={insets}>
+            <BottomPromo testID="promo" title="Start" actionLabel="Open" onAction={jest.fn()} />
+          </SafeAreaInsetsContext.Provider>
+        </BloomThemeProvider>,
+      );
+
+      const promo = screen.getByTestId('promo');
+      const scrim = promo.findByProps({ pointerEvents: 'none' });
+      expect(scrim.props.style).toEqual({ height: fade });
+    } finally {
+      dimensions.mockRestore();
+    }
   });
 });

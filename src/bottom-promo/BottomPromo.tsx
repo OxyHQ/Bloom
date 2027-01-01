@@ -1,5 +1,5 @@
 import { memo, useContext } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { Button } from '../button';
@@ -8,10 +8,11 @@ import { useSurfaceFill } from '../styles/surface-levels';
 import { useTheme } from '../theme/use-theme';
 import type { BottomPromoProps } from './types';
 
-/** Height of the fade that rises above the solid block. */
-const FADE_HEIGHT = 96;
+// The fade and spacing shrink together. A one-point window resize must
+// never take a whole row's worth of space away from the screen above.
+const COMPACT_HEIGHT = 320;
+const REGULAR_HEIGHT = 440;
 const SIDE_PADDING = 16;
-const MIN_BOTTOM_PADDING = 20;
 
 /**
  * A bottom-of-screen call to action: a fade into the surface, then a solid
@@ -32,19 +33,26 @@ function BottomPromoComponent({
 }: BottomPromoProps) {
   const theme = useTheme();
   const fill = useSurfaceFill() ?? theme.colors.background;
-  const safeAreaBottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const insets = useContext(SafeAreaInsetsContext);
+  const { height } = useWindowDimensions();
+  const usableHeight = height - (insets?.bottom ?? 0) - (insets?.top ?? 0);
+  const room = Math.min(
+    1,
+    Math.max(0, (usableHeight - COMPACT_HEIGHT) / (REGULAR_HEIGHT - COMPACT_HEIGHT)),
+  );
+  const fade = 12 + 84 * room;
 
   return (
-    <View testID={testID} style={style}>
-      <View pointerEvents="none" style={{ height: FADE_HEIGHT }}>
+    <View testID={testID} pointerEvents="box-none" style={style}>
+      <View pointerEvents="none" style={{ height: fade }}>
         <EdgeScrim edge="bottom" color={fill} />
       </View>
       <View
         style={{
           backgroundColor: fill,
-          gap: 16,
+          gap: 8 + 8 * room,
           paddingHorizontal: SIDE_PADDING,
-          paddingBottom: Math.max(MIN_BOTTOM_PADDING, safeAreaBottom),
+          paddingBottom: Math.max(8 + 12 * room, insets?.bottom ?? 0),
         }}
       >
         <View style={{ gap: 4 }}>
