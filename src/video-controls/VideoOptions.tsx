@@ -106,6 +106,7 @@ interface OptionProps
       | 'fullscreen'
       | 'onFullscreenChange'
     > {
+  onToggleCaptions: () => void;
   compact: boolean;
   chapterInMenu: boolean;
   locale?: string;
@@ -209,7 +210,7 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
             pressed={cc.selected !== null}
             accessibilityLabel={w.captions}
             title={w.captions}
-            onPress={() => cc.onChange(cc.selected !== null ? null : (cc.options[0]?.id ?? null))}
+            onPress={props.onToggleCaptions}
           />
         )}
         <DropdownMenu onOpenChange={onOpenChange}>

@@ -147,3 +147,24 @@ it('keeps fullscreen exit available on failure without accepting playback shortc
   expect(key(by('Video controls'), 'f')).toBe(false);
   expect(onFullscreenChange).toHaveBeenCalledTimes(1);
 });
+
+it('restores the last caption track with C and drops unavailable choices', () => {
+  const onChange = jest.fn();
+  const english = { id: 'en', label: 'English' };
+  const spanish = { id: 'es', label: 'Español' };
+  const options = [english, spanish];
+  mount({ captions: { options, selected: 'es', onChange } });
+  expect(key(by('Video controls'), 'c')).toBe(true);
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  mount({ captions: { options, selected: null, onChange } });
+  expect(key(by('Video controls'), 'C')).toBe(true);
+  expect(onChange).toHaveBeenLastCalledWith('es');
+  mount({ captions: { options: [english], selected: null, onChange } });
+  key(by('Video controls'), 'c');
+  expect(onChange).toHaveBeenLastCalledWith('en');
+  mount({});
+  expect(key(by('Video controls'), 'c')).toBe(false);
+  mount({ captions: { options, selected: null, onChange } });
+  key(by('Video controls'), 'c');
+  expect(onChange).toHaveBeenLastCalledWith('en');
+});

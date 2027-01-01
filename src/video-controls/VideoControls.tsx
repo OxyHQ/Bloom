@@ -84,6 +84,25 @@ function useVisibleControls(held: boolean) {
   return { visible: visible || locked, reveal, hide: () => setVisible(false) };
 }
 
+// Keep the decoder's id, since menus may change the selection or reorder renditions.
+function useCaptionToggle(captions: VideoControlsProps['captions']) {
+  const previous = useRef<string | null>(null);
+  const selected = captions?.selected;
+  const available = Boolean(captions?.options.length);
+  useEffect(() => {
+    if (!available) previous.current = null;
+    else if (selected != null) previous.current = selected;
+  }, [available, selected]);
+
+  return useCallback(() => {
+    if (!captions?.options.length) return;
+    const { selected, options, onChange } = captions;
+    if (selected !== null) return onChange(null);
+    const remembered = options.find((option) => option.id === previous.current);
+    onChange(remembered?.id ?? options[0]?.id ?? null);
+  }, [captions]);
+}
+
 /** Overlay a single player instance. The host remains responsible for the decoder and its lifetime. */
 export const VideoControls = memo(function VideoControls(props: VideoControlsProps) {
   const {
@@ -99,6 +118,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     onSeek,
     onPlayingChange,
   } = props;
+  const toggleCaptions = useCaptionToggle(props.captions);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   const { messages: m, locale } = useMessages(MEDIA_CONTROLS_MESSAGES);
   const common = useCommonMessages();
@@ -273,10 +293,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     else if (key === 'f' && props.onFullscreenChange) props.onFullscreenChange(!props.fullscreen);
     else if (key === 'i' && props.onPictureInPictureChange)
       props.onPictureInPictureChange(!props.pictureInPicture);
-    else if (key === 'c' && props.captions?.options.length)
-      props.captions.onChange(
-        props.captions.selected === null ? (props.captions.options[0]?.id ?? null) : null,
-      );
+    else if (key === 'c' && props.captions?.options.length) toggleCaptions();
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -439,6 +456,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         sleep={sleep}
                         setSleep={changeSleep}
                         captions={props.captions}
+                        onToggleCaptions={toggleCaptions}
                         quality={props.quality}
                         audio={props.audio}
                         playbackRate={props.playbackRate}

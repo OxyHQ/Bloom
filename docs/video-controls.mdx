@@ -32,8 +32,10 @@ web the left and right arrows use the same direction even in RTL languages.
 ## Optional capabilities
 
 - Each track has an id and a localized display label. Use a null selection
-  to disable captions or return quality to automatic. A sidecar caption
-  belongs in `caption`. Keep the cue short and give assistive technology
+  to disable captions or return quality to automatic. The CC button and
+  the `C` key restore the last selected caption by id if it is still available.
+  Otherwise they enable the first available track. A sidecar caption belongs
+  in `caption`. Keep the cue short and give assistive technology
   the full text. Bloom clears the playback bar and leaves space beside a
   floating back button in short pictures.
 - Pass chapter and skip-range times in seconds. Supply a readable action
