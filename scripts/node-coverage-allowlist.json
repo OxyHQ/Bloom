@@ -93,7 +93,6 @@
   "InputGroupAddon": { "missing": ["ios"], "owner": "the iOS agent (SwiftUI runtime)" },
   "InputOtp": { "missing": ["web"], "owner": "node-coverage (Bloom agent): drawn on one platform, not yet on the others" },
   "LinkPreview": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
-  "ListingPreviewPane": { "missing": ["web","android","ios"], "owner": "Homiio's lead: the app ports it, or it leaves the spec" },
   "LocationMessage": { "missing": ["web","android","ios"], "owner": "Gemies' lead: the app ports it, or it leaves the spec" },
   "LocationPuck": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },
   "Lockup": { "missing": ["web","android","ios"], "owner": "node-coverage (Bloom agent): no app uses it, it leaves the spec" },

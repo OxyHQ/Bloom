@@ -15,3 +15,16 @@ test("the summary follows the score's band") {
   #expect(listingQualitySummary(50) == "Good")
   #expect(listingQualitySummary(80) == "Excellent")
 }
+
+test("the listing preview follows the host, a local change, then its initial mode") {
+  #expect(listingPreviewMode(.page, picked: .card, initial: .card) == ListingPreviewMode.page)
+  #expect(listingPreviewMode(none, picked: .card, initial: .page) == ListingPreviewMode.card)
+  #expect(listingPreviewMode(none, picked: none, initial: .page) == ListingPreviewMode.page)
+}
+
+test("a draft with just its title has neither prices nor photos nor an address") {
+  let draft = ListingPreviewData(title: "Cabin")
+  #expect(draft.priceLines.isEmpty)
+  #expect(draft.photos.isEmpty)
+  #expect(draft.location == none)
+}

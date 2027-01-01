@@ -1,5 +1,7 @@
 import Bloom
 import HomeSearch
+import Listing
+import ListingEditor
 
 // The housing search's browser check (home-search.mjs): the modes, the wide bar with a panel of destinations, the narrow pill and
 // steps, the property types both ways and a saved search.
@@ -11,6 +13,8 @@ struct App: View {
   @State private var step = "where"
   @State private var chosen = ""
   @State private var guests = GuestCounts()
+
+  @State private var previewMode: ListingPreviewMode = .card
 
   let places = [
     DestinationSuggestion(
@@ -82,6 +86,25 @@ struct App: View {
         )
         Text("\(guests.adults) \(guests.children) \(guests.infants) \(guests.pets)")
         .testID("guests")
+        ListingPreviewPane(
+          listing: ListingPreviewData(
+            title: "Draft loft",
+            facts: "2 beds",
+            priceLines: [ListingPriceLine(price: "€850", unit: "/ month")],
+            description: "Sunlit living room",
+          ),
+          mode: previewMode,
+          onModeChange: { previewMode = $0 },
+          photoPlaceholder: Text("Choose a cover photo"),
+        )
+        .testID("preview")
+        ListingPreviewPane(
+          listing: ListingPreviewData(title: "Cottage"),
+          defaultMode: .page,
+          renderPage: { record in Text("Custom page: \(record.title)") },
+          description: "",
+        )
+        .testID("other-preview")
         Text(chosen.isEmpty ? "none" : chosen).testID("chosen")
       }
       .padding(.all, .lg)
