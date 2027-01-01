@@ -520,6 +520,10 @@ export function createPanelLayoutView(
     const underBar = !documentFrame && !!region?.underBottomBar && (!vertical || alone);
     const floatingOpen = !!track.floating && !!panel.floating?.open && panel.visible !== false;
     const sticky = !!panel.sticky && documentFrame;
+    // A margin cannot contain overflowing descendants of a document-flow rail.
+    // Bound only the reserved rail. Other sticky columns keep following the page.
+    const clearance = panel.bottomClearance ?? 0;
+    const boundedRail = sticky && clearance > 0 && Platform.OS === 'web';
     const parent = React.useContext(ScreenContext);
     const ancestorHost = useContext(ScreenHostContext);
     const active =
@@ -904,6 +908,7 @@ export function createPanelLayoutView(
           surfaceStyle={[
             panel.surfaceStyle,
             FILL,
+            !boundedRail && clearance > 0 ? { marginBottom: clearance } : undefined,
             documentFrame && !sticky && region
               ? {
                   minHeight: webViewportHeightMinus(
@@ -988,7 +993,20 @@ export function createPanelLayoutView(
                       testID={testID ? `${testID}-surface-bounds` : undefined}
                       style={[
                         FILL,
-                        Platform.OS === 'web'
+                        boundedRail
+                          ? ({
+                              overflowX: 'hidden',
+                              overflowY: 'auto',
+                              scrollbarWidth: 'none',
+                              height: webViewportHeightMinus(
+                                (region?.viewportInset.top ?? 0) +
+                                  (region?.viewportInset.bottom ?? 0) +
+                                  (region?.bottomReserve ?? 0) +
+                                  clearance,
+                              ),
+                            } as unknown as WebCssStyle)
+                          : undefined,
+                        !boundedRail && Platform.OS === 'web'
                           ? ((joined || document
                               ? { overflowX: 'clip', overflowY: 'visible' }
                               : {

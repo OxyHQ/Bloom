@@ -1,4 +1,5 @@
 import {
+  reserveShellCorner,
   resolveAppShellComposition,
   resolvePanelComposition,
   explainAppShellComposition,
@@ -210,4 +211,31 @@ it('semantic frames own safe areas by default, while explicit false and legacy s
   );
   expect(resolveAppShellComposition({ layout: 'feed', safeArea: false }).safeArea).toBe(false);
   expect(resolveAppShellComposition({ variant: 'feed' }).safeArea).toBeUndefined();
+});
+
+describe('shell corner', () => {
+  const main = { id: 'main', role: 'main' as const };
+  const context = { id: 'rail', role: 'context' as const, surfaceStyle: { opacity: 0.9 } };
+  const layout = { panels: [main, context] };
+  it('clears the context footer while keeping the main column and existing surface', () => {
+    const shell = reserveShellCorner({
+      panelLayout: layout,
+      corner: { content: 'Download', reserve: 207 },
+    });
+    expect(shell.panelLayout?.panels[0]).toBe(main);
+    expect(shell.panelLayout?.panels[1]?.surfaceStyle).toBe(context.surfaceStyle);
+    expect(shell.panelLayout?.panels[1]?.bottomClearance).toBe(207);
+    expect(layout.panels[1]).toBe(context);
+  });
+  it.each([0, -1, NaN, Infinity])(
+    'leaves no gap for an invalid or empty reservation %s',
+    (reserve) => {
+      const props = { panelLayout: layout, corner: { content: 'Download', reserve } };
+      expect(reserveShellCorner(props)).toBe(props);
+    },
+  );
+  it('leaves no gap for a hidden corner', () => {
+    const props = { panelLayout: layout, corner: { content: null, reserve: 207 } };
+    expect(reserveShellCorner(props)).toBe(props);
+  });
 });

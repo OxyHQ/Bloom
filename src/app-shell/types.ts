@@ -548,6 +548,9 @@ export type AppShellProps = Omit<AppShellEngineProps, 'scroll'> &
   AppShellNavigationProps & {
     /** Modular root content: split panes or an independently scrolling deck. */
     panelLayout?: AppShellPanelLayout;
+    /** A control at the bottom trailing edge. Its reserved height, including
+     * margins, clears the context panel without moving the main column. */
+    corner?: { content: ReactNode; reserve?: number };
     scroll?: AppShellScroll | 'auto' | 'external';
   };
 

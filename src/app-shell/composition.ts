@@ -137,6 +137,27 @@ export function resolvePanelComposition(
   };
 }
 
+/** A fixed control clears only the trailing context column. Keep the panel's
+ * identity and content intact when the control appears or disappears. */
+export function reserveShellCorner(props: AppShellProps): AppShellProps {
+  const { corner, panelLayout } = props;
+  const room = corner?.reserve ?? 0;
+  if (!panelLayout || corner?.content == null || !Number.isFinite(room) || room <= 0) return props;
+  const context = panelLayout.panels.filter((panel) => panel.role === 'context').pop();
+  if (!context) return props;
+  return {
+    ...props,
+    panelLayout: {
+      ...panelLayout,
+      panels: panelLayout.panels.map((panel) =>
+        panel === context
+          ? { ...panel, bottomClearance: Math.max(panel.bottomClearance ?? 0, room) }
+          : panel,
+      ),
+    },
+  };
+}
+
 /** Legacy props are accepted at this boundary and resolved once, before any renderer runs. */
 export function resolveAppShellComposition(props: AppShellProps): AppShellProps {
   if (!props.layout && !props.presentation) {

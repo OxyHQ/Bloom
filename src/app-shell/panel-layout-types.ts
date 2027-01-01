@@ -60,6 +60,8 @@ export interface AppShellPanelDefinition extends Omit<AppShellPanelProps, 'child
   bottomBar?: ReactNode;
   /** Horizontal document layout: follows the page until its bottom fits, then sticks. */
   sticky?: boolean;
+  /** Space to keep below the panel for a fixed shell control. */
+  bottomClearance?: number;
   height?: number;
   minHeight?: number;
   maxHeight?: number;
