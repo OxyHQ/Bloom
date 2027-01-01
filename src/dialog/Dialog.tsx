@@ -53,6 +53,7 @@ import Animated, {
 import { BottomSheet, type BottomSheetRef } from '../bottom-sheet';
 import type { DismissAttemptReason } from '../bottom-sheet/types';
 import { ScrollArea } from '../layout/ScrollArea';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
 import { useIsRtl } from '../hooks/use-is-rtl';
@@ -366,7 +367,7 @@ function CenteredOrSideDialog({
   // or a swipe whatever the prop said. `close()` and the header's close button
   // dismiss by ref, which the veto does not see. Back first takes the header's
   // back when it shows one.
-  const onDismissAttempt = useDismissAttempt(
+  const { onDismissAttempt, previewBackDismissal } = useDismissAttempt(
     dismissOnBackdrop,
     dismissOnBack,
     header,
@@ -451,6 +452,7 @@ function CenteredOrSideDialog({
           inset={inset}
           dismissOnBackdrop={dismissOnBackdrop}
           onDismissAttempt={onDismissAttempt}
+          previewBackDismissal={previewBackDismissal}
           contentPadding={contentPadding}
           testID={testID}
           label={label}
@@ -519,6 +521,7 @@ function CenteredOrSideDialog({
         open={isControlled ? controlledOpen : startOpen}
         onDismiss={handleDismiss}
         onDismissAttempt={onDismissAttempt}
+        previewBackDismissal={previewBackDismissal}
         maxWidth={maxWidth}
         maxHeightRatio={maxHeightRatio}
         scrollable={scrollableResolved}
@@ -561,6 +564,7 @@ function CenteredOrSideDialog({
       open={isControlled ? controlledOpen : startOpen}
       onDismiss={handleDismiss}
       onDismissAttempt={onDismissAttempt}
+      previewBackDismissal={previewBackDismissal}
       enablePanDownToClose
       detached
       // Nav-header mode hides the drag handle (the nav bar sits at the very top)
@@ -615,6 +619,7 @@ function SideSheet({
   inset,
   dismissOnBackdrop,
   onDismissAttempt,
+  previewBackDismissal,
   contentPadding,
   testID,
   label,
@@ -644,6 +649,7 @@ function SideSheet({
   minSideGutter?: number;
   inset?: DialogInset;
   dismissOnBackdrop: boolean;
+  previewBackDismissal: boolean;
   onDismissAttempt: (reason: DismissAttemptReason) => boolean;
   contentPadding: number;
   testID?: string;
@@ -677,6 +683,7 @@ function SideSheet({
   // the window resizes.
   const { width: viewportWidth } = useWindowSizeWhile(open || mounted);
   const progress = useSharedValue(open ? 1 : 0);
+  const customScale = useSharedValue(1);
 
   const fullscreen = presentation === 'fullscreen';
   // When an open fullscreen panel unmounts with its presenter, the new
@@ -732,6 +739,7 @@ function SideSheet({
     };
     if (open) {
       setMounted(true);
+      customScale.value = 1;
       progress.value = withTiming(1, timing);
       return;
     }
@@ -743,6 +751,7 @@ function SideSheet({
     open,
     mounted,
     progress,
+    customScale,
     finishClose,
     presentation,
     exitDuration,
@@ -755,7 +764,9 @@ function SideSheet({
     if (onDismissAttempt('backdrop')) onHeaderDismiss();
   }, [onDismissAttempt, onHeaderDismiss]);
   const handleBackRequest = useCallback(() => {
-    if (onDismissAttempt('back')) onHeaderDismiss();
+    if (!onDismissAttempt('back')) return false;
+    onHeaderDismiss();
+    return true;
   }, [onDismissAttempt, onHeaderDismiss]);
 
   const hiddenSign = edge === 'left' ? -1 : 1;
@@ -766,10 +777,11 @@ function SideSheet({
         opacity: presentation === 'custom' ? 1 : progress.value,
         transform: [
           { translateX: presentation === 'custom' ? 0 : hidden * travel.value * hiddenSign },
+          { scale: presentation === 'custom' ? customScale.value : 1 },
         ],
       };
     },
-    IS_WEB ? [hiddenSign, progress, travel, presentation] : undefined,
+    IS_WEB ? [hiddenSign, progress, travel, presentation, customScale] : undefined,
   );
 
   const measurePanel = useCallback(
@@ -828,6 +840,13 @@ function SideSheet({
           onRequestClose={handleBackRequest}
           modal
         >
+          <SurfaceBackGesture
+            kind={presentation === 'custom' ? 'custom' : 'side'}
+            open={open}
+            enabled={previewBackDismissal && motion.duration !== 0}
+            onRequestClose={handleBackRequest}
+            position={presentation === 'custom' ? customScale : progress}
+          />
           <Backdrop
             {...backdrop}
             testID={testID ? `${testID}-backdrop` : DIALOG_SHEET_BACKDROP_TESTID}

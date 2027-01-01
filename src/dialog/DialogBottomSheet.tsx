@@ -189,7 +189,7 @@ export function DialogBottomSheet({
   // `false` from `onDismissAttempt` blocks the BottomSheet's own dismissal:
   // `dismissOnBackdrop` for a backdrop tap or a pan, `dismissOnBack` for Android
   // Back and Escape, which first take the header's back when it shows one.
-  const onDismissAttempt = useDismissAttempt(
+  const { onDismissAttempt, previewBackDismissal } = useDismissAttempt(
     dismissOnBackdrop,
     dismissOnBack,
     header,
@@ -313,6 +313,7 @@ export function DialogBottomSheet({
       open={isControlled ? controlledOpen : startOpen}
       onDismiss={handleDismiss}
       onDismissAttempt={onDismissAttempt}
+      previewBackDismissal={previewBackDismissal}
       animatedProgress={progress}
       enablePanDownToClose
       // Nav-header mode hides the drag handle (the nav bar sits at the very top);

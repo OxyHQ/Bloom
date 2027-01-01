@@ -5,6 +5,7 @@ import { Modal, Platform, StyleSheet } from 'react-native';
 import { BlurWindow } from '../blur/blur-target';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getNativeLens } from '../floating/lens/native-lens';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { OverlayRoot } from '../overlay';
 import { Portal } from '../portal';
 import { usePortalProviderPresent } from '../portal/Portal';
@@ -160,7 +161,7 @@ export function NativeShell(props: BottomSheetShellProps) {
 
 const BottomSheet = forwardRef(
   (props: BottomSheetProps, ref: React.ForwardedRef<BottomSheetRef>) => (
-    <BottomSheetBase {...props} ref={ref} Shell={NativeShell} />
+    <BottomSheetBase {...props} ref={ref} Shell={NativeShell} BackGesture={SurfaceBackGesture} />
   ),
 );
 

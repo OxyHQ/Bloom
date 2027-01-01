@@ -56,10 +56,11 @@ export function useDismissAttempt(
   dismissOnBack: boolean,
   header: DialogHeaderConfig | undefined,
   controller: DialogHeaderController,
-): (reason: DismissAttemptReason) => boolean {
+) {
+  const headerBackShown = useHeaderBackShown(header, controller);
   const latest = useRef({ dismissOnBackdrop, dismissOnBack, header, controller });
   latest.current = { dismissOnBackdrop, dismissOnBack, header, controller };
-  return useCallback((reason: DismissAttemptReason) => {
+  const onDismissAttempt = useCallback((reason: DismissAttemptReason) => {
     const now = latest.current;
     return resolveDismissAttempt(reason, {
       dismissOnBackdrop: now.dismissOnBackdrop,
@@ -67,6 +68,16 @@ export function useDismissAttempt(
       headerBack: currentHeaderBack(now.header, now.controller),
     });
   }, []);
+  return { onDismissAttempt, previewBackDismissal: dismissOnBack && !headerBackShown };
+}
+
+/** Read the policy without executing it. A preview must never pop a step. */
+function useHeaderBackShown(
+  header: DialogHeaderConfig | undefined,
+  controller: DialogHeaderController,
+) {
+  const readShown = () => currentHeaderBack(header, controller) !== undefined;
+  return useSyncExternalStore(controller.store.subscribe, readShown, readShown);
 }
 
 /**
@@ -80,8 +91,7 @@ export function useEscapeBack(
   controller: DialogHeaderController,
   close: () => void,
 ): { dismissible: boolean; back: () => void } {
-  const readShown = () => currentHeaderBack(header, controller) !== undefined;
-  const headerBackShown = useSyncExternalStore(controller.store.subscribe, readShown, readShown);
+  const headerBackShown = useHeaderBackShown(header, controller);
   const latest = useRef({ dismissOnBack, header, controller, close });
   latest.current = { dismissOnBack, header, controller, close };
   const back = useCallback(() => {
