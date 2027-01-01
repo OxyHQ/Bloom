@@ -6,6 +6,7 @@ import { ModalKeyboard, type ModalKeyboardProps } from '../overlay/ModalKeyboard
 import { isTextEntry } from '../overlay/modal-keyboard';
 import { useOverlayLayerContext } from '../overlay/Overlay';
 import { isTopmostOverlayLayer } from '../overlay/stack';
+import { PageHeader } from '../page-header/PageHeader';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 
 interface ToolbarProps {
@@ -18,8 +19,8 @@ interface ToolbarProps {
   share: React.ReactNode;
 }
 
-/** Keep both actions fixed even when a long translation wraps. The title is
- * painted directly over the reading gradient, with no surface of its own. */
+// OverlayRoot owns a fresh ScreenScope. The viewer can use the same floating
+// toolbar as a media detail without claiming the presenting screen's top inset.
 export function GalleryToolbar({
   insets,
   name,
@@ -29,6 +30,7 @@ export function GalleryToolbar({
   close,
   share,
 }: ToolbarProps) {
+  const position = count > 1 ? `${index + 1} / ${count}` : undefined;
   return (
     <>
       <View
@@ -36,32 +38,22 @@ export function GalleryToolbar({
         role="toolbar"
         accessibilityLabel={name}
         pointerEvents="box-none"
-        style={[
-          styles.toolbar,
-          {
-            paddingTop: insets.top + 8,
-            paddingLeft: insets.left + 12,
-            paddingRight: insets.right + 12,
-          },
-        ]}
+        style={[styles.toolbar, { paddingLeft: insets.left, paddingRight: insets.right }]}
       >
-        <View style={styles.topShade} aria-hidden pointerEvents="none">
-          <EdgeScrim color="#000" opaqueFraction={0.42} />
-        </View>
-        <View style={styles.action} pointerEvents="box-none">
-          {close}
-        </View>
-        <View pointerEvents="none" style={styles.title} aria-live="polite">
-          {count > 1 && caption ? (
-            <Text style={styles.caption} numberOfLines={1}>
-              {caption}
-            </Text>
-          ) : null}
-          {count > 1 && <Text style={styles.counter}>{`${index + 1} / ${count}`}</Text>}
-        </View>
-        <View style={styles.action} pointerEvents="box-none">
-          {share}
-        </View>
+        <PageHeader
+          testID="bloom-media-gallery-header"
+          presentation="floating"
+          tone="onImage"
+          scrim="always"
+          sticky={false}
+          safeArea
+          onBack={null}
+          leading={close}
+          actions={share}
+          titleAlign="center"
+          title={position && caption ? caption : position}
+          subtitle={position && caption ? position : undefined}
+        />
       </View>
       {count === 1 && caption ? (
         <View
@@ -118,20 +110,8 @@ export function GalleryKeyboard({
 }
 
 const styles = StyleSheet.create({
-  toolbar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingBottom: 8,
-  },
-  topShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: -56, opacity: 0.84 },
+  toolbar: { position: 'absolute', top: 0, left: 0, right: 0 },
   bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, top: -64, opacity: 0.84 },
-  action: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
   caption: {
     color: '#fff',
     fontSize: 15,
@@ -139,13 +119,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     maxWidth: 660,
-  },
-  counter: {
-    color: '#fff',
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
   },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
 });

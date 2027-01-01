@@ -147,18 +147,11 @@ const webUserSelectNoneStyle = Platform.select({
   default: undefined,
 });
 
-/**
- * Whether the overlay's backdrop can blur. It renders through the portal in the
- * app's own window, and on Android a blur there is not drawn (and a blur target
- * there crashes; `blur/blur-target.tsx`), so the backdrop was expo-blur's
- * fallback tint plus the 0.28 dim: the conversation stayed readable behind the
- * photo (Allo, Pixel 8a). Without a blur the viewer dims to nearly opaque, as a
- * photo viewer does.
- */
-function overlayCanBlur(): boolean {
-  return Platform.OS !== 'android';
-}
-const UNBLURRED_DIM_OPACITY = 0.92;
+// A gallery lives in a same-window portal. Sampling that window on Android
+// can crash (blur/blur-target.tsx). Replace the blur and tint with a single
+// dark wash. Adaptive keeps the source visible during flight and at rest.
+// The default overlay retains its stronger dim over private conversations.
+const UNBLURRED_DIM_OPACITY = { adaptive: 0.82, overlay: 0.92 } as const;
 
 // A React portal preserves its component ancestry. A gallery opened inside a
 // pressable feed card must own its taps all the way up to this boundary.
@@ -311,7 +304,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       const reduceTransparency = useReducedTransparency();
       const reduceMotion = usePrefersReducedMotion();
       const still = adaptive && reduceMotion;
-      const solid = adaptive && (reduceTransparency || !overlayCanBlur());
+      const solid = page || (adaptive && reduceTransparency);
+      const canBlur = !solid && Platform.OS !== 'android';
+      const dim = adaptive ? UNBLURRED_DIM_OPACITY.adaptive : UNBLURRED_DIM_OPACITY.overlay;
       const panelRef = useRef<ComponentRef<typeof View>>(null);
       const [details, setDetails] = useState(true);
       const showControls = !adaptive || details;
@@ -1276,21 +1271,25 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           ref={shareButtonRef}
           onPress={handleShare}
           disabled={activeItem.shareUrl !== undefined && shareUri(activeItem) === undefined}
-          appearance={adaptive ? 'plain' : 'outline'}
+          appearance="outline"
           tone="neutral"
           iconOnly
           accessibilityLabel={labels.share}
-          material="flat"
-          colors={pageColors ?? SCRIM_CHROME}
-          icon={<RiUpload2Line fill={(pageColors ?? SCRIM_CHROME).foreground} size="md" />}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          material={adaptive ? undefined : 'flat'}
+          colors={adaptive ? undefined : (pageColors ?? SCRIM_CHROME)}
+          icon={
+            adaptive ? (
+              RiUpload2Line
+            ) : (
+              <RiUpload2Line fill={(pageColors ?? SCRIM_CHROME).foreground} size="md" />
+            )
+          }
+          hitSlop={adaptive ? undefined : 8}
           style={
-            adaptive
-              ? styles.toolbarButton
-              : [
-                  styles.shareButton,
-                  { top: CHROME_EDGE + insets.top, right: CHROME_EDGE + insets.right },
-                ]
+            !adaptive && [
+              styles.shareButton,
+              { top: CHROME_EDGE + insets.top, right: CHROME_EDGE + insets.right },
+            ]
           }
         />
       );
@@ -1324,9 +1323,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
               onPress={adaptive ? undefined : handleDismiss}
               accessibilityLabel={labels.close}
               progress={backdropProgress}
-              blurIntensity={page || solid || !overlayCanBlur() ? 0 : undefined}
+              blurIntensity={canBlur ? undefined : 0}
               dimColor={pagePalette?.background}
-              dimOpacity={page || solid ? 1 : overlayCanBlur() ? undefined : UNBLURRED_DIM_OPACITY}
+              dimOpacity={solid ? 1 : canBlur ? undefined : dim}
             />
 
             <GestureDetector gesture={panGesture}>
@@ -1588,15 +1587,12 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                         count={items.length}
                         close={
                           <Button
-                            appearance="plain"
+                            appearance="outline"
                             iconOnly
                             tone="neutral"
-                            material="flat"
-                            colors={SCRIM_CHROME}
-                            icon={<OxyClose fill={SCRIM_CHROME.foreground} size="md" />}
+                            icon={OxyClose}
                             accessibilityLabel={labels.close}
                             onPress={handleDismiss}
-                            style={styles.toolbarButton}
                           />
                         }
                         share={shareAction}
@@ -1677,7 +1673,6 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
 }
 
 const styles = StyleSheet.create({
-  toolbarButton: { width: 44, height: 44 },
   modalContainer: {
     justifyContent: 'center',
     alignItems: 'center',

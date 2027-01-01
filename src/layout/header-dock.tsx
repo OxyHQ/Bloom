@@ -23,7 +23,7 @@ interface HeaderDockState {
   progress: SharedValue<number>;
   targets: React.MutableRefObject<Map<object, number>>;
 }
-const HeaderDockContext = createContext<HeaderDockState | null>(null);
+export const HeaderDockContext = createContext<HeaderDockState | null>(null);
 export function useHeaderDockContext() {
   return useContext(HeaderDockContext);
 }

@@ -197,9 +197,9 @@ Use `appearance="adaptive"` when readers need to inspect a photo without closing
 />
 ```
 
-The toolbar places Close and Share at the edges. A set of photos shows the current caption and count between them over a gradient. A single photo leaves that space open and shows a longer caption at the bottom. Use `alt` for the full description. The labels `viewer`, `hideControls` and `showControls` follow Bloom’s locale and accept overrides through `labels`.
+The floating `PageHeader` places Close and Share at the edges using the same controls and safe-area spacing as the rest of the app. A set of photos shows the current caption and count between them over a gradient. A single photo leaves that space open and shows a longer caption at the bottom. Use `alt` for the full description. The labels `viewer`, `hideControls` and `showControls` follow Bloom’s locale and accept overrides through `labels`.
 
-The dimmed backdrop becomes opaque on Android and when the reader reduces transparency. Reduced motion keeps the photo in place during opening and closing and switches pages without animated scrolling. The default `overlay` and themed `page` appearances retain their tap-to-close gesture.
+The adaptive viewer uses the shared dim and blur. On Android, a dark translucent layer keeps the post visible without sampling the same window. Reducing transparency makes the adaptive backdrop opaque on every platform. Reduced motion keeps the photo in place during opening and closing and switches pages without animated scrolling. The default `overlay` and themed `page` appearances retain their tap-to-close gesture.
 
 Keep the media list and thumbnail measurements in the same order. For a post with individually concealed photos, pass only the photos the reader revealed, including when the reader pages by keyboard.
 

@@ -46,6 +46,7 @@ import { ScreenContext, ScreenNavigationContext } from '../screen/context';
 import { useContext, useMemo, type PropsWithChildren } from 'react';
 
 import { BottomEdgeProvider } from './bottom-edge';
+import { HeaderDockContext } from './header-dock';
 import { ScrollMetricsContext } from './scroll-metrics';
 import { ScrollOffsetProvider } from './scroll-offset';
 import { TopEdgeProvider } from './top-edge';
@@ -88,7 +89,11 @@ export function ScreenScope({
                     <ScrollOffsetProvider value={null}>
                       <WindowCornerProvider value>
                         <WindowChromeProvider value={null}>
-                          <BloomScope controlDensity="default">{children}</BloomScope>
+                          {/* Docked tabs belong to the presenting screen. Their fill and
+                              scroll progress must never reach an overlay header. */}
+                          <HeaderDockContext.Provider value={null}>
+                            <BloomScope controlDensity="default">{children}</BloomScope>
+                          </HeaderDockContext.Provider>
                         </WindowChromeProvider>
                       </WindowCornerProvider>
                     </ScrollOffsetProvider>

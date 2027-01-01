@@ -15,6 +15,7 @@
  * chrome.
  */
 import React from 'react';
+import { makeMutable } from 'react-native-reanimated';
 import { Text } from 'react-native';
 import { render } from '@testing-library/react-native';
 
@@ -28,7 +29,29 @@ import {
 } from '../layout';
 import { BottomEdgeProvider, useBottomEdgeInset, useClaimBottomEdge } from '../layout';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { HeaderDockProvider, useHeaderDockContext } from '../layout/header-dock';
 import { DialogBody } from '../dialog/DialogContent';
+
+it('isolates a floating viewer from the feed dock while permitting its own dock', () => {
+  function Probe({ name }: { name: string }) {
+    const dock = useHeaderDockContext();
+    return <Text testID={name}>{dock ? dock.scrollY.value : 'free'}</Text>;
+  }
+  const { getByTestId } = render(
+    <HeaderDockProvider scrollY={makeMutable(80)}>
+      <Probe name="feed" />
+      <ScreenScope>
+        <Probe name="viewer" />
+        <HeaderDockProvider scrollY={makeMutable(15)}>
+          <Probe name="detail" />
+        </HeaderDockProvider>
+      </ScreenScope>
+    </HeaderDockProvider>,
+  );
+  expect(getByTestId('feed').props.children).toBe(80);
+  expect(getByTestId('viewer').props.children).toBe('free');
+  expect(getByTestId('detail').props.children).toBe(15);
+});
 
 function ClaimTop({ height }: { height: number }) {
   useClaimTopEdge(height);

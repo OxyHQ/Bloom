@@ -641,7 +641,8 @@ describe('AiChatShell', () => {
       </AiChatShell>,
     );
     expect(getByText('Alia + Sindi')).toBeTruthy();
-    expect(resolvedStyle(getByTestId('header-bar').props.style).minHeight).toBe(56);
+    // Even a single line reserves both 12pt insets around the 44pt side controls.
+    expect(resolvedStyle(getByTestId('header-bar').props.style).minHeight).toBe(68);
     expect(getByLabelText('Open navigation')).toBeTruthy();
     fireEvent.press(getByLabelText('Open code'));
     expect(getByLabelText('Code')).toBeTruthy();
