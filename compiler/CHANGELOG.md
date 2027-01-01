@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.13.0
+
+### Added
+
+- Android draws `.truncation(…)` on `Text`: `head`, `middle` and `tail` ellipses, or `clip`, which keeps one line unbroken and cuts it where its box ends. It no longer stops the Android build.
+- `PeerMedia` and `GroupMedia` support direct and group calls on Android and the web. `PeerVideo` attaches to live tracks without restarting capture. `CallUI` adds an incoming call screen, a presentation that preserves the current route and a paged grid for participants.
+- `ConversationMessage` can display a reaction from the conversation and independently highlight the viewer's `selectedReaction` in the menu.
+- `HTTPClient.send(…, directOnly: true)` keeps a request at its original endpoint, including after an authorization refresh. It refuses to forward private headers or a request body to a redirect target.
+- `ThreadInspector.scrollID` lets a profile or detail start at the top when the inspected item changes. The inspector owns its viewport so the last section stays reachable in both the compact reader and the side panel.
+- `Keyed(identity:)` gives part of a view a new lifetime when its key changes. Editors and readers can discard the previous item's state without resetting navigation. `PerAccount` uses the same boundary.
+- `QuickSend` adds a row of up to four recipients to a share control on the web, Android and iOS. Hold and slide to pick a person, or tap for the full picker. `HoldPicker` and `HoldOption` support other anchored action trays.
+- The `Shopping` module provides `VariantPicker` for a product's options and `BasketLine` for changing quantities, removing unavailable items and reviewing price or stock changes. `ListingCardGrid(density: .catalog)` fits a pair of product tiles in 292 points and up to six per row.
+- BloomUI’s `StayFilters` provides a filter trigger, sections, footer, price and area ranges,
+  options for amenities, rooms, features and floors, availability dates and an offering badge.
+  Import the module in a Bloom view to use the controls on the web, Android and iOS.
+  Existing language nodes and tokens keep their current behavior.
+- `web.staticDocuments` adds public HTML and JSON-LD from package files to fixed app routes at build time. The generated Worker keeps the app, its metadata and its indexing and security policies.
+- `web.noindex` now also accepts `{ "paths": ["/account"], "follow": false }` for `noindex, nofollow` on selected app routes and app 404s. A list keeps its previous behaviour.
+- A widget can keep its existing Android receiver class when migrating to Bloom. Set
+  `androidReceiver` to its fully qualified class name to preserve launcher placements.
+  Widgets that omit it keep their generated class names.
+
+### Changed
+
+- On a TV, up on a playing video's picture now goes to the player's actions (Like first), as it already did when paused. Down is still the next video. Up is the previous video only in a player without actions; the remote's previous and next media keys still page.
+- `TVShell`'s rail now closes the way it opens. The names stay while it narrows and are cut by its edge, and the focused row's pill narrows with it, instead of the names disappearing before the rail moves. `TVRailItem` takes `named:` for this.
+- `TVShell`'s rail is now entered on the destination in front every time, not on the entry the focus left it on (an account entry that opened a switcher, a destination left by Back). `.focusSection(false)` is the section that does this: it enters at its `.defaultFocus()` view every time, on Android and the web.
+
+### Fixed
+
+- On Android, a pressable view that reads or asks for its own focus (`.onFocusChange`, `.focused($x)`, `.defaultFocus()`) now hears it and takes it, whatever order the modifiers are written in. They were put inside the press, which is the view's focus target, where Compose's focus observer and requester reach nothing: a TV tile written `.focusable().onFocusChange { … }.onPress { … }` never knew it was focused, and its `.defaultFocus()` never took the focus.
+- On Android, a long HTML document stays visible when scrolled behind glass controls. The controls sample the composited viewport while a document is present.
+- On Android, a view whose size changes under `.animation(…)` no longer shows its new size for one frame before the change plays. A TV rail no longer flashes closed before it narrows.
+- Android lists and detail pages with their own top toolbar now start below that toolbar. A hidden route toolbar no longer adds a second status bar and toolbar gap or reappears while one reader replaces another.
+- With `adaptiveControls`, the Android top toolbar, scroll edge and photo viewer keep the same baseline on a root screen and when pushed. The classic stack retains its inset.
+- On the web, `ConversationMessage` keeps the same focusable message when the selection or a reaction changes. A message menu opened after render inherits the conversation’s adaptive touch controls, including when a short window puts the menu beside a photo.
+- Clipped thread lists keep their normal scroll owner and sticky toolbars on the web. A bounded workspace keeps its viewport when the sidebar moves into the drawer. Adaptive mail messages use the panel width with matching insets on both sides.
+- On the mobile web, holding and dragging across a list keeps selecting rows when the first row switches to selection controls. A swipe before the hold still scrolls.
+- On the web a trailing sibling, such as a confirmation dialog, no longer suppresses earlier root views' tasks or change handlers in the same branch.
+- iOS builds now keep the fetch when a view uses a keyed `@Query` or an SDK's `QuerySpec`. Readers share work, observe cache updates and stop polling when the view leaves. The same screens can display in-memory pictures with `imageSource` and refresh a paginated scroll view.
+- A picker with an optional selection on iOS can start with a placeholder and deliver a non-optional value when someone chooses an option.
+- Shared sign-in screens can call `Browser.clearFragment()` on iOS. It leaves native navigation alone, as native screens have no web address.
+- On Android, Back from a full-screen screen (a TV's player) now gives the focus back to the card or Button that opened it. The screen under it stopped being placed before the player had taken the focus, so the card lost it without leaving and the focus came back on the view nearest where it was, often in another row, or on the page's first control.
+- `TVShell` now gives the focus to its `cover` when the cover comes, and closes the rail under it. Before, the rail's entry that opened the cover (a sign-in, a profile picker) went out of reach with the rail and nothing held the focus: the D-pad moved nothing and no control of the cover showed its focus.
+- On Android, a screen that draws the next video in the same place (a TV player's pager) now gives it a picture of its own. A contained clip gets its rounded box again, and no frame of the last video stays around a picture of another shape.
+- The web renderer now accepts `.truncation` on `Text` and `RawText`. A single line can keep its start, its end or both, or clip at its edge without an ellipsis. This restores web builds of `TVShell` with the compact rail.
+- On the web, `TopToolbar` aligns a short title with its longer subtitle when asked for `.titleAlign(.start)`. A floating status stays legible as list rows scroll behind it without adding a capsule or changing the edge of the toolbar.
+- A pressable toolbar title keeps its button role for assistive technology even if the screen applies its presentation or heading level last.
+
 ## 2.12.0
 
 ### Added
