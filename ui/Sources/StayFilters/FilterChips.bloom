@@ -1,0 +1,303 @@
+// The filters chosen from pills: several (`ToggleChipGroup`, and the amenities, features and floors built on it) or one count
+// (`CountFilter`). Every pill is Bloom's `Chip` at its regular rung (44 tall, a full pill, an optional glyph before the label) in its
+// `inverted` look: at rest the outline on the neutral glass, chosen the solid glass in the accent tone, as every Bloom chip.
+//
+//     ToggleChipGroup(options: amenities, value: $chosen, label: "Amenities")
+//     AmenityFilter(options: amenities, value: $chosen, label: "Amenities")
+//     CountFilter(title: "Bedrooms", value: $bedrooms)
+//     FeatureFilter(value: $features)
+//     FloorFilter(value: $floors)
+//
+//   group     the pills wrapped, 8 apart both ways, a group named by `label`; each pill a toggle named by its label. The selection
+//             is reported in the options' order, whatever order the pills were pressed in
+//   amenity   the first `collapsedCount` (6) pills, a chosen one past the fold staying visible, and "Show more" (a plain button in
+//             the text colour, 24 under the pills, expanded or not) that shows the rest and turns into "Show less"
+//   count     the title (body) 16 above "Any" then `min`...`max` in one row that scrolls sideways (Bloom's `ChipRow`), the last
+//             reading "8+": one chosen, "Any" the none value; a radio group named by the title
+//   features  the eleven housing features with their glyphs as pills, or two columns of Bloom's checkboxes 16 apart
+//   floors    Ground, Middle, Top and With elevator; none chosen is any floor
+
+/// One pill of a filter: its value, its label, an optional glyph and whether it can be chosen.
+public struct FilterChipOption: Equatable {
+  public let value: String
+  public let label: String
+  public var icon: Glyph? = none
+  public var disabled: Bool = false
+}
+
+/// The selection after pressing `value`: added or taken out, kept in the options' order.
+public func toggledFilterValues(
+  _ selected: [String],
+  _ value: String,
+  options: [FilterChipOption],
+) -> [String] {
+  let on = selected.contains(value)
+  return options
+    .map { o in o.value }
+    .filter { other in other == value ? !on : selected.contains(other) }
+}
+
+/// The options an amenity filter shows: every one when expanded or when there are no more than `collapsedCount`, else the first
+/// `collapsedCount` and any chosen one past them.
+public func amenityVisibleOptions(
+  _ options: [FilterChipOption],
+  selected: [String],
+  collapsedCount: Int,
+  expanded: Bool,
+) -> [FilterChipOption] {
+  if expanded || options.count <= collapsedCount { return options }
+  var shown: [FilterChipOption] = []
+  for (index, option) in options.enumerated() {
+    if index < collapsedCount || selected.contains(option.value) { shown.append(option) }
+  }
+  return shown
+}
+
+/// A count pill's words: the number, `8+` on the highest.
+public func countFilterLabel(_ count: Int, isMax: Bool) -> String {
+  isMax ? "\(count)+" : "\(count)"
+}
+
+/// The eleven housing features with their glyphs, in their default order.
+public func housingFeatureOptions() -> [FilterChipOption] {
+  [
+    FilterChipOption(value: "elevator", label: FilterText.elevator(), icon: .elevator),
+    FilterChipOption(value: "parking", label: FilterText.parking(), icon: .parking),
+    FilterChipOption(value: "terrace", label: FilterText.terrace(), icon: .sun),
+    FilterChipOption(value: "garden", label: FilterText.garden(), icon: .plant),
+    FilterChipOption(value: "pool", label: FilterText.pool(), icon: .drop),
+    FilterChipOption(value: "furnished", label: FilterText.furnished(), icon: .sofa),
+    FilterChipOption(value: "pets", label: FilterText.pets(), icon: .pets),
+    FilterChipOption(
+      value: "airConditioning",
+      label: FilterText.airConditioning(),
+      icon: .snowflake,
+    ),
+    FilterChipOption(value: "heating", label: FilterText.heating(), icon: .fire),
+    FilterChipOption(value: "accessible", label: FilterText.accessible(), icon: .accessibility),
+    FilterChipOption(value: "storage", label: FilterText.storage(), icon: .archive),
+  ]
+}
+
+/// Ground, Middle, Top and With elevator.
+public func floorOptions() -> [FilterChipOption] {
+  [
+    FilterChipOption(value: "ground", label: FilterText.ground()),
+    FilterChipOption(value: "middle", label: FilterText.middle()),
+    FilterChipOption(value: "top", label: FilterText.top()),
+    FilterChipOption(value: "elevator", label: FilterText.withElevator()),
+  ]
+}
+
+/// One filter pill, a toggle.
+struct FilterToggleChip: View {
+  let option: FilterChipOption
+  let on: Bool
+  let disabled: Bool
+  let onToggle: () -> Void
+
+  var body: some View {
+    if let icon = option.icon {
+      Chip(Icon(icon), Text(option.label))
+      .size(.xxl)
+      .style(.inverted)
+      .toggle(Binding(get: on, set: { _ in onToggle() }))
+      .disabled(disabled)
+      .label(option.label)
+    } else {
+      Chip(Text(option.label))
+      .size(.xxl)
+      .style(.inverted)
+      .toggle(Binding(get: on, set: { _ in onToggle() }))
+      .disabled(disabled)
+      .label(option.label)
+    }
+  }
+}
+
+/// Pills, several of which may be chosen.
+public struct ToggleChipGroup: View {
+  public let options: [FilterChipOption]
+  /// The chosen values, in the options' order.
+  @Binding public var value: [String]
+  /// The group's name ("Amenities"): each pill names only itself.
+  public let label: String
+  public var disabled: Bool = false
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      for option in options {
+        FilterToggleChip(
+          option: option,
+          on: value.contains(option.value),
+          disabled: disabled || option.disabled,
+          onToggle: { value = toggledFilterValues(value, option.value, options: options) },
+        )
+        .id(option.value)
+      }
+    }
+    .wrap()
+    .frame(width: .full)
+    .label(label)
+  }
+}
+
+/// Amenity pills, the first few shown until "Show more".
+public struct AmenityFilter: View {
+  public let options: [FilterChipOption]
+  @Binding public var value: [String]
+  public let label: String
+  /// How many show before "Show more"; a list no longer than this has no button.
+  public var collapsedCount: Int = 6
+  public var showMoreLabel: String? = none
+  public var showLessLabel: String? = none
+  public var defaultExpanded: Bool = false
+  public var disabled: Bool = false
+
+  @State private var opened: Bool? = none
+
+  public var body: some View {
+    let expanded = opened ?? defaultExpanded
+    let foldable = options.count > collapsedCount
+    VStack(alignment: .leading, spacing: .xxl) {
+      ToggleChipGroup(
+        options: amenityVisibleOptions(
+          options,
+          selected: value,
+          collapsedCount: collapsedCount,
+          expanded: expanded,
+        ),
+        value: $value,
+        label: label,
+        disabled: disabled,
+      )
+      if foldable {
+        Button(
+          Text(
+            expanded ? (showLessLabel ?? FilterText.showLess()) : (showMoreLabel ??
+              String.common(.showMore)),
+          ),
+        )
+        .style(.plain)
+        .linkTone(.text)
+        .size(.sm)
+        .accessibilityState(expanded: expanded)
+        .onPress { opened = !expanded }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A least count from pills: "Any", then `min`...`max`.
+public struct CountFilter: View {
+  /// The row's title ("Bedrooms"), and the group's name.
+  public let title: String
+  /// The chosen count, or none for "Any".
+  @Binding public var value: Int?
+  /// The highest count; its pill reads `8+` and means at least.
+  public var max: Int = 8
+  /// The lowest count after "Any".
+  public var min: Int = 1
+  public var anyLabel: String? = none
+  public var formatCount: ((Int, Bool) -> String)? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let any = anyLabel ?? FilterText.any()
+    VStack(alignment: .leading, spacing: .lg) {
+      Text(title).font(.body).foreground(.foreground)
+      ChipRow {
+        Chip(Text(any))
+        .size(.xxl)
+        .style(.inverted)
+        .selected(value == none)
+        .role(.radio)
+        .accessibilityState(checked: value == none)
+        .disabled(disabled)
+        .label(any)
+        .onPress { value = none }
+        .id("any")
+        for n in Array(min...max) {
+          let words = formatCount?.(n, n == max) ?? countFilterLabel(n, isMax: n == max)
+          Chip(Text(words))
+          .size(.xxl)
+          .style(.inverted)
+          .selected(value == n)
+          .role(.radio)
+          .accessibilityState(checked: value == n)
+          .disabled(disabled)
+          .label(words)
+          .onPress { value = n }
+          .id("\(n)")
+        }
+      }
+      .role(.radiogroup)
+      .label(title)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// How the features are drawn.
+public enum FeatureFilterStyle: Equatable {
+  /// The pills with their glyphs.
+  case chips
+  /// Two columns of checkboxes, for a long list read top to bottom.
+  case checkboxes
+}
+
+/// What the home must have.
+public struct FeatureFilter: View {
+  @Binding public var value: [String]
+  /// The features, in order: the eleven housing features by default.
+  public var options: [FilterChipOption]? = none
+  public var style: FeatureFilterStyle = .chips
+  /// The group's name ("Features" by default).
+  public var label: String? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    let items = options ?? housingFeatureOptions()
+    let name = label ?? FilterText.featuresGroup()
+    if style == .chips {
+      ToggleChipGroup(options: items, value: $value, label: name, disabled: disabled)
+    } else {
+      Grid {
+        for option in items {
+          Checkbox(
+            Binding(
+              get: value.contains(option.value),
+              set: { _ in value = toggledFilterValues(value, option.value, options: items) },
+            ),
+            option.label,
+          )
+          .disabled(disabled || option.disabled)
+          .id(option.value)
+        }
+      }
+      .fixedColumns(2)
+      .spacing(.lg)
+      .frame(width: .full)
+      .label(name)
+    }
+  }
+}
+
+/// Which floors will do; none chosen is any floor. "With elevator" combines with the others.
+public struct FloorFilter: View {
+  @Binding public var value: [String]
+  public var options: [FilterChipOption]? = none
+  /// The group's name ("Floor" by default).
+  public var label: String? = none
+  public var disabled: Bool = false
+
+  public var body: some View {
+    ToggleChipGroup(
+      options: options ?? floorOptions(),
+      value: $value,
+      label: label ?? FilterText.floor(),
+      disabled: disabled,
+    )
+  }
+}
