@@ -35,6 +35,8 @@ import {
   useMotionStyle,
   useMotionValue,
 } from '../motion/motion-value';
+import { cubicBezierProgressAt } from '../motion/spec';
+import { sampledTiming } from '../motion/timing';
 import { MOTION } from '../motion/tokens';
 
 import { useTheme } from '../theme/use-theme';
@@ -68,7 +70,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
  *   count      radius 4, px 4, py 1, caption-1-medium.
  *              selected: accent-100 (dark accent-800 @60%) on accent-600.
  *              idle:     black/10 on text-primary, the whole badge at 50%.
- *   underline  2px accent-600 laid OVER the baseline, sliding 200ms `ease`.
+ *   underline  3px, label-wide, rounded top corners, flush with the baseline.
  *
  * `pill` / `filled` — `PillTab` blue / gray:
  *   strip      gap 4, no chrome
@@ -103,8 +105,14 @@ type TriggerLayout = Pick<LayoutRectangle, 'x' | 'width'>;
  */
 type TriggerMeasure = (report: (layout: TriggerLayout) => void) => void;
 
-/** The underline: `transition-[transform,width] duration-200 ease`. */
-const UNDERLINE_TIMING = MOTION.slide;
+// The leading edge arrives a fifth of a beat before the trailing edge.
+// Sample once. CSS and the UI thread can play the same curves with no JS tick.
+const UNDERLINE_HEIGHT = 3;
+const GLIDE_MIN = 250;
+const GLIDE_MAX = 400;
+const EMPHASIZED = [0.2, 0, 0, 1] as const;
+const LEAD = sampledTiming(GLIDE_MIN, (t) => cubicBezierProgressAt(EMPHASIZED, t / 0.8));
+const TRAIL = sampledTiming(GLIDE_MIN, (t) => cubicBezierProgressAt(EMPHASIZED, (t - 0.2) / 0.8));
 
 /** The pill thumb: 300ms with a spring-like settle. */
 const PILL_TIMING = MOTION.thumb;
@@ -125,7 +133,7 @@ const HOVER_FADE_MS = 200;
  * report would cut the slide off mid-flight. Covers the longer of the two
  * timings.
  */
-const SELECTION_SETTLE_MS = 320;
+const SELECTION_SETTLE_MS = GLIDE_MAX;
 
 /**
  * Fraction of the distance to the neighbour a drag must cover before releasing
@@ -491,7 +499,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   const surface = useSurfaceFill();
   const paint = useMemo(() => resolveTabsPaint(theme, variant, surface), [theme, variant, surface]);
   const reducedMotion = usePrefersReducedMotion();
-  const slideTiming = isUnderline ? UNDERLINE_TIMING : PILL_TIMING;
+  const slideTiming = isUnderline ? MOTION.slide : PILL_TIMING;
 
   // One shared underline that translates + resizes between triggers. Triggers
   // report their measured {x, width}; whoever owns the selection drives these
@@ -499,7 +507,9 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // them. That split is what makes the animation work on web, where returning
   // an animation from inside a mapper silently does nothing.
   const indicatorX = useMotionValue(0);
-  const indicatorWidth = useMotionValue(0);
+  // Right edge for an underline, width for a pill.
+  const indicatorExtent = useMotionValue(0);
+  const lastCenter = useRef(0);
   // Starts hidden: a strip whose active trigger has not been measured yet must
   // not flash an underline at the origin on its first frame.
   const indicatorOpacity = useMotionValue(0);
@@ -563,12 +573,24 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
 
   const moveIndicator = useCallback(
     (target: TriggerLayout, animate: boolean) => {
-      if (animate && !reducedMotion) {
-        animateMotionValue(indicatorX, target.x, slideTiming);
-        animateMotionValue(indicatorWidth, target.width, slideTiming);
+      const extent = isUnderline ? target.x + target.width : target.width;
+      if (isUnderline) {
+        const center = target.x + target.width / 2;
+        const distance = center - lastCenter.current;
+        lastCenter.current = center;
+        if (animate && !reducedMotion) {
+          const duration = Math.min(GLIDE_MAX, GLIDE_MIN + Math.abs(distance) / 10);
+          const left = distance >= 0 ? TRAIL : LEAD;
+          const right = distance >= 0 ? LEAD : TRAIL;
+          animateMotionValue(indicatorX, target.x, { ...left, duration });
+          animateMotionValue(indicatorExtent, extent, { ...right, duration });
+        } else {
+          setMotionValue(indicatorX, target.x);
+          setMotionValue(indicatorExtent, extent);
+        }
       } else {
-        setMotionValue(indicatorX, target.x);
-        setMotionValue(indicatorWidth, target.width);
+        animateMotionValue(indicatorX, target.x, PILL_TIMING, !animate || reducedMotion);
+        animateMotionValue(indicatorExtent, extent, PILL_TIMING, !animate || reducedMotion);
       }
       // Reveal only while something IS selected. Geometry keeps arriving while
       // a non-tab sibling route is showing — the measurement pass below is
@@ -579,7 +601,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       if (!hasSelection) return;
       animateMotionValue(indicatorOpacity, 1, HIGHLIGHT_FADE, reducedMotion);
     },
-    [indicatorX, indicatorWidth, indicatorOpacity, hasSelection, reducedMotion, slideTiming],
+    [indicatorX, indicatorExtent, indicatorOpacity, hasSelection, reducedMotion, isUnderline],
   );
 
   // Keep the active tab in view when the strip overflows its viewport. Centring
@@ -859,14 +881,18 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
         }
         // Fold, do not zero — see `TabsDragController.release`.
         setMotionValue(indicatorX, getMotionValue(indicatorX) + travel.offset);
-        setMotionValue(indicatorWidth, getMotionValue(indicatorWidth) + travel.width);
+        setMotionValue(
+          indicatorExtent,
+          getMotionValue(indicatorExtent) + travel.width + (isUnderline ? travel.offset : 0),
+        );
         return committed;
       },
     }),
     [
       dragActive,
       indicatorX,
-      indicatorWidth,
+      indicatorExtent,
+      isUnderline,
       nextDistance,
       nextWidth,
       previousDistance,
@@ -962,29 +988,19 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // does) does not get an underline hanging 1px below the strip.
   const baselineWidth = isUnderline ? (StyleSheet.flatten(style)?.borderBottomWidth ?? 1) : 0;
 
-  // Deps: every shared value the mapper READS is listed. On web WITHOUT the
-  // react-native-worklets babel plugin — the production reality for Bloom's
-  // Vite consumers — reanimated cannot auto-detect a worklet's reads and drives
-  // the mapper off this array instead: omit one and the mapper runs ONCE and
-  // freezes at the first frame while the shared value keeps animating
-  // underneath, with no error anywhere. Native (plugin present) auto-tracks and
-  // ignores the extras, so listing them is correct on both platforms. Same rule
-  // as `TabBarBase` and `BottomSheetBase`. Do NOT strip these.
-  // The one mapper (`useMotionStyle`): the drag's travel ADDS to the settled
-  // values rather than replacing them, which is what lets a release fold it
-  // into the base with no jump. It lists every value it reads, so the web
-  // (no worklets plugin) cannot freeze it at its first frame.
+  // Keep both edges in the strip's coordinate space. The outer clip ends at
+  // the right edge. Its translated fill starts at the left edge. Each receives
+  // its own timing even when two labels have exactly the same width.
+  const travelX = [indicatorX, settleX, dragX];
   const indicatorMotion = useMotionStyle({
-    width: [indicatorWidth, settleWidth, dragWidth],
+    width: isUnderline
+      ? [indicatorExtent, settleX, dragX, settleWidth, dragWidth]
+      : [indicatorExtent, settleWidth, dragWidth],
     opacity: indicatorOpacity,
-    translateX: [indicatorX, settleX, dragX],
+    translateX: isUnderline ? undefined : travelX,
   });
+  const startMotion = useMotionStyle(isUnderline ? { translateX: travelX } : {});
 
-  // The underline is a sibling of the triggers INSIDE the scrollable content,
-  // so the two share one coordinate space: a trigger's `onLayout` x is already
-  // relative to the container the underline is absolutely positioned in. That
-  // is why nothing here subtracts a scroll offset — an underline parked outside
-  // the scroller would have to, and would lag by a frame on every scroll event.
   const indicator = (
     <MotionWrapper
       ref={indicatorMotion.ref}
@@ -996,8 +1012,9 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
               position: 'absolute',
               left: 0,
               bottom: -baselineWidth,
-              height: 2,
-              backgroundColor: paint.underline,
+              height: UNDERLINE_HEIGHT,
+              overflow: 'hidden',
+              borderTopRightRadius: UNDERLINE_HEIGHT,
             }
           : {
               position: 'absolute',
@@ -1009,7 +1026,22 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
             },
         indicatorMotion.style,
       ]}
-    />
+    >
+      {isUnderline ? (
+        <MotionWrapper
+          ref={startMotion.ref}
+          testID={testID ? `${testID}-indicator-start` : undefined}
+          style={[
+            {
+              flex: 1,
+              borderTopLeftRadius: UNDERLINE_HEIGHT,
+              backgroundColor: paint.underline,
+            },
+            startMotion.style,
+          ]}
+        />
+      ) : null}
+    </MotionWrapper>
   );
 
   const EdgeHost = fadeMode === 'mask' ? ScrollEdgeMask : View;
@@ -1187,11 +1219,37 @@ const TabComponent: React.FC<TabsTriggerProps> = ({
       element.removeEventListener('drop', drop);
     };
   }, [disabled, reorderable, onReorder, draggedValue, value]);
-  const measureSelf = useCallback<TriggerMeasure>((report) => {
-    nodeRef.current?.measure((x, _y, width) => {
-      report({ x, width });
-    });
-  }, []);
+  // Measure the fill in the same coordinates for mount, resize, and reorder.
+  // Keep the whole trigger pressable. A pill covers it, an underline excludes
+  // the horizontal padding but includes icons and counters.
+  const padding = isUnderline && style ? StyleSheet.flatten(style) : undefined;
+  const left = padding?.paddingLeft;
+  const right = padding?.paddingRight;
+  const startInset = isUnderline
+    ? typeof left === 'number'
+      ? left
+      : geometry.paddingHorizontal
+    : 0;
+  const endInset = isUnderline
+    ? typeof right === 'number'
+      ? right
+      : geometry.paddingHorizontal
+    : 0;
+  const indicatorLayout = useCallback(
+    (x: number, width: number) =>
+      width > startInset + endInset
+        ? { x: x + startInset, width: width - startInset - endInset }
+        : { x, width },
+    [startInset, endInset],
+  );
+  const measureSelf = useCallback<TriggerMeasure>(
+    (report) => {
+      nodeRef.current?.measure((x, _y, width) => {
+        report(indicatorLayout(x, width));
+      });
+    },
+    [indicatorLayout],
+  );
 
   // Registration IS the insertion/removal signal the strip acts on, so it must
   // outlive nothing: the cleanup drops both the measure hook and the geometry.
@@ -1410,7 +1468,7 @@ const TabComponent: React.FC<TabsTriggerProps> = ({
       ref={nodeRef}
       onLayout={(e) => {
         const { x, width } = e.nativeEvent.layout;
-        reportTriggerLayout(value, { x, width });
+        reportTriggerLayout(value, indicatorLayout(x, width));
       }}
       style={
         fullWidth || hasTrailing

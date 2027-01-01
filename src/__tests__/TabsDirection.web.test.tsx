@@ -106,8 +106,10 @@ it('remeasures the same selection after each direction change without activating
     // read the values the strip just wrote.
     bar.scroll(dir === 'ltr' ? 190 : -190);
     expect(resolvedStyle(bar.getByTestId('tabs-indicator').props.style)).toMatchObject({
-      transform: [{ translateX: dir === 'ltr' ? 300 : 200 }],
-      width: 100,
+      width: dir === 'ltr' ? 390 : 290,
+    });
+    expect(resolvedStyle(bar.getByTestId('tabs-indicator-start').props.style)).toMatchObject({
+      transform: [{ translateX: dir === 'ltr' ? 310 : 210 }],
     });
     await act(async () => {
       bar.scroll(0);

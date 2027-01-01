@@ -403,17 +403,16 @@ drawer clears the top and bottom device edges the frame leaves it, so without
 `safeArea` it still sits below the status bar while the pages reach behind it.
 Web geometry is unchanged; `safeArea` defaults to `false` for existing embedded shells.
 
-Without `safeArea` the pages own the top edge: each route's `PageHeader` pads its
-controls below the inset while its paint and the scrolling content run behind the
-status bar, edge to edge. With it, the frame pads the top and paints the shell
-background there, so nothing reaches behind the status bar. Semantic layouts turn
-it on; an app whose pages should run edge to edge passes `safeArea={false}`.
+`layout="feed"` defaults to `safeArea="adaptive"`. In a compact panel the page
+paints through both system bars. Its `PageHeader` clears the status bar once and
+its bottom controls clear the home indicator. The frame still protects side
+cutouts. Wider layouts with a frame or a visible rail keep the insets in the
+shell. A shell's own top and bottom bars keep their respective clearances.
 
-When bottom chrome is visible, the bottom-bar slot or floating action retains
-ownership of the bottom inset. Otherwise the frame reserves it. There is no
-second bottom inset around a bar. Set `safeArea={false}` on descendant
-`PageHeader` components because the shell already protects their top edge.
-The real `SafeAreaInsetsContext` remains intact for fullscreen dialogs.
+Use `safeArea={true}` to reserve the whole frame at any size, the default for
+other semantic layouts. Use `safeArea={false}` to delegate all four edges to
+the page. Leave `PageHeader.safeArea` unset to inherit the nearest owner. The
+real `SafeAreaInsetsContext` remains intact for fullscreen dialogs.
 
 `topBarVisibility` / `bottomBarVisibility` are `compact` (the default — only
 while the nav is a drawer, the phone case the slots exist for) or `always`, for

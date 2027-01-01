@@ -186,14 +186,13 @@ export interface AppShellEngineProps {
   /** Structural surface policy, independent of navigation compactness. */
   presentation?: AppShellPresentation;
   /**
-   * Native: keep the shell, navigation and pages inside the device's safe area.
-   * The bottom-bar slot still owns its bottom inset; without bottom chrome the
-   * frame reserves it. Descendant PageHeaders inherit that top-edge ownership;
-   * an explicit header safeArea value still wins. Device insets remain available
-   * to dialogs and other portaled surfaces. Semantic layouts default to true;
-   * legacy layouts default to false. No effect on web.
+   * Native safe-area owner. `true` reserves the frame. `false` delegates to
+   * routes. `'adaptive'` lets compact panel layouts extend their paint under
+   * system bars while retaining side cutouts and any shell-owned bars.
+   * Feed layouts default to adaptive, other semantic layouts to true, legacy
+   * shells to false. Portals always retain physical insets. No effect on web.
    */
-  safeArea?: boolean;
+  safeArea?: boolean | 'adaptive';
   /**
    * The layout shape. Defaults to `dashboard` — the behaviour this component
    * had before variants existed, down to the pixel.

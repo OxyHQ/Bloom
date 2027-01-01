@@ -713,16 +713,31 @@ export function createAppShellEngine() {
     // Preserve the real device insets for fullscreen dialogs and portals. Only
     // the bounded shell consumes these edges; bottom chrome keeps its own inset.
     const bottomChrome = showBottomBar || showFloatingAction;
-    const frameTopInset = ownsSafeArea ? insets.top : 0;
-    const frameBottomInset = ownsSafeArea && !bottomChrome ? insets.bottom : 0;
+    // An edge-to-edge panel has no outer vertical frame. Its measured header and
+    // bottom controls keep their own content clear while the panel keeps
+    // painting through both system bars. The shell still guards side cutouts.
+    const panelAtEdge = safeArea === 'adaptive' && compactRegion && !navInFlow;
+    const frameTopInset = ownsSafeArea && (!panelAtEdge || showTopBar) ? insets.top : 0;
+    const frameBottomInset = ownsSafeArea && !bottomChrome && !panelAtEdge ? insets.bottom : 0;
     const navigationBottomInset = ownsSafeArea && bottomChrome ? insets.bottom : 0;
     const inheritedSafeArea = useContext(SafeAreaConsumedContext);
     const consumedSafeArea = useMemo(
       () =>
         ownsSafeArea
-          ? { ...insets, bottom: Math.max(insets.bottom, inheritedSafeArea.bottom) }
+          ? {
+              ...insets,
+              top: Math.max(frameTopInset, inheritedSafeArea.top),
+              bottom: Math.max(frameBottomInset, navigationBottomInset, inheritedSafeArea.bottom),
+            }
           : inheritedSafeArea,
-      [ownsSafeArea, insets, inheritedSafeArea],
+      [
+        ownsSafeArea,
+        insets,
+        inheritedSafeArea,
+        frameTopInset,
+        frameBottomInset,
+        navigationBottomInset,
+      ],
     );
     const safeFrame = (node: React.ReactElement) =>
       ownsSafeArea ? (

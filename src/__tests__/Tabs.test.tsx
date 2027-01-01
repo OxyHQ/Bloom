@@ -158,7 +158,14 @@ describe('Tabs', () => {
   it('renders exactly one shared underline indicator, not per-trigger borders', () => {
     const { getByTestId, getByText } = renderWithTheme(<Bar value="a" />);
     // One shared indicator element...
-    expect(getByTestId('tabs-indicator')).toBeTruthy();
+    expect(flattenStyle(getByTestId('tabs-indicator').props.style)).toMatchObject({
+      height: 3,
+      overflow: 'hidden',
+      borderTopRightRadius: 3,
+    });
+    expect(flattenStyle(getByTestId('tabs-indicator-start').props.style)).toMatchObject({
+      borderTopLeftRadius: 3,
+    });
     // ...and no trigger draws the old static active bottom border.
     for (const label of ['First', 'Second']) {
       const trigger = triggerFor(getByText(label));
@@ -544,12 +551,10 @@ describe('Tabs', () => {
       };
 
       const indicator = () => {
-        const style = flattenStyle(utils.getByTestId('tabs-indicator').props.style);
-        const transform = style.transform as { translateX?: number }[] | undefined;
-        return {
-          x: transform?.[0]?.translateX,
-          width: style.width,
-        };
+        const clip = flattenStyle(utils.getByTestId('tabs-indicator').props.style);
+        const fill = flattenStyle(utils.getByTestId('tabs-indicator-start').props.style);
+        const x = (fill.transform as { translateX: number }[])[0]!.translateX;
+        return { x, width: Number(clip.width) - x };
       };
 
       return { ...utils, dragRef, dragTo, reportLayout, settle, indicator };
@@ -564,7 +569,7 @@ describe('Tabs', () => {
       const bar = mountStrip(['posts', 'likes', 'boosts'], 'boosts', geometry);
       for (const tab of ['posts', 'likes', 'boosts']) bar.reportLayout(tab);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 160, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 170, width: 60 });
 
       // The lane tab lands, and everything after it slides right by its width.
       geometry.set('lane', { x: 0, width: 100 });
@@ -576,7 +581,7 @@ describe('Tabs', () => {
       bar.reportLayout('lane');
       await bar.settle({ tabs: ['lane', 'posts', 'likes', 'boosts'], focused: 'boosts' });
 
-      expect(bar.indicator()).toEqual({ x: 260, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 270, width: 60 });
     });
 
     it('follows the active tab when one is REMOVED before it', async () => {
@@ -588,14 +593,14 @@ describe('Tabs', () => {
       const bar = mountStrip(['lane', 'posts', 'boosts'], 'boosts', geometry);
       for (const tab of ['lane', 'posts', 'boosts']) bar.reportLayout(tab);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 180, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 190, width: 60 });
 
       geometry.set('posts', { x: 0, width: 80 });
       geometry.set('boosts', { x: 80, width: 80 });
       // Nothing resized and the removed node is gone, so NOTHING reports here.
       await bar.settle({ tabs: ['posts', 'boosts'], focused: 'boosts' });
 
-      expect(bar.indicator()).toEqual({ x: 80, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 90, width: 60 });
     });
 
     it('follows the active tab when the set is REORDERED', async () => {
@@ -607,7 +612,7 @@ describe('Tabs', () => {
       const bar = mountStrip(['posts', 'likes', 'lane'], 'lane', geometry);
       for (const tab of ['posts', 'likes', 'lane']) bar.reportLayout(tab);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 160, width: 100 });
+      expect(bar.indicator()).toEqual({ x: 170, width: 80 });
 
       // Same tabs, same sizes, new order — the case no size-change notification
       // can ever report, on either platform.
@@ -616,7 +621,7 @@ describe('Tabs', () => {
       geometry.set('likes', { x: 180, width: 80 });
       await bar.settle({ tabs: ['lane', 'posts', 'likes'], focused: 'lane' });
 
-      expect(bar.indicator()).toEqual({ x: 0, width: 100 });
+      expect(bar.indicator()).toEqual({ x: 10, width: 80 });
     });
 
     it('forgets a removed tab, so a swipe cannot commit to one that is gone', async () => {
@@ -649,25 +654,25 @@ describe('Tabs', () => {
       const bar = mountStrip(['posts', 'likes'], 'posts', geometry);
       for (const tab of ['posts', 'likes']) bar.reportLayout(tab);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 0, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 10, width: 60 });
 
       // Halfway to `likes` (the finger goes left, the underline right).
       bar.dragRef.current?.begin();
       bar.dragTo(-40);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 40, width: 90 });
+      expect(bar.indicator()).toEqual({ x: 50, width: 70 });
 
       // Released short of the threshold: nothing commits and it springs home.
       expect(bar.dragRef.current?.release(-20)).toBeNull();
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 0, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 10, width: 60 });
 
       // Past it: `likes` commits and the underline stays where the finger left it.
       bar.dragRef.current?.begin();
       bar.dragTo(-60);
       expect(bar.dragRef.current?.release(-60)).toBe('likes');
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 60, width: 95 });
+      expect(bar.indicator()).toEqual({ x: 70, width: 75 });
     });
 
     it('ignores a zero measurement, which means "not laid out" and not "empty"', async () => {
@@ -678,7 +683,7 @@ describe('Tabs', () => {
       const bar = mountStrip(['posts', 'likes'], 'likes', geometry);
       for (const tab of ['posts', 'likes']) bar.reportLayout(tab);
       await bar.settle();
-      expect(bar.indicator()).toEqual({ x: 80, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 90, width: 60 });
 
       // What a `display: none` ancestor reports on web. A trigger always
       // carries horizontal padding, so it can never genuinely be zero-wide —
@@ -688,7 +693,7 @@ describe('Tabs', () => {
       geometry.set('likes', { x: 0, width: 0 });
       await bar.settle();
 
-      expect(bar.indicator()).toEqual({ x: 80, width: 80 });
+      expect(bar.indicator()).toEqual({ x: 90, width: 60 });
     });
   });
   /**

@@ -1,6 +1,7 @@
 import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { BottomPromo, useBottomPromoFits } from '../bottom-promo';
 import { mockWindowSize } from './support/window-size';
@@ -61,6 +62,35 @@ describe('BottomPromo', () => {
     fireEvent.press(screen.getByTestId('promo-action'));
     expect(onAction).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [0, 42],
+    [4, 38],
+    [34, 20],
+  ])(
+    'respects the part of the gesture edge already cleared by the frame (%i)',
+    (bottom, expected) => {
+      const dimensions = mockWindowSize({ width: 390, height: 844 });
+      try {
+        render(
+          <BloomThemeProvider>
+            <SafeAreaInsetsContext.Provider value={insets}>
+              <SafeAreaConsumedContext.Provider value={{ ...insets, bottom }}>
+                <BottomPromo testID="promo" title="Start" actionLabel="Open" onAction={jest.fn()} />
+              </SafeAreaConsumedContext.Provider>
+            </SafeAreaInsetsContext.Provider>
+          </BloomThemeProvider>,
+        );
+        const promo = screen.getByTestId('promo');
+        const panel = promo.find(
+          (node) => typeof node.type === 'string' && node.props.style?.paddingBottom != null,
+        );
+        expect(panel).toHaveStyle({ paddingBottom: expected });
+      } finally {
+        dimensions.mockRestore();
+      }
+    },
+  );
 
   it.each([
     [320, 12],
