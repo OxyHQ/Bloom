@@ -853,6 +853,8 @@ export type {
   StoriesRowLabels,
   StoriesRowProps,
   StoryEntry,
+  StoryRoom,
+  StoryRoomPerson,
 } from './chat-list';
 // The one drag affordance every list row in this library uses
 export { SwipeRow, resolveSwipeRowPaint, swipeActionPaint, useSwipeAvailable } from './swipe-row';

@@ -41,4 +41,6 @@ export type {
   StoriesRowLabels,
   StoriesRowProps,
   StoryEntry,
+  StoryRoom,
+  StoryRoomPerson,
 } from './types';

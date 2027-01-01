@@ -219,8 +219,29 @@ export interface StoriesRowLabels {
   add?: string;
 }
 
+export interface StoryRoomPerson {
+  id: string;
+  name: string;
+  uri?: string;
+}
+
+export interface StoryRoom {
+  id: string;
+  title: string;
+  people: readonly StoryRoomPerson[];
+  /** Includes listeners whose avatars are not shown. */
+  count: number;
+}
+
 export interface StoriesRowProps {
   stories: readonly StoryEntry[];
+  /** Live conversations, after the reader's own entry and before the stories. */
+  rooms?: readonly StoryRoom[];
+  roomColors?: { fill: string; ink: string };
+  roomLabel?: (room: StoryRoom) => string;
+  onRoomPress?: (id: string) => void;
+  /** Reserve the same row with inert placeholders while the first result loads. */
+  loading?: boolean;
   /**
    * Your own entry, drawn first with a `+` badge. Omit it and the row starts at
    * the first story. `name` and `avatar` are the ACCOUNT's (its display name and
