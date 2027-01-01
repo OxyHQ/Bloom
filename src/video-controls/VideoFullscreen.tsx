@@ -68,6 +68,7 @@ export function VideoFullscreen({
       open
       presentation="fullscreen"
       material="flat"
+      backdrop={{ dimOpacity: 0, blurIntensity: 0 }}
       testID={testID}
       contentPadding={0}
       scrollable={false}

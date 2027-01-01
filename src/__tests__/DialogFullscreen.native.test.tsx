@@ -1,11 +1,56 @@
 import { PortalProvider, PortalOutlet } from '../portal';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { render } from '@testing-library/react-native';
 // Explicit native owner: the web dispatcher must not stand in for this coverage.
 import { Dialog } from '../dialog/Dialog';
 import { ScrollArea } from '../layout/ScrollArea';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+
+let mockReduced = false;
+jest.mock('../hooks/use-prefers-reduced-motion', () => ({
+  usePrefersReducedMotion: () => mockReduced,
+}));
+
+const originalOS = Platform.OS;
+
+afterEach(() => {
+  Platform.OS = originalOS;
+  mockReduced = false;
+});
+
+it('retains only the outgoing Android panel for an immediate fullscreen handoff', () => {
+  Platform.OS = 'android';
+  const panel = (duration?: number) => (
+    <BloomThemeProvider fonts={false}>
+      <PortalProvider>
+        <Dialog
+          presentation="fullscreen"
+          open
+          testID="film"
+          transition={duration === undefined ? undefined : { duration }}
+        >
+          <Text>Film</Text>
+        </Dialog>
+        <PortalOutlet />
+      </PortalProvider>
+    </BloomThemeProvider>
+  );
+  const screen = render(panel());
+  const exit = () => screen.getByTestId('film').props.exiting;
+  expect(exit()).toBeDefined();
+  screen.rerender(panel(0));
+  expect(exit()).toBeUndefined();
+  screen.rerender(panel(100));
+  expect(exit()).toBeDefined();
+  mockReduced = true;
+  screen.rerender(panel(100));
+  expect(exit()).toBeUndefined();
+  mockReduced = false;
+  Platform.OS = 'ios';
+  screen.unmount();
+  expect(render(panel()).getByTestId('film').props.exiting).toBeUndefined();
+});
 
 it('fills the native overlay instead of retaining side width or detached-sheet bounds', () => {
   const { getByTestId, getByText } = render(
