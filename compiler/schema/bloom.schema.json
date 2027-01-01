@@ -568,6 +568,11 @@
                 "pattern": "^[A-Z][A-Za-z0-9_]*$",
                 "description": "The widget's kind on every platform (`TrendsList`)."
               },
+              "androidReceiver": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$",
+                "description": "Full Android receiver class of an existing widget. Keeps its launcher placements when migrating to Bloom."
+              },
               "view": {
                 "type": "string",
                 "pattern": "^[A-Z][A-Za-z0-9_]*$",

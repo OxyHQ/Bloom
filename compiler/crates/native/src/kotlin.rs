@@ -61,7 +61,7 @@ const KEYWORDS: &[&str] = &[
     "while",
 ];
 
-fn kw(name: &str) -> String {
+pub(super) fn kw(name: &str) -> String {
     escape(name, KEYWORDS)
 }
 
