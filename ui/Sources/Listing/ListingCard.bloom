@@ -153,6 +153,8 @@ public struct ListingCard: View {
     let statusText = shownStatus()
     return photoBox(
       ZStack {}
+      // The empty base fills the photo, including where a native frame passes only its maximum.
+      .frame(width: .full, height: .full)
       .overlay(
         HStack(alignment: .top, spacing: .sm) {
           HStack(alignment: .top, spacing: .xsPlus) {
