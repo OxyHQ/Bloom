@@ -60,7 +60,40 @@ describe('model', () => {
   });
 });
 
+function LanguageReader({ seen }: { seen: Array<string | undefined> }) {
+  seen.push(useModel(Language));
+  return null;
+}
+
 describe('useModel', () => {
+  it('reports a rejected background read and keeps the mounted model usable', async () => {
+    const persister = sqlitePersister(() => openTestDatabase());
+    const store = new Store({ persister });
+    const failure = new Error('read failed');
+    jest.spyOn(persister, 'readRecords').mockRejectedValueOnce(failure);
+    const host = globalThis as { reportError?: (error: unknown) => void };
+    const previous = host.reportError;
+    const report = jest.fn();
+    host.reportError = report;
+    const seen: Array<string | undefined> = [];
+    try {
+      render(
+        <DataProvider store={store}>
+          <LanguageReader seen={seen} />
+        </DataProvider>,
+      );
+      await settle();
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(failure);
+      update(() => withStore(store, () => Language.set('es')));
+      expect(seen[seen.length - 1]).toBe('es');
+    } finally {
+      if (previous) host.reportError = previous;
+      else delete host.reportError;
+      await store.close();
+    }
+  });
+
   it('reads the value, loads it from disk on mount, and re-renders on change', async () => {
     const seed = new Store({ persister: sqlitePersister(async () => openTestDatabase('use.db')) });
     withStore(seed, () => Language.set('fr'));
