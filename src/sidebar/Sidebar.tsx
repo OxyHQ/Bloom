@@ -40,7 +40,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Badge } from '../badge';
 import { Button } from '../button';
 import { BUTTON_GEOMETRY, BUTTON_TOUCH_TARGET } from '../button/shared';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -69,7 +68,7 @@ import {
   useMorphPresence,
   useSidebarWebCss,
 } from './parts';
-import { SidebarItem } from './SidebarItem';
+import { SidebarDestinations } from './SidebarDestinations';
 import { SidebarModeSwitcher } from './SidebarModeSwitcher';
 import { SidebarPlanCard } from './SidebarPlanCard';
 import { SidebarOnboardingCard } from './SidebarOnboardingCard';
@@ -83,8 +82,8 @@ import { anyExpandable, filterTreeItems } from './tree';
 import { SidebarTeamMenu } from './SidebarTeamMenu';
 import { SidebarLogoView } from './SidebarLogoView';
 import { SidebarUserMenu } from './SidebarUserMenu';
-import { sidebarItemAction, useSidebarShortcuts } from './use-sidebar-shortcuts';
-import type { SidebarNavItem, SidebarProps, SidebarTree } from './types';
+import { useSidebarShortcuts } from './use-sidebar-shortcuts';
+import type { SidebarProps, SidebarTree } from './types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { SIDEBAR_MESSAGES } from './messages';
@@ -595,11 +594,6 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   }, [activateSearch, searchShortcut, showSearch]);
 
   // ---- rows --------------------------------------------------------------
-  const pressFor = useCallback(
-    (item: SidebarNavItem) => sidebarItemAction(item, onNavigate),
-    [onNavigate],
-  );
-
   const shownItems = useMemo(
     () => items.filter((item) => matchesQuery(item.label, normalized)),
     [items, normalized],
@@ -608,48 +602,6 @@ const SidebarPanel: React.FC<SidebarProps> = ({
     () => secondaryItems.filter((item) => matchesQuery(item.label, normalized)),
     [secondaryItems, normalized],
   );
-
-  const renderRow = (item: SidebarNavItem) => {
-    const isSelected = selected === item.key;
-    const badgeStyle = {
-      backgroundColor: isSelected ? palette.badgePrimary : palette.badgeNeutral,
-    };
-    const badgeTextStyle = {
-      color: isSelected ? palette.badgePrimaryForeground : palette.textSecondary,
-    };
-    return (
-      <SidebarItem
-        key={item.key}
-        icon={item.icon}
-        label={item.label}
-        style={collapsed ? undefined : item.style}
-        href={item.href}
-        selected={isSelected}
-        collapsed={collapsed}
-        onPress={pressFor(item)}
-        onLongPress={item.onLongPress}
-        shortcut={item.shortcut}
-        testID={`sidebar-item-${item.key}`}
-        badge={
-          item.badge !== undefined ? (
-            <Badge content={item.badge} style={badgeStyle} textStyle={badgeTextStyle} />
-          ) : undefined
-        }
-        collapsedBadge={
-          // The collapsed square has no room for "152": cap it at "99+".
-          item.badge !== undefined ? (
-            <Badge
-              content={item.badge}
-              max={99}
-              size="sm"
-              style={badgeStyle}
-              textStyle={badgeTextStyle}
-            />
-          ) : undefined
-        }
-      />
-    );
-  };
 
   // ---- chrome ------------------------------------------------------------
   // Three surfaces, one place. `docked` keeps the panel fill and spends its
@@ -1115,7 +1067,15 @@ const SidebarPanel: React.FC<SidebarProps> = ({
               {noResultsLabel}
             </Text>
           ) : (
-            shownItems.map(renderRow)
+            <SidebarDestinations
+              items={shownItems}
+              selected={selected}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+              expandedInset={hasTree ? 0 : expandedInset}
+              collapsedInset={(collapsedLane - metrics.row.square) / 2}
+              testID="sidebar-selection"
+            />
           )}
         </Animated.View>
       ) : null}
@@ -1286,7 +1246,15 @@ const SidebarPanel: React.FC<SidebarProps> = ({
                       role="navigation"
                       style={[{ width: '100%', gap: 4 }, navInset]}
                     >
-                      {shownSecondary.map(renderRow)}
+                      <SidebarDestinations
+                        items={shownSecondary}
+                        selected={selected}
+                        onNavigate={onNavigate}
+                        collapsed={collapsed}
+                        expandedInset={expandedInset}
+                        collapsedInset={(collapsedLane - metrics.row.square) / 2}
+                        testID="sidebar-secondary-selection"
+                      />
                     </Animated.View>
                   ) : null}
                   {plan ? (

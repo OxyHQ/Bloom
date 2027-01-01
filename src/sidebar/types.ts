@@ -39,7 +39,7 @@ export interface SidebarNavItem {
   key: string;
   label: string;
   icon: BloomIconComponent;
-  /** The glyph while selected, e.g. the filled icon. Used by the `rail` variant. */
+  /** The glyph while selected, e.g. the filled icon. */
   activeIcon?: BloomIconComponent;
   /** Link target. On web the row renders a real anchor. */
   href?: string;

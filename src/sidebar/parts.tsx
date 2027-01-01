@@ -110,7 +110,16 @@ export function Collapsible({
     const p = progress.value;
     return {
       ...(IS_WEB ? null : { opacity: 1 - p }),
-      maxWidth: p >= 1 ? 0 : p <= 0 || natural.value === 0 ? UNSET : natural.value * (1 - p),
+      // Reanimated's web writer skips null. Expand explicitly or the last
+      // collapsed max-width (often 0px after a breakpoint change) survives.
+      maxWidth:
+        p >= 1
+          ? 0
+          : p <= 0 || natural.value === 0
+            ? IS_WEB
+              ? ('100%' as const)
+              : UNSET
+            : natural.value * (1 - p),
     };
   }, [progress, natural]);
   const fade = useMorphPresence(!collapsed, 3);
