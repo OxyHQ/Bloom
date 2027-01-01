@@ -2363,6 +2363,9 @@
    content passes under them as it scrolls and ends where the bottom bar starts: nothing pads the content for a bar, and a list or a scroll area in a screen does not scroll
    by itself. The content is its own stacking context, so the bars, after it in the order, are over whatever it raises without a z-index. An overlay screen
    (`.topToolbarPlacement(.overlay)`: a hero that starts under the bar) is the one that lays its bar over the content, in one grid cell. */
+:where(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)[data-bl-clip] {
+  overflow: clip;
+}
 .bl-top-toolbar-screen {
   position: relative;
   display: flex;
@@ -5032,6 +5035,13 @@ html.bl-root-chat > body {
 }
 .bl-card-clipped {
   overflow: hidden;
+}
+/* A panel rounds its content without becoming the nearest scroll box.
+   In a compact reader the sticky toolbars must follow the reveal pane.
+   Keep the same specificity as .bl-card-clipped so a scroll owner such
+   as .bl-deck-part can still provide its own overflow-y below. */
+.bl-card-clipped:where(.bl-card-panel) {
+  overflow: clip;
 }
 .bl-card[data-elevation="none"] {
   box-shadow: none;

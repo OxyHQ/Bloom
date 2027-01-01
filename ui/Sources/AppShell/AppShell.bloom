@@ -518,6 +518,8 @@ public struct AppShell: View {
     )
   }
 
+  // A bounded split keeps its viewport when the sidebar moves into the drawer.
+  // A document keeps the window as its scroll owner in both layouts.
   /// The compact window with one sidebar for the drawer and the docked column (no rail).
   func dockedShell(_ screen: View) -> View {
     if let side = sidebar {
@@ -532,6 +534,7 @@ public struct AppShell: View {
         },
       )
       .navOpen($drawerOpen)
+      .id(bounded() ? "app-shell-bounded" : "app-shell-document")
     } else {
       shell(screen)
     }
@@ -558,6 +561,7 @@ public struct AppShell: View {
           },
         )
         .navOpen($drawerOpen)
+        .id(bounded() ? "app-shell-bounded" : "app-shell-document")
       } else {
         dockedShell(screen)
       }

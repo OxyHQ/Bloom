@@ -2902,7 +2902,16 @@ export const m$outline = /* @__PURE__ */ ownModifier('outline');
 /** `.clipped()`: what overflows the view's box is cut (a card's own clipping where the node takes it). */
 export function m$clipped(node: Node, on: Value<boolean> = true): BloomElement {
   const e = element(node);
-  if (ownCall(e.$control ?? e, 'clipped', [on])) return e;
+  if (ownCall(e.$control ?? e, 'clipped', [on]) || selfClipping(e)) return e;
+  // A toolbar can wrap the list before this modifier reaches it. Keep
+  // a bounded pane's own scroll and a document's sticky toolbar intact.
+  if (
+    e.classList.contains('bl-top-toolbar-screen') ||
+    e.classList.contains('bl-bottom-toolbar-screen')
+  ) {
+    bind(on, (clip) => e.toggleAttribute('data-bl-clip', !!clip));
+    return e;
+  }
   bind(on, (clip) => {
     e.style.overflow = clip ? 'hidden' : '';
   });

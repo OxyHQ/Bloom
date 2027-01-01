@@ -34,7 +34,7 @@ public struct MailMessageStrings {
 
 /// The header row's geometry (`MAIL_THREAD_GEOMETRY`): 16 across, 12 down, a 32 picture 12 from the text.
 let MAIL_MESSAGE_AVATAR = 32
-/// Where the body starts: under the name, not under the picture (`MAIL_BODY_INSET`: 16 + 32 + 12).
+/// In the legacy alignment the message starts under the sender name (16 + 32 + 12).
 let MAIL_BODY_INSET = 60.0
 
 /// What the app trimmed off a message (the quote of the message it answers, a forwarded message under a reply being written), folded
@@ -180,14 +180,15 @@ public struct MailMessage: View {
         .padding(.horizontal, .lg)
         .padding(.vertical, .md)
         if open {
-          VStack(alignment: .leading, spacing: .md) {
+          VStack(alignment: .stretch, spacing: .md) {
             if let message = content { message }
             if let quote = trimmed { trimmedToggle(quote) }
             if let files = attachments { files }
             if onReply != none || onReplyAll != none || onForward != none { replies() }
           }
-          .padding(.leading, adaptive && compact ? 16.0 : MAIL_BODY_INSET)
-          .padding(.trailing, .lg)
+          .frame(width: .full)
+          .when(adaptive) { body in body.padding(.horizontal, .lg) }
+          .when(!adaptive) { body in body.padding(.leading, MAIL_BODY_INSET).padding(.trailing, .lg) }
           .padding(.bottom, .md)
         }
       }
