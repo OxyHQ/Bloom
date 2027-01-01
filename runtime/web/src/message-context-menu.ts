@@ -606,6 +606,9 @@ export function MessageContextMenu(
   options: Value<MessageContextMenuOptions> = {},
 ): BloomElement {
   const anchor: BloomElement = el('div', 'bl-message-context');
+  // A press, keyboard command or a queued presentation can run outside
+  // the conversation's render scope. Inherit the anchor's controls.
+  const given = context();
   let picking = false;
   insert(anchor, message);
   let held = false;
@@ -631,10 +634,14 @@ export function MessageContextMenu(
       const opts = $v(options);
       if (!rows.some((item) => !item.hidden) && !(opts.onReact && opts.reactions?.length)) return;
       anchor.setAttribute('aria-expanded', 'true');
-      shown = root((dispose) => {
-        current = dispose;
-        return presentMessage(anchor, rows, opts, () => show(false), held);
-      }, true);
+      shown = root(
+        (dispose) => {
+          current = dispose;
+          return presentMessage(anchor, rows, opts, () => show(false), held);
+        },
+        true,
+        given,
+      );
     });
   };
   const show = (open: boolean) => {

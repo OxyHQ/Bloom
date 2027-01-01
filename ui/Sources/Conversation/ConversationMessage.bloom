@@ -177,22 +177,24 @@ public struct ConversationMessage: View {
     }
   }
 
+  // Read each value where it is used. Reading the selection or reaction
+  // while building the row recreates its menu anchor and drops keyboard focus.
+  private func selecting() -> Bool { selectable && !selection.ids.isEmpty }
+  private func beforeBubble() -> Space { !author.isEmpty ? .xl : (reaction.isEmpty ? .none : .lg) }
+
   private func messageLine() -> some View {
-    let selecting = selectable && !selection.ids.isEmpty
-    let marked = selection.ids.contains(key)
-    let beforeBubble: Space = !author.isEmpty ? .xl : (reaction.isEmpty ? .none : .lg)
     VStack(alignment: .center, spacing: .sm) {
       if !date.isEmpty { ChatTranscript(label: date, style: .plain) }
       MessageLine(
         mine: mine,
         group: portrait != none,
         endsRun: endsRun,
-        selecting: selecting,
-        selectionControl: { MessageSelectionMark(marked: marked).padding(.top, beforeBubble) },
+        selecting: selecting(),
+        selectionControl: { MessageSelectionMark(marked: selection.ids.contains(key)).padding(.top, beforeBubble()) },
         portrait: { speaker() },
-      ) { message(selecting, marked) }
+      ) { message(selecting(), selection.ids.contains(key)) }
       if !reactionMarks.isEmpty {
-        ThreadReactions(reactions: reactionMarks, mine: mine, label: editReactionLabel, onReact: selecting ? none : onReact)
+        ThreadReactions(reactions: reactionMarks, mine: mine, label: editReactionLabel, onReact: selecting() ? none : onReact)
       }
       if let footer { footer() }
     }
@@ -200,7 +202,7 @@ public struct ConversationMessage: View {
     .padding(.top, continues ? .xxs : .sm)
     .padding(.bottom, .xxs)
     .frame(width: .full)
-    .onTap { _ in if selecting { selection.toggle(key) } }
+    .onTap { _ in if selecting() { selection.toggle(key) } }
     .anchor(mine ? .bottomTrailing : .bottomLeading)
     .keyframes(mine ? OUTGOING_LIFT : INCOMING_LIFT, entering)
     .keyframes(BUBBLE_GROW, entering)
