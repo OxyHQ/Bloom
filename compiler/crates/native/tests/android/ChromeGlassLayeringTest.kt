@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,7 @@ import so.oxy.bloom.ui.GlassMenu
 import so.oxy.bloom.ui.Icons
 import so.oxy.bloom.ui.LocalBloomButtonStyle
 import so.oxy.bloom.ui.LocalChromeStack
+import so.oxy.bloom.ui.ScreenBackdrop
 import so.oxy.bloom.ui.ScreenChrome
 import so.oxy.bloom.ui.ScrollArea
 import so.oxy.bloom.ui.ScrollEdge
@@ -77,6 +79,7 @@ import so.oxy.bloom.ui.TopToolbarPresentation
 import so.oxy.bloom.ui.TopToolbarTone
 import so.oxy.bloom.ui.VirtualList
 import so.oxy.bloom.ui.bloomGlass
+import so.oxy.bloom.ui.rememberScreenBackdrop
 
 /**
  * The screen's chrome and its glass, drawn (Robolectric's hardware renderer: the glass's lens runs as on a phone, Android 13+).
@@ -171,6 +174,25 @@ class ChromeGlassLayeringTest {
     }
     assertTrue("leading and nested actions share glass", leading == ButtonStyle.glass && trailing == leading)
     assertTrue("the screen keeps its normal action", body == ButtonStyle.solid)
+  }
+
+  @Test fun aViewportWithTwoEmbeddedSurfacesReturnsToDirectDrawingOnlyAfterBothLeave() {
+    val count = mutableStateOf(0)
+    lateinit var viewport: ScreenBackdrop
+    lateinit var other: ScreenBackdrop
+    show {
+      viewport = checkNotNull(rememberScreenBackdrop(Color.White))
+      other = checkNotNull(rememberScreenBackdrop(Color.White))
+      repeat(count.value) { viewport.SinglePassSurface() }
+    }
+    for (n in listOf(0, 2, 1, 0, 1, 0)) {
+      compose.runOnIdle { count.value = n }
+      compose.runOnIdle {
+        val expected = if (n > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        assertTrue("surfaces=$n", viewport.layer.compositingStrategy == expected)
+        assertTrue(other.layer.compositingStrategy == CompositingStrategy.Auto)
+      }
+    }
   }
 
   @Test fun aBarsGlassButtonsSitOnItsGradient() {
