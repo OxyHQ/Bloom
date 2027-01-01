@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import type {
   AccessibilityActionEvent,
   AccessibilityActionInfo,
   Insets,
   PressableProps,
   StyleProp,
+  View,
   ViewStyle,
 } from 'react-native';
 
@@ -41,7 +42,31 @@ export interface EngagementBarProps {
   testID?: string;
 }
 
+/** A recipient and the operation bound to that recipient by the host app. */
+export interface QuickRecipient {
+  id: string;
+  name: string;
+  picture?: string;
+  onSend: () => void | Promise<void>;
+}
+
+/** A hold offers up to four people in the supplied order. A tap still calls onPress. */
+export interface QuickSendOptions {
+  /** Accessible name of the picker and the long-press action. */
+  label: string;
+  /** Change this when recycling a row or switching accounts to cancel an open picker. */
+  contextKey?: string;
+  /** Synchronous snapshot taken once on hold. */
+  recent?: () => readonly QuickRecipient[];
+  /** Read only when the snapshot is empty. Dismissal aborts an outstanding read. */
+  suggestions?: (signal: AbortSignal) => Promise<readonly QuickRecipient[]>;
+  /** A failed read leaves the regular action available. Delivery errors never retry. */
+  onError?: (error: unknown) => void;
+}
+
 export interface EngagementActionProps {
+  /** The pressable itself, including when quick send is enabled. */
+  ref?: Ref<ComponentRef<typeof View>>;
   /** The glyph at rest. */
   icon: BloomIconComponent;
   /** The glyph while `active` (a filled heart). Defaults to `icon`. */
@@ -63,6 +88,8 @@ export interface EngagementActionProps {
    * haptic and no animation follow.
    */
   onPress?: () => unknown;
+  /** Use the hold gesture for quick send. Takes precedence over onLongPress. */
+  quickSend?: QuickSendOptions;
   onLongPress?: () => void;
   /**
    * The pressable's own press, hover and focus, as a consumer that answers

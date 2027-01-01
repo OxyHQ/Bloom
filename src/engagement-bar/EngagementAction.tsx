@@ -10,7 +10,9 @@ import { ENGAGEMENT_HIT_SLOP } from './constants';
 import { EngagementBarContext, type EngagementPress } from './context';
 import { EngagementCountRoll } from './EngagementCountRoll';
 import { EngagementPop } from './EngagementPop';
+import { QuickSendTrigger } from './QuickSendTrigger';
 import type { EngagementActionProps } from './types';
+import type { QuickSendProps } from './use-quick-send';
 
 /** The hook the bar's web sheet hangs hover and focus off. Native has no `dataSet`. */
 const WEB_DATA = IS_WEB
@@ -34,6 +36,7 @@ const DIMMED: ViewStyle = { opacity: DISABLED_OPACITY };
  *   that did not come from a press (a refetch, a recycled row) never animates.
  */
 function EngagementActionComponent({
+  ref,
   icon: Icon,
   activeIcon,
   accessibilityLabel,
@@ -42,6 +45,7 @@ function EngagementActionComponent({
   active,
   tone = 'primary',
   onPress,
+  quickSend,
   onLongPress,
   onPressIn,
   onPressOut,
@@ -118,61 +122,65 @@ function EngagementActionComponent({
   const blocked = disabled || busy;
   const rest = disabled ? [tonePaint.rest, DIMMED] : tonePaint.rest;
 
-  return (
-    <Pressable
-      {...WEB_DATA}
-      role="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      // BOTH spellings of the toggle state: react-native-web drops
-      // `accessibilityState` and React Native has no `aria-pressed`.
-      {...(active === undefined ? null : { 'aria-pressed': on })}
-      accessibilityState={
-        active === undefined && !blocked ? undefined : { selected: on, busy, disabled: blocked }
-      }
-      aria-disabled={disabled || undefined}
-      aria-busy={busy || undefined}
-      accessibilityActions={accessibilityActions}
-      onAccessibilityAction={onAccessibilityAction}
-      disabled={blocked}
-      onPress={
-        onPress
-          ? () => {
-              if (onPress() === false) return;
-              bar.haptic('light');
-              if (popOnActivate || rollCount) {
-                setPress({ id: (press?.id ?? 0) + 1, active: on, count: shown, label });
-              }
-            }
-          : undefined
-      }
-      onLongPress={
-        onLongPress
-          ? () => {
-              bar.haptic('medium');
-              onLongPress();
-            }
-          : undefined
-      }
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onHoverIn={onHoverIn}
-      onHoverOut={onHoverOut}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      hitSlop={hitSlop}
-      style={({ pressed }: PressableStateCallbackType) => {
-        const own = pressed && !blocked ? tonePaint.pressed : rest;
-        const drawn = style === undefined ? own : [own, style];
-        // On the web it carries the press host class (styles/press-host.ts).
-        return PRESS_HOST_STYLE === undefined ? drawn : [drawn, PRESS_HOST_STYLE];
-      }}
-      testID={testID}
-    >
-      {/* A lone child, not a one-item list: `Pressable` renders its children beside
-          its own debug view, and a list there costs a Fragment fiber per action. */}
-      {countNode === null ? glyph : [glyph, countNode]}
-    </Pressable>
+  const button: QuickSendProps['button'] = {
+    ...WEB_DATA,
+    ref,
+    role: 'button',
+    accessibilityLabel,
+    accessibilityHint,
+    // BOTH spellings of the toggle state: react-native-web drops
+    // `accessibilityState` and React Native has no `aria-pressed`.
+    ...(active === undefined ? null : { 'aria-pressed': on }),
+    accessibilityState:
+      active === undefined && !blocked ? undefined : { selected: on, busy, disabled: blocked },
+    'aria-disabled': disabled || undefined,
+    'aria-busy': busy || undefined,
+    accessibilityActions,
+    onAccessibilityAction,
+    disabled: blocked,
+    onPress: onPress
+      ? () => {
+          if (onPress() === false) return;
+          bar.haptic('light');
+          if (popOnActivate || rollCount) {
+            setPress({ id: (press?.id ?? 0) + 1, active: on, count: shown, label });
+          }
+        }
+      : undefined,
+    onLongPress:
+      onLongPress && !quickSend
+        ? () => {
+            bar.haptic('medium');
+            onLongPress();
+          }
+        : undefined,
+    onPressIn,
+    onPressOut,
+    onHoverIn,
+    onHoverOut,
+    onFocus,
+    onBlur,
+    hitSlop,
+    style: ({ pressed }: PressableStateCallbackType) => {
+      const own = pressed && !blocked ? tonePaint.pressed : rest;
+      const drawn = style === undefined ? own : [own, style];
+      // On the web it carries the press host class (styles/press-host.ts).
+      return PRESS_HOST_STYLE === undefined ? drawn : [drawn, PRESS_HOST_STYLE];
+    },
+    testID,
+    // A lone child, not a one-item list: `Pressable` renders its children beside
+    // its own debug view, and a list there costs a Fragment fiber per action.
+    children: countNode === null ? glyph : [glyph, countNode],
+  };
+  return quickSend && !blocked ? (
+    <QuickSendTrigger
+      key={quickSend.contextKey}
+      options={quickSend}
+      button={button}
+      haptic={bar.haptic}
+    />
+  ) : (
+    <Pressable {...button} />
   );
 }
 

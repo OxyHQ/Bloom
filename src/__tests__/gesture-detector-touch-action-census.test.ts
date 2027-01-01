@@ -92,6 +92,9 @@ const DECISIONS: Record<string, readonly string[]> = {
   // editing temporarily owns both drag axes (none); leaving or revoking edit
   // restores browser panning. CoverHeaderEditing tests both transitions.
   'cover-header/CoverHeader.tsx': ['dynamic'],
+  // Native-only: the feed can scroll before a hold is recognized. The web
+  // trigger uses pointer events and claims touch movement only after a hold.
+  'engagement-bar/QuickSendTrigger.native.tsx': ['pan-y'],
   // Toasts float in an overlay above the page, never inside a scroller; a swipe
   // may dismiss them vertically.
   'toast/ToastSwipeHandler.tsx': ['default'],

@@ -1,6 +1,6 @@
 import { fn } from 'storybook/test';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, Text } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { EngagementAction, EngagementBar, EngagementGroup } from './index';
@@ -15,6 +15,7 @@ import { RiHeart3Fill } from '../icons/remix/RiHeart3Fill';
 import { RiHeart3Line } from '../icons/remix/RiHeart3Line';
 import { RiRepeat2Line } from '../icons/remix/RiRepeat2Line';
 import { RiTranslate2 } from '../icons/remix/RiTranslate2';
+import { OxySendPlaneFill } from '../icons/oxy/OxySendPlaneFill';
 import { RiUpload2Line } from '../icons/remix/RiUpload2Line';
 
 const meta: Meta<typeof EngagementBar> = {
@@ -198,4 +199,35 @@ function Vote() {
 export const VotePill: Story = {
   parameters: { controls: { disable: true } },
   render: () => <Vote />,
+};
+
+function SendExample() {
+  const [selection, setSelection] = useState('Tap to share, or hold and slide to a person');
+  return (
+    <View style={{ paddingTop: 96, alignItems: 'center', gap: 16 }}>
+      <EngagementBar>
+        <EngagementAction
+          icon={OxySendPlaneFill}
+          accessibilityLabel="Share"
+          onPress={() => setSelection('Open the share sheet')}
+          quickSend={{
+            label: 'Quick send',
+            recent: () =>
+              ['Alex', 'Bea', 'Carlo', 'Daria'].map((name) => ({
+                id: name,
+                name,
+                onSend: () => setSelection(`Selected ${name}`),
+              })),
+          }}
+        />
+      </EngagementBar>
+      <Text accessibilityLiveRegion="polite">{selection}</Text>
+    </View>
+  );
+}
+
+/** The same action supports a normal press, slide-to-select and an accessible picker. */
+export const QuickSend: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => <SendExample />,
 };
