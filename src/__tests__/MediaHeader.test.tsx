@@ -41,6 +41,7 @@ import {
   StickyMediaTopBar,
   TITLE_STEPS,
 } from '../media-header';
+import { resolveButtonPalette } from '../button/shared';
 import { tintArtworkColor } from '../media-header/shared';
 import { AA_TEXT_CONTRAST, contrastRatio, readableOn } from '../styles/color-contrast';
 
@@ -465,6 +466,22 @@ describe('DownloadButton', () => {
 });
 
 describe('FollowButton', () => {
+  it('keeps the exact solid support pair over every preset and parent surface', () => {
+    for (const preset of PRESETS) {
+      for (const mode of ['light', 'dark'] as const) {
+        const t = buildTheme(preset, mode);
+        for (const parent of [t.colors.background, t.colors.card]) {
+          const pair = resolveButtonPalette('solid', t, 'support', undefined, parent).rest;
+          expect(pair.background).toBe(t.colors.secondary);
+          expect(pair.foreground).toBe(t.colors.secondaryForeground);
+          expect(contrastRatio(pair.foreground, pair.background)).toBeGreaterThanOrEqual(
+            AA_TEXT_CONTRAST,
+          );
+        }
+      }
+    }
+  });
+
   it('preserves toggle state and blocks interaction while loading', () => {
     const onFollowChange = jest.fn();
     mount(

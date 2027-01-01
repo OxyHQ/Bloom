@@ -1,12 +1,8 @@
-/**
- * How strongly a solid control's fill tints the lens under it, as Apple's prominent controls are
- * tinted: the fill is the colour, and a fifth of the lens still shows through it (its frost, its
- * light and what moves behind), so a FAB or a prominent button reads as a tinted lens rather than
- * a solid disc on one.
- *
- * The language's material under a solid control takes the same strength (its
- * `CONTROL_FILL_OPACITY`), and its tests hold the two together. The web has no lens: a prominent
- * control's fill is the surface tint over the frost (`translucentTint`), as every tinted surface
- * there is.
- */
-export const LENS_FILL_TINT = 0.8;
+import { controlTint } from '../../surface/material-tokens';
+import type { Theme } from '../../theme/types';
+import { LENS_FROST } from './lens-frost';
+
+/** A menu opens from the same material used when its trigger is at rest. */
+export function lensControlConfig(theme: Theme, tint?: string, opaqueTint?: boolean) {
+  return { blur: LENS_FROST.control, ...controlTint(theme, tint, opaqueTint) };
+}

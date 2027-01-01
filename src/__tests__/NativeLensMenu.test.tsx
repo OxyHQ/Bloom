@@ -47,7 +47,7 @@ import {
   DropdownMenuTrigger,
 } from '../dropdown-menu/DropdownMenu';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../select/Select';
-import { LENS_FILL_TINT } from '../floating/lens/lens-tint';
+import { SURFACE_TINT_OPACITY } from '../surface/material-tokens';
 
 jest.mock('../floating/lens/native-lens', () => {
   const { stubLens } = jest.requireActual('./lens-stub');
@@ -135,12 +135,9 @@ describe('DropdownMenu as the native lens menu', () => {
       </DropdownMenu>,
     );
     expect(props()).toMatchObject({ fontFamily: 'Inter' });
-    // Bloom's colours and frost on the engine's own glass: the panel at its transparency and
-    // frosted as a menu (Liquid Glass grown large), a plain trigger morphing out of untinted glass
-    // frosted as a control.
-    expect(props()?.config?.tintOpacity).toBeUndefined();
+    expect(props()?.config?.tintOpacity).toBe(0.85);
     expect(props()?.config?.blur).toBe(LENS_FROST.panel);
-    expect(props()?.triggerConfig).toEqual({ blur: LENS_FROST.control });
+    expect(props()?.triggerConfig).toMatchObject({ blur: LENS_FROST.control, tintOpacity: 0.72 });
     expect(props()?.items.map((item) => item.title)).toEqual(['Share']);
     fireEvent.press(screen.getByText('Open'));
     expect(lens.handle.open).toHaveBeenCalledTimes(1);
@@ -177,8 +174,7 @@ describe('a lens trigger', () => {
       </DropdownMenu>,
     );
     expect(props()?.lens).toBe(true);
-    expect(props()?.triggerConfig).toMatchObject({ tintOpacity: LENS_FILL_TINT });
-    expect(LENS_FILL_TINT).toBe(0.8);
+    expect(props()?.triggerConfig).toMatchObject({ tintOpacity: SURFACE_TINT_OPACITY });
   });
 });
 

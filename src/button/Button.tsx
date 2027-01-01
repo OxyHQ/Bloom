@@ -7,7 +7,6 @@ import { useFontScale } from '../hooks/use-font-scale';
 import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { useLensOriginReporter } from '../floating/lens/use-lens-menu';
-import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
 import { useSurfaceLayer } from '../surface/use-surface-layer';
 import React, {
@@ -381,6 +380,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       children: childrenProp,
       disabled = false,
       pressed: togglePressed,
+      pressedAppearance = 'active',
       stopPropagation = false,
       appearance: appearanceProp,
       tone: toneProp,
@@ -579,7 +579,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       ? palette.rest
       : disabled
         ? palette.disabled
-        : togglePressed
+        : togglePressed && pressedAppearance === 'active'
           ? pressed || hovered
             ? palette.selectedHover
             : palette.selected
@@ -592,19 +592,18 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     // A button that is the trigger of a lens menu tells it its fill and radius: the menu morphs out
     // of the button's own shape. The resting paint, composited onto the page, is what it looks like.
     const reportOrigin = useLensOriginReporter();
-    const restFill = palette.rest.background;
     const flatStyle = StyleSheet.flatten(style);
     const originRadius =
       typeof flatStyle?.borderRadius === 'number' ? flatStyle.borderRadius : BUTTON_RADIUS;
-    const pageColor = theme.colors.background;
+    const lensTint =
+      tone === 'neutral' && !colors && !fill && !disabled ? undefined : paint.background;
+    const opaqueTint = paint.opaqueTint && !fill;
     useEffect(() => {
       if (!reportOrigin) return;
       reportOrigin(
-        restFill === 'transparent'
-          ? null
-          : { tint: compositeOnto(restFill, pageColor), radius: originRadius },
+        lensTint === 'transparent' ? null : { tint: lensTint, opaqueTint, radius: originRadius },
       );
-    }, [reportOrigin, restFill, originRadius, pageColor]);
+    }, [reportOrigin, lensTint, opaqueTint, originRadius]);
     const children =
       typeof childrenProp === 'function' ? childrenProp(paint.foreground) : childrenProp;
 
@@ -849,7 +848,8 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     );
     // The lens takes the paint's fill (a solid control's) and radius.
     return withLens(frame, pressable, {
-      tint: appearance === 'solid' ? paint.background : undefined,
+      tint: lensTint,
+      opaqueTint,
       radius: originRadius,
     });
   },
