@@ -1,0 +1,53 @@
+# GetTheAppQR
+
+Use `GetTheAppQR` to let someone reading on a computer open the app's public
+download link on a phone. Supply the link and the localized instruction and
+title. Keep the instruction short enough for one line. The title names the
+button and the dialog and appears below the enlarged code.
+
+```tsx
+import { AppShell } from '@oxy.so/bloom/app-shell';
+import { GetTheAppQR, useGetTheAppRoom } from '@oxy.so/bloom/get-the-app';
+
+function DownloadCorner() {
+  const wideOnly = true;
+  const room = useGetTheAppRoom(wideOnly);
+
+  const content = (
+    <GetTheAppQR
+      link="https://example.org/app"
+      title="Get the app"
+      label="Scan to get the app"
+      wideOnly={wideOnly}
+    />
+  );
+  return (
+    <AppShell corner={room ? { content, reserve: room } : undefined}>
+      <Feed />
+    </AppShell>
+  );
+}
+```
+
+The parent places the corner at the bottom trailing edge. The component
+includes both edge insets. Set the room to zero when the parent hides the
+entire corner. With a known width, `getTheAppRoom(width, wideOnly)` returns
+the same bottom clearance in CSS pixels. Both functions return zero on
+native, where the component renders nothing.
+
+| Window width on web | Card width | Code side | Edge inset | Bottom clearance |
+| --- | ---: | ---: | ---: | ---: |
+| Below 768 | 0 | 0 | 0 | 0 |
+| 768–955 | 120 | 86 | 24 | 162 |
+| 956–1099 | 140 | 106 | 24 | 182 |
+| 1100–1199 | 157 | 123 | 32 | 207 |
+| 1200 or more | 174 | 141 | 32 | 225 |
+
+`wideOnly` defaults to `false`. Pass `true` to the component and the room
+helper if another action already occupies the bottom edge below 1024 px.
+The hook follows these thresholds and reserves zero during server rendering.
+
+The QR encoder loads when the corner is visible and encodes the link locally.
+A short public URL keeps the code easy to scan. A press opens a 244 px code
+in a Bloom dialog. Dismiss it with the close button, Escape or the backdrop.
+The card follows the active theme and stays still with reduced motion.

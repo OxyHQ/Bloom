@@ -14,6 +14,18 @@
       "src/property-insights/EnergyBadge.tsx#EnergyBadge"
     ]
   },
+  "get-the-app-qr": {
+    "status": "independent-scale",
+    "reason": "The download corner chooses its card, code and inset from the window width. The QR grid needs a predictable scan area, and the corner reserves its precise height independently of surrounding control sizes. Native renders nothing.",
+    "evidence": [
+      "src/get-the-app/sizes.ts",
+      "docs/get-the-app.mdx",
+      "src/__tests__/GetTheAppQR.test.tsx",
+      "src/__tests__/GetTheAppQR.web.test.tsx"
+    ],
+    "verification": "Native render and hook, web threshold and size tests, and a Chromium scan of all four sizes and the enlarged code in light and dark themes.",
+    "parts": ["src/get-the-app/GetTheAppQR.tsx#GetTheAppQR"]
+  },
   "concentric-geometry": {
     "status": "independent-scale",
     "reason": "ConcentricView owns rounded-corner geometry derived from radius, padding, border and margin; it has no Bloom control-size prop. It renders children inside its geometry context without replacing BloomScope, so child controls keep the nearest scope and explicit size precedence.",
