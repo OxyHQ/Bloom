@@ -1784,6 +1784,8 @@ opt-out for semantic shells too.
 ## A control in the corner
 
 Supply `corner={{ content, reserve }}` to keep a control at the bottom trailing
-edge of the shell. Include its outside spacing in `reserve`. The context panel
-ends above it so its last link remains reachable. The main panel keeps its
-width and scroll position. Omit `corner` when the control is hidden.
+edge of the shell. Include its outside spacing in `reserve`. A sticky context
+panel with `scroll: 'content'` keeps its full viewport height. The reserve
+adds scroll room after the last item so links can move above the floating
+control. Its sticky header is relative to the panel. The main panel keeps
+its width and scroll position. Omit `corner` when the control is hidden.

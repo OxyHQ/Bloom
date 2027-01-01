@@ -55,7 +55,11 @@ import { surfacePresenceStyle, useSurfacePresenceContent } from '../surface/use-
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { useColorTokens } from '../theme/color-tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
-import { webViewportHeightMinus, WEB_POSITION_STICKY } from '../styles/web-view-style';
+import {
+  webViewportHeightMinus,
+  WEB_DISPLAY_GRID,
+  WEB_POSITION_STICKY,
+} from '../styles/web-view-style';
 import { useShellLayoutReady } from './use-shell-viewport';
 import { Text } from '../typography/Typography';
 import { PanelOrderBoundary } from './PanelOrderBoundary';
@@ -527,10 +531,15 @@ export function createPanelLayoutView(
     const underBar = !documentFrame && !!region?.underBottomBar && (!vertical || alone);
     const floatingOpen = !!track.floating && !!panel.floating?.open && panel.visible !== false;
     const sticky = !!panel.sticky && documentFrame;
-    // A margin cannot contain overflowing descendants of a document-flow rail.
-    // Bound only the reserved rail. Other sticky columns keep following the page.
+    // A sticky context column owns one scrollport, even as a floating action
+    // appears or disappears. Other sticky columns may follow the document.
     const clearance = panel.bottomClearance ?? 0;
-    const boundedRail = sticky && clearance > 0 && Platform.OS === 'web';
+    const boundedRail =
+      sticky &&
+      Platform.OS === 'web' &&
+      !panel.group &&
+      (clearance > 0 || (panel.role === 'context' && panel.scroll === 'content'));
+    const plainRail = boundedRail && panel.appearance === 'plain' && panel.chrome === 'none';
     const parent = React.useContext(ScreenContext);
     const ancestorHost = useContext(ScreenHostContext);
     const active =
@@ -575,7 +584,7 @@ export function createPanelLayoutView(
     const host = useMemo(
       () => ({
         active,
-        sizing: naturalHeight ? ('content' as const) : ('fill' as const),
+        sizing: naturalHeight || boundedRail ? ('content' as const) : ('fill' as const),
         back,
         restoresDocument: document,
         kind: (Platform.OS !== 'web' ? 'native' : document ? 'document' : 'element') as
@@ -601,6 +610,7 @@ export function createPanelLayoutView(
       [
         active,
         naturalHeight,
+        boundedRail,
         back,
         document,
         metrics,
@@ -841,7 +851,7 @@ export function createPanelLayoutView(
     // What the panel tells its content about itself, the same object while that
     // stays the same: the host draws again whenever its panel's content does,
     // and a value made inline would make React look for every reader below it.
-    const isFramed = region?.framed ?? true;
+    const isFramed = !plainRail && (region?.framed ?? true);
     const isPanelVisible = panel.visible !== false && track.visible;
     const isCssVisibility = !!cssScope;
     const panelValue = useMemo(
@@ -892,7 +902,9 @@ export function createPanelLayoutView(
               </ScrollMetricsContext.Provider>
             </PanelScreenHost>
           </ScreenScope>
-          <DocumentPanelReserve height={documentFrame ? (region?.bottomReserve ?? 0) : 0} />
+          <DocumentPanelReserve
+            height={boundedRail ? clearance : documentFrame ? (region?.bottomReserve ?? 0) : 0}
+          />
         </>
       );
       const framed = region?.framed ?? true;
@@ -904,7 +916,7 @@ export function createPanelLayoutView(
           chrome={panel.chrome}
           surfaceColor={panel.surfaceColor}
           framed={
-            joined || region?.presentation === 'continuous'
+            plainRail || joined || region?.presentation === 'continuous'
               ? false
               : cssScope && cssFraming
                 ? true
@@ -912,10 +924,10 @@ export function createPanelLayoutView(
           }
           maskColor={region?.maskColor}
           errorBoundary={panel.errorBoundary}
-          fill={!document && !naturalHeight}
-          scrollable={false}
-          overlaySizing={documentFrame ? 'viewport' : 'panel'}
-          overlayInset={documentFrame ? region?.viewportInset : undefined}
+          fill={boundedRail || (!document && !naturalHeight)}
+          scrollable={boundedRail}
+          overlaySizing={documentFrame && !boundedRail ? 'viewport' : 'panel'}
+          overlayInset={documentFrame && !boundedRail ? region?.viewportInset : undefined}
           surfaceStyle={[
             panel.surfaceStyle,
             FILL,
@@ -930,7 +942,23 @@ export function createPanelLayoutView(
             // Only along a window's top edge, so the style is unchanged elsewhere.
             ...(windowCorners ? [windowCorners] : []),
           ]}
-          contentStyle={FILL}
+          contentStyle={
+            boundedRail
+              ? [
+                  FILL,
+                  {
+                    // Let an intrinsic Screen finish before the last-item
+                    // reserve. A flex row can otherwise shrink under it.
+                    display: WEB_DISPLAY_GRID,
+                    gridTemplateColumns: 'minmax(0, 1fr)',
+                    gridTemplateRows: 'max-content',
+                    alignContent: 'flex-start',
+                    scrollbarWidth: 'none',
+                    scrollPaddingBottom: clearance,
+                  } as WebCssStyle,
+                ]
+              : FILL
+          }
         >
           {body}
         </ContentPanel>
@@ -1006,14 +1034,10 @@ export function createPanelLayoutView(
                         FILL,
                         boundedRail
                           ? ({
-                              overflowX: 'hidden',
-                              overflowY: 'auto',
-                              scrollbarWidth: 'none',
                               height: webViewportHeightMinus(
                                 (region?.viewportInset.top ?? 0) +
                                   (region?.viewportInset.bottom ?? 0) +
-                                  (region?.bottomReserve ?? 0) +
-                                  clearance,
+                                  (region?.bottomReserve ?? 0),
                               ),
                             } as unknown as WebCssStyle)
                           : undefined,

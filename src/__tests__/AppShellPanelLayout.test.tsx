@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import * as Native from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, within } from '@testing-library/react-native';
 import { AppShell, useAppShellPanel, usePanelNavigation } from '../app-shell';
 import type { AppShellPanelLayout } from '../app-shell';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -228,38 +228,60 @@ describe('root modular panels', () => {
       Native.Platform.OS = previous;
     }
   });
-  it('keeps the whole sticky context rail scrollable above a reserved corner', () => {
-    const previous = Native.Platform.OS;
-    Native.Platform.OS = 'web';
-    try {
-      const screen = render(
-        <AppShell
-          testID="shell"
-          gutter={8}
-          corner={{ content: 'Download', reserve: 207 }}
-          panelLayout={{
-            flow: 'document',
-            panels: [
-              { id: 'main', width: 620 },
-              { id: 'context', role: 'context', width: 350, sticky: true },
-            ],
-          }}
-        />,
-        { wrapper },
-      );
-      expect(resolvedStyle(screen.getByTestId('shell-panels-context').props.style)).toMatchObject({
-        position: 'sticky',
-      });
-      expect(
-        resolvedStyle(screen.getByTestId('shell-panels-context-surface-bounds').props.style),
-      ).toMatchObject({
-        height: 'calc(100dvh - 223px)',
-        overflowY: 'auto',
-      });
-    } finally {
-      Native.Platform.OS = previous;
-    }
-  });
+  it.each([0, 207])(
+    'keeps sticky rail geometry independent of a floating corner (%s)',
+    (reserve) => {
+      const previous = Native.Platform.OS;
+      Native.Platform.OS = 'web';
+      try {
+        const screen = render(
+          <AppShell
+            testID="shell"
+            gutter={8}
+            corner={reserve ? { content: 'Download', reserve } : undefined}
+            panelLayout={{
+              flow: 'document',
+              panels: [
+                { id: 'main', width: 620 },
+                {
+                  id: 'context',
+                  role: 'context',
+                  width: 350,
+                  sticky: true,
+                  scroll: 'content',
+                  appearance: 'plain',
+                  chrome: 'none',
+                  content: <Native.Text>Rail</Native.Text>,
+                },
+              ],
+            }}
+          />,
+          { wrapper },
+        );
+        expect(resolvedStyle(screen.getByTestId('shell-panels-context').props.style)).toMatchObject(
+          {
+            position: 'sticky',
+          },
+        );
+        expect(
+          resolvedStyle(screen.getByTestId('shell-panels-context-surface-bounds').props.style),
+        ).toMatchObject({
+          height: 'calc(100dvh - 16px)',
+        });
+        const rail = within(screen.getByTestId('shell-panels-context-surface-bounds'));
+        const panel = rail.getByTestId('content-panel-content');
+        expect(resolvedStyle(panel?.props.style)).toMatchObject({
+          scrollbarWidth: 'none',
+          scrollPaddingBottom: reserve,
+        });
+        const end = rail.queryByTestId('app-shell-panel-reserve');
+        if (reserve) expect(resolvedStyle(end?.props.style).height).toBe(reserve);
+        else expect(end).toBeNull();
+      } finally {
+        Native.Platform.OS = previous;
+      }
+    },
+  );
   it('sticks short document panels at the top and lets tall ones reach their bottom', () => {
     const previous = Native.Platform.OS;
     Native.Platform.OS = 'web';
