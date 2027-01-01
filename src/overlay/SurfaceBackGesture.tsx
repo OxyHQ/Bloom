@@ -93,7 +93,7 @@ function BackPreview(props: SurfaceBackGestureProps) {
     onCommit: () => {
       if (!onRequestClose()) {
         executeOnUIRuntimeSync(restore)();
-      } else if (kind === 'side' || kind === 'custom') {
+      } else if (kind !== 'bottom') {
         // A controlled panel can decline the request by keeping open=true.
         // A real exit disables registration and cancels this check.
         if (pending.current !== null) cancelAnimationFrame(pending.current);

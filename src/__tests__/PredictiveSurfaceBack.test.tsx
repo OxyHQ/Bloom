@@ -1,11 +1,13 @@
 import type { ComponentType, ReactNode } from 'react';
 import { act, render } from '@testing-library/react-native';
-import { Platform, Text } from 'react-native';
+import { BackHandler, Platform, Text } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
 
 import { BottomSheet } from '../bottom-sheet';
 import { Dialog } from '../dialog';
 import * as Motion from '../hooks/use-prefers-reduced-motion';
+import { RiSettings6Line } from '../icons/remix/RiSettings6Line';
+import { SettingsModal } from '../settings-modal/SettingsModal';
 import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -20,13 +22,22 @@ jest.mock('react-native', () => ({
   requireNativeComponent: jest.fn((name) => name),
 }));
 
+jest.mock('../settings-modal/modal-portal', () =>
+  jest.requireActual('../settings-modal/modal-portal.native'),
+);
+
 const NAME = 'BloomPredictiveOverlayBack';
 const Host = NAME as unknown as ComponentType;
 const originalOS = Platform.OS;
+const originalFrame = globalThis.requestAnimationFrame;
+const originalCancel = globalThis.cancelAnimationFrame;
 const platform = Platform as { OS: string };
 
 beforeEach(() => {
   platform.OS = 'android';
+  globalThis.requestAnimationFrame = (callback) =>
+    setTimeout(() => callback(Date.now()), 16) as unknown as number;
+  globalThis.cancelAnimationFrame = (handle) => clearTimeout(handle);
   jest.clearAllMocks();
   mockWindowSize({ width: 390, height: 900, scale: 1, fontScale: 1 });
   jest.spyOn(Motion, 'usePrefersReducedMotion').mockReturnValue(false);
@@ -34,6 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
   platform.OS = originalOS;
+  globalThis.requestAnimationFrame = originalFrame;
+  globalThis.cancelAnimationFrame = originalCancel;
   jest.restoreAllMocks();
 });
 
@@ -42,6 +55,14 @@ function gesture(tree: ReturnType<typeof render>) {
   const callback = tree.UNSAFE_getByType(Host).props.onBloomOverlayBack as (frame: Frame) => void;
   return (phase: Frame['phase'], progress = 0) =>
     act(() => callback({ phase, progress, edge: 'right' }));
+}
+
+function hardwareBack() {
+  const calls = jest.mocked(BackHandler.addEventListener).mock.calls;
+  const back = calls[calls.length - 1]?.[1];
+  act(() => {
+    expect(back?.({ type: 'hardwareBackPress', timeStamp: Date.now() })).toBe(true);
+  });
 }
 
 function wrapper(ui: ReactNode) {
@@ -196,4 +217,122 @@ it('keeps ordinary dismissal when motion is reduced', () => {
     ),
   );
   expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+});
+
+describe('Settings levels', () => {
+  const groups = [
+    {
+      label: 'Settings',
+      items: [{ key: 'profile', label: 'Profile', page: 'profile', icon: RiSettings6Line }],
+    },
+  ];
+  const pages = { profile: { title: 'Profile', content: <Text>Account details</Text> } };
+  const settings = (guard: () => boolean, close: () => void, open = true) =>
+    wrapper(
+      <SettingsModal
+        open={open}
+        initialView="page"
+        testID="settings"
+        groups={groups}
+        pages={pages}
+        onBeforeLeave={guard}
+        onClose={close}
+      />,
+    );
+  const flush = () =>
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('previews only the compact page, checks its guard on commit and closes on the next Back', () => {
+    const guard = jest.fn(() => false),
+      close = jest.fn();
+    const tree = render(settings(guard, close));
+    flush();
+    const frame = gesture(tree);
+    const [card, page] = tree.UNSAFE_getAllByType(SurfaceBackGesture);
+    if (!card || !page) throw new Error('Expected both Settings levels');
+    const { position, backdrop } = card.props;
+    const inner = page.props.position;
+    frame('start');
+    frame('progress', 0.8);
+    expect(inner.value).toBeLessThan(1);
+    expect([position.value, backdrop.value]).toEqual([1, 1]);
+    frame('cancel');
+    expect(inner.value).toBe(1);
+    expect(guard).not.toHaveBeenCalled();
+    frame('start');
+    frame('progress', 0.8);
+    frame('commit');
+    expect(guard.mock.calls).toEqual([['navigation']]);
+    expect(inner.value).toBe(1);
+    expect(tree.getByText('Account details')).toBeTruthy();
+    guard.mockReturnValue(true);
+    frame('start');
+    frame('progress', 0.8);
+    frame('commit');
+    expect(tree.getByTestId('settings-nav-profile')).toBeTruthy();
+    expect(tree.queryByText('Account details')).toBeNull();
+    frame('commit'); // The previous page cannot close its parent after unmount.
+    expect(close).not.toHaveBeenCalled();
+    const root = gesture(tree);
+    root('start');
+    root('progress', 0.75);
+    expect(position.value).toBeLessThan(1);
+    expect(backdrop.value).toBeLessThan(1);
+    root('commit');
+    expect(guard.mock.calls).toEqual([['navigation'], ['navigation'], ['close']]);
+    expect(close).toHaveBeenCalledTimes(1);
+    tree.rerender(settings(guard, close, false));
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    flush();
+    expect(tree.queryByTestId('settings')).toBeNull();
+    expect([position.value, backdrop.value]).toEqual([0, 0]);
+  });
+
+  it('drops a stale page commit on resize and restores the panel when the owner keeps it open', () => {
+    const guard = jest.fn(() => true),
+      close = jest.fn();
+    const tree = render(settings(guard, close));
+    flush();
+    const stale = gesture(tree);
+    stale('start');
+    stale('progress', 0.7);
+    mockWindowSize({ width: 900, height: 390 });
+    tree.rerender(settings(guard, close));
+    stale('commit');
+    expect(guard).not.toHaveBeenCalled();
+    const root = gesture(tree);
+    const { position, backdrop } = tree.UNSAFE_getByType(SurfaceBackGesture).props;
+    root('start');
+    root('progress', 0.75);
+    root('commit');
+    expect(guard.mock.calls).toEqual([['close']]);
+    expect(close).toHaveBeenCalledTimes(1);
+    flush();
+    expect([position.value, backdrop.value]).toEqual([1, 1]);
+    expect(tree.getByText('Account details')).toBeTruthy();
+  });
+
+  it('preserves inner-first hardware Back with reduced motion', () => {
+    jest.mocked(Motion.usePrefersReducedMotion).mockReturnValue(true);
+    const guard = jest.fn(() => true),
+      close = jest.fn();
+    const tree = render(settings(guard, close));
+    flush();
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    hardwareBack();
+    expect(close).not.toHaveBeenCalled();
+    expect(tree.getByTestId('settings-nav-profile')).toBeTruthy();
+    hardwareBack();
+    expect(guard.mock.calls).toEqual([['navigation'], ['close']]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });
