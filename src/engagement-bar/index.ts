@@ -6,4 +6,6 @@ export type {
   EngagementBarProps,
   EngagementGroupProps,
   EngagementTone,
+  QuickRecipient,
+  QuickSendOptions,
 } from './types';
