@@ -438,15 +438,13 @@ object ChromeMetrics {
   val touchTarget = 48.dp
   val control: Dp
     @Composable get() = if (adaptiveTouch) touchTarget else buttonRung(ButtonSize.regular).first
-  /** The top toolbar's row: below the status bar, and in from the sides. */
-  val topToolbarTop = 6.dp
-  /** A pushed screen's top toolbar sits this much lower than a tab page's (React Native's stack top toolbar on
-   * the 8a: Profile's and Explore's controls 16 px below Home's). */
-  val pushedLift = 6.dp
-  fun topToolbarInset(pushed: Boolean) = topToolbarTop + if (pushed) pushedLift else 0.dp
-  /** A pushed screen's band also ends this much further below its controls: React Native's stack
-   * top toolbar ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
-  val pushedFoot = 4.dp
+  // The host can present an entire workspace as a pushed route. Navigation
+  // controls Back, not the baseline of the adaptive toolbar inside it.
+  // Keep the original Android stack inset for the classic layout.
+  private val classicDetail: Boolean
+    @Composable get() = LocalPushedScreen.current && !adaptiveTouch
+  val topToolbarTop: Dp
+    @Composable get() = if (classicDetail) 12.dp else 6.dp
   val topToolbarStart = 12.dp
   val topToolbarEnd: Dp
     @Composable get() = if (adaptiveTouch) topToolbarStart else 20.dp
@@ -456,7 +454,7 @@ object ChromeMetrics {
   val titleInset = 4.dp
   /** What the top toolbar covers below the status bar: its row and the room under it. */
   val topToolbarBand: Dp
-    @Composable get() = topToolbarTop + control + topToolbarGap
+    @Composable get() = topToolbarTop + control + topToolbarGap + if (classicDetail) 4.dp else 0.dp
 }
 
 /** A tab of the bar: its title, its glyph and its selected glyph, or a view in the glyph's place. */
@@ -1431,8 +1429,6 @@ fun TopToolbar(
   val rootLeading = if (back == null && sheetClose == null) LocalRootToolbarLeading.current else null
   // Every screen's toolbar (root or pushed, not a sheet's or a dialog's) ends with what the shell around it gives, after its own actions.
   val rootTrailing = if (sheetClose == null) LocalRootToolbarTrailing.current else null
-  val lift = if (pushed) m.pushedLift else 0.dp
-  val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = stack
   val density = LocalDensity.current
   // The sheet's grabber, when this toolbar is its screen's in a sheet ([SheetGrabberSlot]): the first row of its band, in flow.
@@ -1546,7 +1542,7 @@ fun TopToolbar(
     // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
     // bar and the cutout, to the toolbar's foot (its band under its controls, and its accessory's), where the content starts, with
     // no tail past it. The curve holds the surface under the controls without shortening the ramp as the page scrolls.
-    val edgeBox = status + grabberRoom + lift + m.topToolbarBand + foot + extra
+    val edgeBox = status + grabberRoom + m.topToolbarBand + extra
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
@@ -1664,7 +1660,7 @@ fun TopToolbar(
               val placeable = measurable.measure(constraints)
               layout(placeable.width, placeable.height + grown) { placeable.place(0, grown / 2) }
             }
-            .padding(top = m.topToolbarInset(pushed)).height(m.control)
+            .padding(top = m.topToolbarTop).height(m.control)
             .then(
             // The centred layout includes each outer inset in that side's measured width.
             if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
@@ -2612,9 +2608,7 @@ private fun ScreenChromeLayers(
   val scroll = remember { ChromeStack() }
   scroll.screenShown = LocalLayerVisible.current
   // The screen's room starts below the status bar (the stack's `Screen`): the top toolbar's band.
-  // A pushed screen's band is lower and deeper (React Native's stack top toolbar): its sticky row docks there.
-  val pushed = LocalPushedScreen.current
-  val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
+  val band = ChromeMetrics.topToolbarBand
   // `.safeArea(true)` on its toolbar: the bar is below the status bar wherever the screen is (a full-screen sheet's), as a screen behind it.
   val padsSafeArea = topToolbar != null && topToolbarSafeArea == true && !behindStatus
   // Keep the screen edge and content mounted while a child presents its

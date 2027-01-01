@@ -694,7 +694,7 @@ private fun GalleryViewer(
   val tileSize = if (thumbnails) 52.dp else 7.dp
   // TopToolbar rounds its padding and button height independently.
   val rowHeight = with(density) {
-    ChromeMetrics.topToolbarInset(LocalPushedScreen.current).roundToPx() + ChromeMetrics.control.roundToPx()
+    ChromeMetrics.topToolbarTop.roundToPx() + ChromeMetrics.control.roundToPx()
   }
   val indicator = if (toolbarDetails) tileSize else null
   GalleryStage(state, adaptive, side, safe, rowHeight, indicator, showFooter = { detailsAlpha() > 0f }) {

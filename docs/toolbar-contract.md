@@ -6,6 +6,11 @@ original Mention's (its header, its bottom bar, the kit's top toolbar and bottom
 
 ## 1. Back is the router's
 
+On Android with `adaptiveControls`, the top row starts 6 dp below the safe area at any stack depth.
+The toolbar, the edge gradient, the photo viewer and the first scroll row read the same metrics.
+A second title line or accessory still increases the reserved room. Stack depth decides whether Back
+appears. Embedding the same list one route deeper, for example in Studio, keeps it at the same height.
+
 **A screen never declares its Back.** Bloom draws it where the stack the screen is in has a screen under it, and where the screen is not the
 root of its stack (a page opened by its address, a screen that replaced the foot); it draws none on the stack's root and on a tab's page.
 
