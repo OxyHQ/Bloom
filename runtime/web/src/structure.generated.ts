@@ -674,6 +674,11 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-section-caption,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
 .bl-text,.bl-raw{text-align:start}
 :is(.bl-text,.bl-raw) .bl-text,:is(.bl-text,.bl-raw) .bl-raw{text-align:inherit;white-space:inherit;overflow-wrap:inherit}
+.bl-line-start,.bl-line-end{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bl-line-start+.bl-line-end{text-overflow:clip}
+.bl-line-end:dir(ltr),.bl-line-end:dir(rtl)>.bl-line-words{direction:rtl}
+.bl-line-end:dir(rtl),.bl-line-end:dir(ltr)>.bl-line-words{direction:ltr}
+.bl-line-words{unicode-bidi:isolate}
 .bl-text{font-size:var(--bl-text-size, 13px);line-height:var(--bl-text-leading, var(--bl-type-leading, normal))}
 .bl-text-heading{display:inline;margin:0;font:inherit;letter-spacing:inherit}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}

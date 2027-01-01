@@ -99,6 +99,7 @@ mod dom_tag_field;
 mod dom_tenancy;
 mod dom_top_toolbar_accessory;
 mod dom_top_toolbar_title_weight;
+mod dom_truncation;
 mod dom_video_player_shelf;
 mod dom_when_variants;
 mod dom_writes_and_reads;
