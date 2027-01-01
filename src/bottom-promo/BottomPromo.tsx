@@ -2,6 +2,7 @@ import { memo, useContext } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { COMPACT_HEIGHT, useBottomBarRoom } from '../layout/use-bottom-bar-room';
+import { useContentSafeAreaInsets } from '../layout/safe-area-ownership';
 import { EdgeScrim } from '../page-header/EdgeScrim';
 import { Button } from '../button';
 import { Text } from '../typography';
@@ -43,6 +44,7 @@ function BottomPromoComponent({
   const theme = useTheme();
   const fill = useSurfaceFill() ?? theme.colors.background;
   const insets = useContext(SafeAreaInsetsContext);
+  const content = useContentSafeAreaInsets();
   const { height } = useWindowDimensions();
   const usableHeight = height - (insets?.bottom ?? 0) - (insets?.top ?? 0);
   const room = Math.min(
@@ -61,7 +63,7 @@ function BottomPromoComponent({
           backgroundColor: fill,
           gap: 8 + 8 * room,
           paddingHorizontal: SIDE_PADDING,
-          paddingBottom: Math.max(8 + 12 * room, insets?.bottom ?? 0),
+          paddingBottom: Math.max(8 + 12 * room, content.bottom + 8),
         }}
       >
         <View style={{ gap: 4 }}>

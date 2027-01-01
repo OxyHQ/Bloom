@@ -77,3 +77,52 @@ it('consumes frame edges once through a bounded panel and restores physical edge
     content: physical,
   });
 });
+
+it.each([
+  [390, undefined, 0, 0],
+  [390, true, 47, 34],
+  [1200, undefined, 47, 34],
+] as const)(
+  'splits the feed frame from the page at %i points with safeArea=%s',
+  (width, safeArea, top, bottom) => {
+    mockWindowSize({ width, height: 850, scale: 2, fontScale: 1 });
+    const result = render(
+      <SafeAreaInsetsContext.Provider value={physical}>
+        <BloomThemeProvider mode="light">
+          <AppShell
+            layout="feed"
+            testID="feed"
+            safeArea={safeArea}
+            panelLayout={{
+              panels: [
+                {
+                  id: 'home',
+                  role: 'main',
+                  content: (
+                    <Screen header={<PageHeader title="Home" testID="title" />}>
+                      <Insets name="body" />
+                    </Screen>
+                  ),
+                },
+              ],
+            }}
+          />
+        </BloomThemeProvider>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const frame = resolvedStyle(result.getByTestId('feed-safe-area').props.style);
+    expect(frame).toMatchObject({
+      paddingTop: top,
+      paddingBottom: bottom,
+      paddingInlineStart: physical.left,
+      paddingInlineEnd: physical.right,
+    });
+    expect(resolvedStyle(result.getByTestId('title').props.style).paddingTop).toBe(
+      physical.top - top,
+    );
+    expect(JSON.parse(result.getByTestId('body').props.children)).toEqual({
+      physical,
+      content: { top: physical.top - top, right: 0, bottom: physical.bottom - bottom, left: 0 },
+    });
+  },
+);
