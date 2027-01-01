@@ -1,5 +1,55 @@
 # Changelog
 
+## 24.6.0
+
+`@oxy.so/bloom-data` 0.6.1 and `@oxy.so/bloom-lens` 1.3.1 ship beside it.
+
+### Added
+
+- Add `appearance="adaptive"` to `ZoomableMediaGallery`. A photo tap toggles the caption and controls. The viewer provides a visible close button, keyboard focus restoration on web and an opaque backdrop when transparency is reduced.
+- Added MiniPlayer for bottom bars and compact preview rows, with lazy audio previews and shared playback ownership for apps that also play video.
+- Labelled buttons now respect `fullWidth` on native and web. `BottomPromo` supports a centred action cap and a supporting notice with links.
+- Show a scannable download link in a desktop web corner with `GetTheAppQR` from `@oxy.so/bloom/get-the-app`. A press opens a larger code in a dialog. Use `useGetTheAppRoom` to reserve its height at the current window width.
+- `StoriesRow` can give the plus badge its own `onOwnAddPress` handler so readers can view their own story and add another directly.
+- Bring back the product icons for navigation, activity, video, posts, chat and voice. Import individual drawings from `@oxy.so/bloom/icons/OxyHome` and related paths. The existing social icon imports share the same drawings and native renderer.
+- `formatRelativeTime` supports counted ages on web and native. `formatGregorian` makes the shared calendar formatter available to app rows without constructing a new formatter per date.
+- `AppShell` accepts a trailing corner control and reserves room for it in the context column.
+- `StoriesRow` gains normal and extra-large feed sizes, a read-only own tile and a theme-aware close-friends state. Seen and empty rings keep their tile geometry.
+- Use `TraceMark` from `@oxy.so/bloom/loading` for a themed, gesture-driven loading indicator. Supply the brand drawing and refresh state. The component handles animation, interruption and reduced motion across native and web.
+- `TrustBadge` can show a theme-aware gold seal when the service reports eligibility at 100%. Both variants use the same sizing, accessible name and press behaviour.
+- `VideoControls` in `@oxy.so/bloom/video-controls` provides responsive video playback controls on native and web. It supports chapters, scrubbing, skip ranges, speed, tracks, sleep timers, full screen and optional up-next suggestions. Menus opened over a full-screen player stay inside the picture.
+
+### Changed
+
+- Surfaces and buttons now use a single continuous outline. Framed panels and sidebars share a flat hairline. Native paint no longer requests a separate hardware texture for inset shadows.
+
+### Fixed
+
+- Keep solid action colours paired with their foregrounds on web and native. Neutral controls use the local scheme, and hover now updates the button face inside its outline.
+- `FollowButton` uses solid support for Follow and the neutral surface for Following. The shared Button supplies the ink during the transition and keeps the accessibility state separate from the pressed paint.
+- Keep the bottom navigation in place while a reply editor loads. Focusing it immediately now starts from the same position as focusing it after the page settles.
+- Allow taps and scrolling through the clear area of a shell footer when a screen stacks its own actions with the shell bar.
+- The adaptive media viewer keeps its header actions in place as a photo opens. If the gallery has nothing to share it omits the share button. Video pages without a public link disable sharing instead of offering an inert button.
+- Isolate each `ScreenScope` from the presenting screen’s docked tabs. Scrolling a feed no longer turns the viewer header into a solid strip.
+- Reserve the height of side controls in a centred floating `PageHeader` when its title changes or disappears.
+- Use the floating `PageHeader` for adaptive gallery controls so they line up with the screen below. Keep the source visible under a dark translucent backdrop in the adaptive Android photo viewer. Reduced transparency and page mode still use an opaque background.
+- A sticky section that collapses to zero releases the header's opaque background. Expanding it restores the shared dock without remounting the controls.
+- Set `bottomBarPlacement="overlay"` on an app shell panel to let a scroll view continue behind a fading footer on native. The scroll view still reserves the measured height at the end.
+- Let taps and scrolls reach content behind the transparent part of `BottomPromo`. The gradient and spacing adapt to short windows without shrinking the action.
+- Let translated download prompts wrap onto a second line while preserving the QR size and the space reserved in the desktop shell.
+- Restore the React Native, Expo and web component library as the primary Bloom distribution. Keep all 24.5.0 entry points and skip theme storage when a sandbox exposes an unavailable localStorage getter.
+- Keep the selected web tab and its indicator in view when the reading direction changes. Tab strips and wide tables now fade the edge with more content in right-to-left layouts.
+- Keep web sidebar labels readable as the navigation column expands or collapses, with the content and column moving together.
+- Omit the automatic Back button at an active sidebar destination while the sidebar is in view. Keep Back for detail pages and sidebar-only routes when navigation moves into a drawer.
+- The sidebar selection now travels between measured destinations, including collapsed rows. Expanded labels recover after resizing from a compact layout on the web.
+- Give cards, dialogs, menus, popovers, select fields, hover cards, notifications and toasts one outline and remove their automatic shadows. Explicit shadows, card elevation, keyboard focus rings and status indicators remain available.
+- Native split panels now leave scrolling to the page or list inside them. Changing the split axis keeps the page mounted, and a temporarily inactive scrolling panel keeps its scroll host.
+- Read the current Expo Router stack when a scene opens so direct links and pushes show content at the right time and avoid navigation warnings during render.
+- Keep `TabBar` tap and press-in gestures on the UI thread. Folded tabs share one accessibility update when the bar crosses its collapse threshold. React Compiler no longer reads animation progress during button renders.
+- Tooltips draw one continuous outline around the bubble and its pointer in both normal and increased contrast modes.
+- Watch keeps its screen shape and reflection when the sidebar selection changes.
+- Supply explicit animation dependencies on web. Native Reanimated follows each worklet’s captured values without raising dependency warnings when a screen opens.
+
 ## 24.5.0
 
 `@oxy.so/bloom-language` 2.15.0 ships beside it.
