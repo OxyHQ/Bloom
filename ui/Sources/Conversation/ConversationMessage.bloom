@@ -49,7 +49,11 @@ public struct ConversationMessage: View {
   public var selectable: Bool = true
   @Binding public var menu: String
   public var reactions: [String] = []
+  /// Badge on the bubble. This may be another participant's reaction.
   public var reaction: String = ""
+  /// Pass an empty string when the viewer has not reacted. Omitting this
+  /// preserves the single-person menu, where the badge is their choice.
+  public var selectedReaction: String? = none
   /// Distinct reactions already on a turn, independently of the choices in its menu.
   public var reactionMarks: [String] = []
   /// Accessible name of the pointer shortcut to the same menu as long press.
@@ -129,7 +133,7 @@ public struct ConversationMessage: View {
             reactionLabel: reactionLabel,
             speaker: !mine && endsRun ? portrait : none,
             reactions: reactions,
-            selected: reaction,
+            selected: selectedReaction ?? reaction,
             selection: selecting ? marked : none,
             picker: picker,
             mine: mine,
