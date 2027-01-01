@@ -2463,23 +2463,16 @@ private fun ScreenChromeBody(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  // A screen's root view gets a default top toolbar (a back button and, on the edge, its veil) and a thread, a profile or a sheet
-  // within it may have a top toolbar of its own: that one speaks for the screen. The default is then not drawn (its back button
-  // is the inner toolbar's, which a pushed screen has), because it is drawn over what is inside it and its edge fades whatever is in the
-  // band: the inner toolbar's title, its buttons and the group of avatars that hangs below its row. What the default
-  // toolbar reserves of room (the band the content starts below) is kept: only its drawing steps aside.
-  val innerToolbar = remember { mutableStateOf(false) }
+  // The reader can own a toolbar below a route's default one. During a
+  // transition several readers can coexist. Only the last one leaving
+  // should let the route show its default and reserve room for it again.
+  val innerToolbar = remember { ScreenEdge() }
   val speaksForScreen = LocalInnerTopToolbar.current
-  if (topToolbar != null && speaksForScreen != null) {
-    androidx.compose.runtime.DisposableEffect(speaksForScreen) {
-      speaksForScreen.value = true
-      onDispose { speaksForScreen.value = false }
-    }
-  }
+  ClaimScreenEdge(speaksForScreen, topToolbar != null)
   // A chrome with no top toolbar of its own (a bottom toolbar around a thread) lets the one within it reach the chrome that has one.
   CompositionLocalProvider(LocalInnerTopToolbar provides (if (topToolbar != null) innerToolbar else speaksForScreen ?: innerToolbar)) {
     ScreenChromeLayers(
-      topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
+      topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.claimed, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
       bottomToolbarMode = bottomToolbarMode, bottomToolbarTabs = bottomToolbarTabs, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
       bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot,
@@ -2508,7 +2501,7 @@ val LocalRootToolbarLeading = staticCompositionLocalOf<(@Composable () -> Unit)?
 val LocalRootToolbarTrailing = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
-internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+internal val LocalInnerTopToolbar = staticCompositionLocalOf<ScreenEdge?> { null }
 
 @Composable @androidx.compose.ui.UiComposable
 private fun ScreenChromeLayers(
@@ -2624,7 +2617,10 @@ private fun ScreenChromeLayers(
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
   // `.safeArea(true)` on its toolbar: the bar is below the status bar wherever the screen is (a full-screen sheet's), as a screen behind it.
   val padsSafeArea = topToolbar != null && topToolbarSafeArea == true && !behindStatus
-  val statusTop = if (behindStatus || padsSafeArea) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
+  // Keep the screen edge and content mounted while a child presents its
+  // toolbar. Only the visible toolbar contributes a status inset, band,
+  // stacked title and accessory to the scroll view.
+  val statusTop = if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
   // A top toolbar's accessory (`.accessory { … }`: a page's tabs) tells the room it measured under the band: the content starts below it too.
@@ -2641,7 +2637,7 @@ private fun ScreenChromeLayers(
     androidx.compose.runtime.DisposableEffect(toolbarGrabber) { onDispose { toolbarGrabber.taken = false } }
   }
   val grabberRoom = toolbarGrabber?.strip ?: 0.dp
-  val top = if (topToolbar != null) outer.top + statusTop + grabberRoom + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
+  val top = if (drawnTopToolbar != null) outer.top + statusTop + grabberRoom + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
   // What the toolbar keeps below its band (its stacked title past the row, its accessory), in px: written as the toolbar is measured, which
   // the screen's layout does before it measures the content, and read by the content as it is laid out, so its first row rests under them
   // in its first frame. Under an overlaid toolbar the content rises under all of it, so it keeps none.
@@ -2650,7 +2646,7 @@ private fun ScreenChromeLayers(
   // A pull's stretch is part of the toolbar's foot (the stack's [ChromeStack.stretch]): the content's first row flows down with it, in the
   // frame the band grows, read as the content is laid out.
   val topReserve: (() -> Int)? = when {
-    topToolbar == null -> outerReserve
+    drawnTopToolbar == null -> outerReserve
     topToolbarPlacement == ChromePlacement.overlay -> remember(outerReserve, scroll) { { (outerReserve?.invoke() ?: 0) + scroll.stretchPx() } }
     else -> remember(controlPx, outerReserve, scroll) {
       { (outerReserve?.invoke() ?: 0) + topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue) + scroll.stretchPx() }

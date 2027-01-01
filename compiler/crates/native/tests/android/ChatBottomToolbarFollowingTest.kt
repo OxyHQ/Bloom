@@ -36,16 +36,58 @@ import so.oxy.bloom.ui.*
 class ChatBottomToolbarFollowingTest {
   @get:Rule val compose = createEmptyComposeRule()
 
+  @Test fun nestedReaderKeepsOneTopInsetDuringNavigation() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val first = mutableStateOf(false)
+    val second = mutableStateOf(false)
+    ActivityScenario.launch<ComponentActivity>(
+      context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    ).use { scenario ->
+      scenario.onActivity { host -> host.setContent { BloomThemeProvider {
+        ScreenChrome(topToolbar = { Text("Default toolbar") }) {
+          ScreenChrome(topToolbar = null, bottomToolbar = { Text("Editor") },
+            bottomToolbarPlacement = ChromePlacement.overlay) {
+            Box(Modifier.fillMaxSize()) {
+              if (!first.value && !second.value) ScrollView { Text("Root row") }
+              if (first.value) ScreenChrome(topToolbar = { Text("List toolbar") }) {
+                ScrollView { Text("First row") }
+              }
+              if (second.value) ScreenChrome(topToolbar = { Text("Contact toolbar") }) {
+                ScrollView { Text("Contact row") }
+              }
+            }
+          }
+        }
+      } } }
+      fun y(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInWindow.top
+      val start = y("Root row")
+      val editor = y("Editor")
+      assertTrue(start > y("Default toolbar"))
+      compose.runOnIdle { first.value = true }
+      compose.onNodeWithText("Default toolbar").assertDoesNotExist()
+      assertEquals(start, y("First row"), 1f)
+      // A pane and the pane replacing it can both own their toolbar during a push or pop.
+      compose.runOnIdle { second.value = true }
+      compose.runOnIdle { first.value = false }
+      compose.onNodeWithText("Default toolbar").assertDoesNotExist()
+      assertEquals(start, y("Contact row"), 1f)
+      assertEquals(editor, y("Editor"), 1f)
+      compose.runOnIdle { second.value = false }
+      compose.onNodeWithText("Default toolbar").assertExists()
+      assertEquals(start, y("Root row"), 1f)
+    }
+  }
+
   @Test fun growingBottomToolbarMovesTheEndButNotAnOlderMessage() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val padding = mutableStateOf(48.dp)
-    val screen = ScreenScroll()
+    val screen = ChromeStack()
     ActivityScenario.launch<ComponentActivity>(
       context.packageManager.getLaunchIntentForPackage(context.packageName)!!
     ).use { scenario ->
       scenario.onActivity { host -> host.setContent {
         CompositionLocalProvider(
-          LocalScreenScroll provides screen,
+          LocalChromeStack provides screen,
           LocalChromeInsets provides ChromeInsets(bottom = padding.value, followBottomToolbar = true),
         ) {
           ScrollView {
@@ -75,7 +117,7 @@ class ChatBottomToolbarFollowingTest {
   @Test fun overlayKeepsTallControlsClearAndRevealsTheWallpaper() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val visible = mutableStateOf(true)
-    val edge = mutableStateOf(ScrollEdge.auto)
+    val edge = mutableStateOf(ScrollEdge.softToolbar)
     ActivityScenario.launch<ComponentActivity>(
       context.packageManager.getLaunchIntentForPackage(context.packageName)!!
     ).use { scenario ->
@@ -107,27 +149,31 @@ class ChatBottomToolbarFollowingTest {
         assertEquals(PixelCopy.SUCCESS, status)
         return bitmap
       }
+      // A toolbar fade clears the transcript past its ramp, while the
+      // default soft edge only fades it near the system gesture inset.
+      val y = (bottomToolbar.top + with(compose.density) { (SOFT_EDGE_TOOLBAR + 4.dp).toPx() }).toInt()
       val clear = shot(false)
       val ink = shot(true)
       try {
-        val y = (bottomToolbar.top + 12 * compose.density.density).toInt()
         assertTrue(clear.getPixel(40, y) != clear.getPixel(clear.width - 40, y))
-        // A clipped fade would leave the underlying text visible near the top of a tall bottom toolbar.
         for (row in y until y + 16) for (x in 0 until clear.width / 2 step 3) {
           assertEquals("background at $x,$row", clear.getPixel(x, row), ink.getPixel(x, row))
         }
-        compose.runOnIdle { edge.value = ScrollEdge.none }
-        val transparent = shot(true)
-        val transparentBlank = shot(false)
-        try {
-          var letterPixels = 0
-          for (row in bottomToolbar.top.toInt() until bottomToolbar.center.y.toInt()) for (x in 0 until clear.width / 2 step 3) {
-            val stroke = android.graphics.Color.red(transparent.getPixel(x, row))
-            val background = android.graphics.Color.red(transparentBlank.getPixel(x, row))
-            if (kotlin.math.abs(stroke - background) > 32) letterPixels++
-          }
-          assertTrue("the floating bottomToolbar hid the transcript", letterPixels > 50)
-        } finally { transparent.recycle(); transparentBlank.recycle() }
+        // Both .auto and .none should show text near the top of a tall toolbar.
+        for (mode in listOf(ScrollEdge.auto, ScrollEdge.none)) {
+          compose.runOnIdle { edge.value = mode }
+          val transparent = shot(true)
+          val transparentBlank = shot(false)
+          try {
+            var letterPixels = 0
+            for (row in bottomToolbar.top.toInt() until bottomToolbar.center.y.toInt()) for (x in 0 until clear.width / 2 step 3) {
+              val stroke = android.graphics.Color.red(transparent.getPixel(x, row))
+              val background = android.graphics.Color.red(transparentBlank.getPixel(x, row))
+              if (kotlin.math.abs(stroke - background) > 32) letterPixels++
+            }
+            assertTrue("the floating toolbar ($mode) hid the transcript", letterPixels > 50)
+          } finally { transparent.recycle(); transparentBlank.recycle() }
+        }
       } finally { clear.recycle(); ink.recycle() }
     }
   }
