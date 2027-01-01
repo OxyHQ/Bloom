@@ -33,9 +33,8 @@ it('keeps native palettes and opaque/reduced material paint unchanged', () => {
   }
 });
 
-it('reports the exact presets whose primary cannot cover the full unknown sampler plus glow', () => {
+it('keeps every preset legible over the full unknown sampler away from the outline', () => {
   jest.replaceProperty(Platform, 'OS', 'web');
-  const unsatisfied: string[] = [];
   for (const theme of themes) {
     const palette = resolveTextFieldPalette(theme);
     const bounds = resolveSurfaceMaterial({
@@ -44,17 +43,13 @@ it('reports the exact presets whose primary cannot cover the full unknown sample
       webOptics: { mode: theme.isDark ? 'dark' : 'light', interiorInset: 4 },
     }).bodyBounds!;
     const result = quietTextOnBody(bounds, theme.colors.text, 4.5);
-    if (!result.satisfied) {
-      unsatisfied.push(`${APP_COLOR_NAMES[Math.floor(themes.indexOf(theme) / 2)]}/${theme.mode}`);
-      expect(result.color).toBe(theme.colors.text);
-      expect(result.ratio).toBeLessThan(4.5);
-    } else expect(result.ratio).toBeGreaterThanOrEqual(4.5);
+    expect(result.satisfied).toBe(true);
+    expect(result.ratio).toBeGreaterThanOrEqual(4.5);
     expect(palette.placeholder).toBe(result.color);
     expect(palette.count).toBe(surfaceTextOn(theme, palette.background).textTertiary);
     expect(palette.text).toBe(theme.colors.text);
     expect(palette.icon).toBe(theme.colors.textSecondary);
   }
-  expect(unsatisfied).toEqual(['mono/dark', 'graphite/dark']);
 });
 
 it('does not certify an interval that contains the foreground luminance', () => {
@@ -78,13 +73,13 @@ it('does not invent paint for transparent/disabled paint hosts or lose explicit 
   expect(surfaceBodyBounds('rgba(0,0,0,.5)', 'dark')!.max[0]).toBeGreaterThan(0.49);
 });
 
-it('includes the edge where a canonical small line box reaches the glow', () => {
+it('includes the outline only in the outermost point', () => {
   const body = surfaceBodyBounds('rgba(40,50,60,.72)', 'dark')!;
-  const small = surfaceBodyBounds('rgba(40,50,60,.72)', 'dark', UNKNOWN_BACKING, 4)!;
+  for (const inset of [1, 4, 8]) {
+    expect(surfaceBodyBounds('rgba(40,50,60,.72)', 'dark', UNKNOWN_BACKING, inset)).toEqual(body);
+  }
   const edge = surfaceBodyBounds('rgba(40,50,60,.72)', 'dark', UNKNOWN_BACKING, 0)!;
-  expect(small.max[0]).toBeGreaterThan(body.max[0]);
-  expect(edge.max[0]).toBeGreaterThan(small.max[0]);
-  expect(small.min).toEqual(body.min);
+  expect(edge.max[0]).toBeGreaterThan(body.max[0]);
 });
 
 it('includes tint-only pixels when a supported backdrop effect is not painted', () => {

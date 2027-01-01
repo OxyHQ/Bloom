@@ -1,5 +1,10 @@
 import { Platform } from 'react-native';
-import { resolveSurfaceFill, resolveSurfaceOptics, resolveSurfaceTint } from '../surface/shared';
+import {
+  resolveSurfaceFill,
+  resolveSurfaceOptics,
+  resolveSurfaceTint,
+  surfaceRimColor,
+} from '../surface/shared';
 import { surfacePresenceStyle } from '../surface/use-surface-presence';
 
 afterEach(() => jest.restoreAllMocks());
@@ -26,31 +31,19 @@ it('keeps an opaque fill opaque on native, which has no blur beneath it', () => 
 });
 
 describe('the native material', () => {
-  // React Native reads a `boxShadow` string by its own parser: one value it
-  // cannot read drops the whole shadow, silently. `calc()`/`var()` are never read.
-  const LENGTH = '(-?\\d+(?:\\.\\d+)?)(?:px)?';
-  const SHADOW = new RegExp(
-    `^inset 0 ${LENGTH} ${LENGTH}(?: ${LENGTH})? rgba\\(255, 255, 255, (0(?:\\.\\d+)?|1)\\)$`,
-  );
+  it('lifts the tint on all four edges and resolves transparency over its backing', () => {
+    expect(surfaceRimColor('#000', '#fff', false)).toBe('rgba(38, 38, 38, 0.55)');
+    expect(surfaceRimColor('#000', '#fff', true)).toBe('rgba(38, 38, 38, 1)');
+    expect(surfaceRimColor('rgba(0, 0, 0, 0.5)', '#fff', false)).toBe(
+      surfaceRimColor('#808080', '#fff', false),
+    );
+    expect(surfaceRimColor('#fff', '#000', true)).toBe('rgba(255, 255, 255, 1)');
+  });
 
-  it.each([false, true])(
-    'paints its sheen as inset shadows, never a gradient (dark: %s)',
-    (isDark) => {
-      const { sheenShadow, rim } = resolveSurfaceOptics(isDark);
-      for (const css of [sheenShadow, rim]) {
-        expect(css).not.toMatch(/gradient|calc\(|var\(/);
-        for (const layer of css.split(/,(?![^(]*\))/).map((part) => part.trim()))
-          expect(layer).toMatch(SHADOW);
-      }
-      const [top, bottom] = sheenShadow
-        .split(/,(?![^(]*\))/)
-        .map((part) => part.trim().match(SHADOW));
-      expect(Number(top?.[1])).toBeGreaterThan(0);
-      expect(Number(bottom?.[1])).toBe(-Number(top?.[1]));
-      // A spread of minus the blur keeps the glow off the sides.
-      expect(Number(top?.[3])).toBe(-Number(top?.[2]));
-    },
-  );
+  it('preserves a continuous stroke even on the sides of a capsule', () => {
+    expect(resolveSurfaceOptics(false).rimMask).toContain('rgba(0,0,0,0.55)');
+    expect(resolveSurfaceOptics(true).rimMask).toBe('linear-gradient(#000 0 0)');
+  });
 
   it('leaves a fully present host without an opacity of its own', () => {
     expect(surfacePresenceStyle(1)).toEqual({});

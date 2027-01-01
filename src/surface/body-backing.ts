@@ -1,7 +1,7 @@
 import { parseRgba } from '../theme/color-utils';
 import { quietTextOver, relativeLuminance } from '../styles/color-contrast';
 import { filterColorBounds, parseLook, type ColorBounds, type RGB } from './filter-color';
-import { materialFilter, maximumEdgeGain, SURFACE_LOOKS } from './optics';
+import { materialFilter, RIM_LOOK, RIM_WIDTH, SURFACE_LOOKS } from './optics';
 
 /** Unknown sampler input includes every sRGB pixel, including outside a parent/rim. */
 export const UNKNOWN_BACKING: ColorBounds = { min: [0, 0, 0], max: [1, 1, 1] };
@@ -17,7 +17,7 @@ export function solidBacking(fill: string): ColorBounds | undefined {
   return { min: rgb, max: rgb };
 }
 
-/** Body bounds include functioning and omitted backdrop effects; inset adds regional edge gain. */
+/** Include the tinted rim only when the measured region can touch the outermost point. */
 export function surfaceBodyBounds(
   tint: string,
   mode: 'light' | 'dark',
@@ -40,27 +40,25 @@ export function surfaceBodyBounds(
     Math.max(filtered.max[2], sampler.max[2]),
   ];
   const channels = [color.r, color.g, color.b];
-  const edgeGain = Number.isFinite(interiorInset)
-    ? maximumEdgeGain(SURFACE_LOOKS[mode].rim, Math.max(0, interiorInset))
-    : 0;
-  const composite = (back: RGB, slack: number, gain = 0): RGB => {
+  const composite = (back: RGB, slack: number): RGB => {
     const channel = (index: number) =>
       Math.max(
         0,
         Math.min(
           1,
-          ((channels[index]! / 255) * color.a + back[index]! * (1 - color.a)) * (1 + gain) +
-            slack / 255,
+          (channels[index]! / 255) * color.a + back[index]! * (1 - color.a) + slack / 255,
         ),
       );
     return [channel(0), channel(1), channel(2)];
   };
   // One output-channel unit covers the measured Chromium body quantization.
-  // Other engines and complete edge paint still require their own pixel checks.
-  return {
-    min: composite(lower, -1),
-    max: composite(upper, edgeGain > 0 ? 2 : 1, edgeGain),
-  };
+  const body = { min: composite(lower, -1), max: composite(upper, 1) };
+  if (interiorInset >= RIM_WIDTH) return body;
+  // The rim varies from the body to its fully transformed colour.
+  const edge = filterColorBounds(body, RIM_LOOK);
+  const min = (i: number) => Math.min(body.min[i]!, edge.min[i]!);
+  const max = (i: number) => Math.max(body.max[i]!, edge.max[i]!);
+  return { min: [min(0), min(1), min(2)], max: [max(0), max(1), max(2)] };
 }
 
 const cssColor = (rgb: RGB, upper: boolean): string =>

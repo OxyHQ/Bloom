@@ -25,7 +25,7 @@ describe.each(['light', 'dark'] as const)('%s shared Button material', (mode) =>
       expect(shared.rest.background).toBe('transparent');
       expect(shared.hover.background).not.toBe(shared.rest.background);
       expect(shared.active.background).not.toBe(shared.hover.background);
-      expect(shared.shadow).toBe(false);
+      expect(shared).not.toHaveProperty('shadow');
       expect(shared.borderWidth).toBe(0);
       expect(resolveCanonicalButtonPalette('plain', theme, 'neutral').rest.foreground).toBe(
         theme.colors.textSecondary,

@@ -30,6 +30,6 @@ describe('Surface paint logical corners', () => {
     };
     // The pane clips and carries the rim itself: one view, one set of corners.
     expect(flatten(pane.props.style)).toMatchObject(expected);
-    expect(flatten(pane.props.style).boxShadow).toBeDefined();
+    expect(flatten(pane.props.style).borderWidth).toBe(1);
   });
 });

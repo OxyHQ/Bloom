@@ -9,7 +9,6 @@ import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { useLensOriginReporter } from '../floating/lens/use-lens-menu';
 import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
-import { useInLensBase } from '../floating/lens/native-lens';
 import { useSurfaceLayer } from '../surface/use-surface-layer';
 import React, {
   type ComponentRef,
@@ -45,7 +44,6 @@ import { useDescribedByHint } from '../hooks/use-described-by-hint';
 import { useInteractionState } from '../hooks/use-interaction-state';
 import {
   BUTTON_RADIUS,
-  BUTTON_SHADOW,
   floatingControlSize,
   ICON_BUTTON_ICON_SIZE,
   LINK_BUTTON_GAP,
@@ -480,7 +478,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
             ? geometry.iconSize
             : ICON_BUTTON_ICON_SIZE[size]
           : geometry.iconSize;
-    const inLensBase = useInLensBase();
     const palette = useMemo(
       () =>
         resolveButtonOverrides(
@@ -527,8 +524,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       // Measure the native material host and its press target as one button.
       fullWidth && !isSquare ? [styles.fullWidth, style] : style,
     );
-    // On the lens (its own or an enclosing base's) the engine draws the shadow and rim.
-    const onLens = inLensBase || frame.lens;
 
     // Pressed state drives the ACTIVE palette. Tracked through state rather than
     // Pressable's function-form `style`, which NativeWind's css-interop swallows
@@ -630,9 +625,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         borderColor: paint.border,
         // The gradient is a child layer, so the box itself stays clear of it.
         backgroundColor: paint.surface ? 'transparent' : paint.background,
-        ...(palette.shadow && !onLens
-          ? { boxShadow: BUTTON_SHADOW[theme.isDark ? 'dark' : 'light'] }
-          : null),
         ...(disabled && palette.disabledOpacity != null
           ? { opacity: palette.disabledOpacity }
           : null),
@@ -653,8 +645,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       height,
       palette,
       paint,
-      theme.isDark,
-      onLens,
       disabled,
       isSquare,
       isLink,

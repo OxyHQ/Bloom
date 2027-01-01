@@ -179,10 +179,11 @@ describe('the native paint with contrast increased', () => {
     expect(style.backgroundColor).toBe('#f4f4f6');
   });
 
-  it('keeps the edge light, and no border, at rest', () => {
+  it('keeps a single tint-derived outline at rest', () => {
     const style = resolvedStyle(paint({}, false).getByTestId('paint').props.style);
-    expect(style.boxShadow).toEqual(expect.any(String));
-    expect(style.borderWidth).toBeUndefined();
+    expect(style.boxShadow).toBeUndefined();
+    expect(style.borderWidth).toBe(1);
+    expect(style.borderColor).toMatch(/^rgba\(/);
   });
 
   it('draws no hairline on a host that draws its own border', () => {

@@ -23,24 +23,19 @@ import { ContentPanel } from '@oxy.so/bloom/content-panel';
 ## The panel's edge
 
 ```tsx
-<ContentPanel framed chrome="elevated" />   {/* default: hairline + panel shadow */}
+<ContentPanel framed chrome="elevated" />   {/* default, hairline */}
 <ContentPanel framed chrome="border" />     {/* hairline only */}
 <ContentPanel framed chrome="none" />       {/* flat rounded surface */}
 <ContentPanel framed shadow="0 8px 24px rgba(0,0,0,.12)" />  {/* your own lift */}
 ```
 
-A framed panel wears the same edge the [`Sidebar`](/docs/bloom/main/sidebar)
-does — a hairline **and** the floating-panel shadow, from one recipe in
-`styles/panel-chrome.ts` (`resolvePanelChrome`, `PANEL_SHADOW`) so the two
-surfaces cannot drift apart. The border alone read as a box drawn on the page;
-the shadow is what makes it a panel lifted off it.
+A framed panel uses the same fine border as the [Sidebar](/docs/bloom/main/sidebar).
+The theme supplies its colour through `resolvePanelChrome`. The panel owns that edge
+and turns the material outline off. In web layouts a single sticky frame keeps it
+aligned as content scrolls. On native the frame belongs to the surface itself.
 
-- On **web** the shadow rides the same sticky overlay as the hairline, so the
-  lift and the edge always describe the same rectangle, and it paints outward
-  into the gutter the page background shows.
-- On **native** the surface carries both.
-- `chrome` is ignored while the panel is full-bleed (below `framedFrom`, or
-  `framed={false}`) — there is no edge to draw.
+The default `elevated` mode accepts an optional `shadow`. Omit it to keep a flat
+frame. `border` always draws the hairline alone. Full-bleed panels skip both.
 
 ## Which prop decides what
 
@@ -270,10 +265,10 @@ last content without nested vertical scroll containers.
 
 ### Shared surface paint
 
-The painted host delegates its fill to Surface's material ([Surface](./surface.mdx)): a 72% body over a frosted backdrop on web, opaque on native, with the shared edge light on both. The host itself stays transparent to avoid painting twice. Explicit alpha colours retain their alpha; descendants receive the corresponding composited fill. Plain or unframed content keeps its existing layout behavior.
+The painted host delegates its fill to Surface's material ([Surface](./surface.mdx)): a 72% body over a frosted backdrop on web, opaque on native, with the same frame on both. The host itself stays transparent to avoid painting twice. Explicit alpha colours retain their alpha; descendants receive the corresponding composited fill. Plain or unframed content keeps its existing layout behavior.
 
 Panel corners inherit `BloomScope panelRadius` (28 by default), matching card sidebars. Both preserve the circular corner shape of the content panel on web and native.
-`chrome="none"` removes the border, shadow and material rim/sheen while retaining the
+`chrome="none"` removes the frame and any supplied shadow while retaining the
 framed radius and content clipping. Use it for a reader pane that should have a plain fill.
 
 `errorBoundary` opts into themed local recovery inside the existing surface:

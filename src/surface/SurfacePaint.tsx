@@ -15,8 +15,10 @@ import {
   translucentTint,
   resolveSurfaceOptics,
   surfaceContrastEdge,
+  surfaceRimColor,
   surfaceOpticsVars,
 } from './shared';
+import { RIM_WIDTH } from './optics';
 import { SURFACE_HAIRLINE_VAR } from './web-material';
 import { useSurfacePaintLayer } from './use-surface-paint-layer';
 import { SurfaceBlur } from './SurfaceBlur';
@@ -37,15 +39,7 @@ const WEB_PAINT_CSS = `
 ${surfaceMaterialCss('[data-bloom-surface-paint]', 'var(--bloom-surface-paint-fill)', 'var(--bloom-surface-paint-transition, background-color 0s)')}
 `;
 
-/**
- * The material under a surface's content: tint, sheen and rim.
- *
- * Web adds a backdrop blur beneath them. Native paints one `View` (tint as
- * `backgroundColor`, rim and sheen as inset `boxShadow`s): no SVG, no layout
- * state. On iOS a `floating` surface also has the system's material under its
- * tint (`SurfaceBlur`). Nowhere else on native: a `BlurView` inside a surface
- * can SIGSEGV on Android, and an in-flow surface has nothing moving behind it.
- */
+/** A decorative absolute layer. The face and its inset outline never affect layout. */
 export const SurfacePaint = memo(function SurfacePaint({
   fill,
   paintFill,
@@ -53,7 +47,6 @@ export const SurfacePaint = memo(function SurfacePaint({
   shape,
   geometryStyle,
   direction = 'ltr',
-  sheen: sheenProp = true,
   rim: rimProp = true,
   outset = 0,
   composite = false,
@@ -64,6 +57,7 @@ export const SurfacePaint = memo(function SurfacePaint({
   floating = false,
   testID,
 }: {
+  /** @deprecated Surfaces have a single outline. Use `rim` to control it. */
   sheen?: boolean;
   /**
    * The surface floats over content that moves or differs under it: a bar,
@@ -107,7 +101,7 @@ export const SurfacePaint = memo(function SurfacePaint({
   presence?: number;
   /** Web only: how long a change of `presence` takes, in milliseconds. */
   presenceMs?: number;
-  /** Omit for sheen/rim only on a host that already owns its fill. */
+  /** Omit for the outline only on a host that already owns its fill. */
   fill?: string;
   /** Final paired tint supplied by the material owner; never used for colour math. */
   paintFill?: string;
@@ -128,20 +122,20 @@ export const SurfacePaint = memo(function SurfacePaint({
     (theme) => ({
       ...resolveSurfaceOptics(theme.isDark),
       text: theme.colors.text,
+      background: theme.colors.background,
+      dark: theme.isDark,
     }),
     [],
   );
   const optics = opticsRecipe.paint;
   // Colour arithmetic reads the concrete theme, never a prepaint variable.
-  const text = opticsRecipe.current.text;
+  const { text, background, dark } = opticsRecipe.current;
   const increasedContrast = useIncreasedContrast();
   // A platform's own material under a floating surface (`material`: OxyOS).
   const platformMaterial = usePlatformMaterial();
-  // Inside a lens base the engine draws the material: its rim, light and shadow. The paint keeps its
-  // fill and draws no edge of its own, or the two read as a second border at the top and bottom.
+  // A Lens owns its edge. Increased contrast always uses the contrast hairline.
   const onLens = useInLensBase();
-  const rim = rimProp && !onLens;
-  const sheen = sheenProp && !onLens;
+  const rim = rimProp && (!onLens || increasedContrast);
   const isWeb = Platform.OS === 'web';
   const contextBacking = useCompositeBacking();
   const resolvedFill = resolveSurfaceTint(
@@ -176,7 +170,7 @@ export const SurfacePaint = memo(function SurfacePaint({
       ...(transition ? { '--bloom-surface-paint-transition': transition } : null),
       ...(presence === undefined ? null : { '--bloom-surface-presence': String(presence) }),
       ...(presenceMs === undefined ? null : { '--bloom-surface-presence-ms': `${presenceMs}ms` }),
-      ...surfaceOpticsVars(optics, radius, rim),
+      ...surfaceOpticsVars(optics, rim),
     };
     return (
       <>
@@ -197,19 +191,16 @@ export const SurfacePaint = memo(function SurfacePaint({
       </>
     );
   }
-  // Increased contrast: a 1px hairline that holds 3:1 against the body replaces
-  // the edge light. A border, not a shadow, so every renderer draws it (OxyOS's
-  // host draws no box shadows).
-  const edge: ViewStyle | null =
-    increasedContrast && rimProp
-      ? { borderWidth: 1, borderColor: surfaceContrastEdge(paintFill ?? resolvedFill, text) }
-      : !increasedContrast && (rim || sheen)
-        ? {
-            boxShadow: [rim ? optics.rim : null, sheen ? optics.sheenShadow : null]
-              .filter(Boolean)
-              .join(', '),
-          }
-        : null;
+  // A real border on this absolute paint layer follows even asymmetric corners.
+  // It needs neither an inset shadow nor an Android texture for the whole host.
+  const edge: ViewStyle | null = rim
+    ? {
+        borderWidth: RIM_WIDTH,
+        borderColor: increasedContrast
+          ? surfaceContrastEdge(paintFill ?? resolvedFill, text)
+          : surfaceRimColor(paintFill ?? resolvedFill, backing ?? background, dark),
+      }
+    : null;
   const body = fill === undefined ? 'transparent' : resolvedFill;
   if (
     (Platform.OS === 'ios' || platformMaterial !== null) &&
@@ -231,9 +222,6 @@ export const SurfacePaint = memo(function SurfacePaint({
   return (
     <View
       testID={testID}
-      // Only decorative paint owns a texture; content keeps its normal rendering.
-      // Android invalidates this layer when fill/geometry/optics props change.
-      renderToHardwareTextureAndroid={Platform.OS === 'android' && (rim || sheen)}
       style={[
         [
           StyleSheet.absoluteFill,

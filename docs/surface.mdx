@@ -15,7 +15,7 @@ import { Surface, Button } from '@oxy.so/bloom';
 </Surface>
 ```
 
-Surface has one material, the one Astro's pinned tabs wear: a frosted, translucent body and an edge of light along its top and bottom. There is no material selector. Opaque semantic fill colours receive 72% opacity on web, so the frosted backdrop shows through; caller-supplied alpha remains explicit. With no fill override, a Surface on the page uses the card role, and a nested Surface derives its fill from the actual parent. `radius` defaults to 20. Geometry precedence is explicit `radius` → resolved `style.borderRadius` → family default, shared with Card and BlurIsland. Host and paint always receive the same resolved radius, including percentage style values. Use `radius` or `style.borderRadius` to set native clipping, rather than a class utility the inner paint cannot inspect. `className` belongs to the root layout node; padding, size and layout remain caller-owned. `children`, `accessibilityLabel` and `testID` pass through.
+Surface has one shared material with a translucent body and a single, continuous outline. Opaque semantic fill colours receive 72% opacity on web, so the frosted backdrop shows through; caller-supplied alpha remains explicit. With no fill override, a Surface on the page uses the card role, and a nested Surface derives its fill from the actual parent. `radius` defaults to 20. Geometry precedence is explicit `radius` → resolved `style.borderRadius` → family default, shared with Card and BlurIsland. Host and paint always receive the same resolved radius, including percentage style values. Use `radius` or `style.borderRadius` to set native clipping, rather than a class utility the inner paint cannot inspect. `className` belongs to the root layout node; padding, size and layout remain caller-owned. `children`, `accessibilityLabel` and `testID` pass through.
 
 Surface publishes its resolved base fill to `SurfaceLevelProvider` and `--bloom-surface`, so nested cards, fields and other controls read the same backing that it paints. The gradient and rim decorate this base; they do not create another level. Stepping is based on the actual fill even beyond named level 3. Explicit `fill` takes precedence over `style.backgroundColor`; both are respected and published. Material fills are composited onto the declared parent, an estimate rather than a measurement of the blurred backdrop.
 
@@ -24,11 +24,14 @@ Surface publishes its resolved base fill to `SurfaceLevelProvider` and `--bloom-
 The shared implementation lives in `surface/optics.ts` (the measured looks), `surface/shared.ts`, `SurfacePaint.tsx` and `web-material.ts`. On web the shape is always the host's own border radius, so material and host cannot disagree, whatever the radius (capsules, per-corner radii, percentages). Two pseudo-elements paint it:
 
 - `::before` is the body: the backdrop blurred (24px), saturated, flattened and brightened, under the tint.
-- `::after` is the edge: the backdrop brightened again through a CSS mask — a 1.25px line along the border (the box minus its padding box), full where it runs flat along the top and bottom, about a third through each corner and gone before the side, plus a glow within 8px of the top and bottom. The falloff is measured by depth from the edge and stops 12px down, so a capsule's ends do not read as an outline.
+- `::after` draws a continuous 1px outline. A mask subtracts the content box from the border box. Only that stroke filters the tint, using a saturation of 1.29, gain of 0.9117 and lift of 0.1471. The sides retain 55% in light mode and 100% in dark mode.
 
-Hosts set the material's variables through `surfaceOpticsVars(optics, radius)` on every painting element, so none inherits an enclosing surface's values. A host clips with `overflow: clip; overflow-clip-margin: 1px` rather than `hidden`: an exact clip cuts the layers' antialiased edge and Chromium does not antialias it. Its corners are always round on web: Chromium drops every mask inside an element clipped with a non-round `corner-shape`, which would turn the edge into a flat brightening of the whole surface. No blend modes either: a sibling with `mix-blend-mode` switches the body's backdrop filter off.
+Hosts set the material's variables through `surfaceOpticsVars(optics, rim)` on every painting element, so none inherits an enclosing surface's values. A host clips with `overflow: clip; overflow-clip-margin: 1px` rather than `hidden`: an exact clip cuts the layers' antialiased edge and Chromium does not antialias it. Its corners are always round on web: Chromium drops every mask inside an element clipped with a non-round `corner-shape`, which would turn the edge into a flat brightening of the whole surface. No blend modes either: a sibling with `mix-blend-mode` switches the body's backdrop filter off.
 
-Native paints a single view: tint as `backgroundColor`, and the edge line and its glow as inset `boxShadow`s (`inset 0 ±1px 0` lines over `inset 0 ±8px 5.18px -5.18px` glows in light mode). Never paint the glow as an `experimental_backgroundImage` gradient: React Native's parser drops a whole gradient for one `calc()` stop (every native surface lost its glow that way), and a gradient with fixed `px` stops crashes the Android emulator's SwiftShader renderer (a SIGSEGV in its render thread on the first frame, measured with six stops and with four). No in-flow native surface has a `BlurView`, and no Android one at all (see *iOS: the system's material under floating surfaces* below). A surface's own shadow belongs on the outer node; do not clip the native outer node if it needs a shadow.
+Native `SurfacePaint` draws the tint and a 1dp border in the same absolute view.
+The border follows the host corners, including asymmetric ones. It samples the resolved
+tint over its backing with the same colour transform. This needs no layout callback,
+SVG gradient, inset shadows or dedicated Android texture. The face stays uniform.
 
 `Surface` has no press, disabled, loading or business state. Controls such as Button own those states and consume the **same paint** directly: `SurfacePaint` for universal components, `surfaceMaterialCss` and `useSurfaceMaterial` for web hosts. A `Screen` inside a painted surface leaves its canvas transparent, so the surface's material and edge stay visible.
 
@@ -126,8 +129,7 @@ The hairline is `surfaceContrastEdge(body, text)`: the quietest mix of the body
 toward the theme's text that still holds 3:1 against the body (WCAG 1.4.11,
 `SURFACE_CONTRAST_EDGE_RATIO`). It is measured against the opaque body the
 surface publishes, so it holds on every level, in every preset, light and dark.
-A host that draws its own border (`SurfacePaint rim={false}`, an outlined
-`Button`) keeps that border as its edge and draws no hairline.
+A host that draws its own border (`SurfacePaint rim={false}`) keeps that border as its edge and draws no hairline.
 
 - **Web.** The provider writes `data-bloom-contrast="more"` beside
   `data-bloom-transparency="reduced"`; `surfaceMaterialCss` carries the rule for
@@ -136,9 +138,8 @@ A host that draws its own border (`SurfacePaint rim={false}`, an outlined
   Each host sets `--bloom-surface-hairline` on itself, as it sets
   `--bloom-surface-solid`. In `forced-colors` the browser recolours that border
   to the system's own; the line stays.
-- **Native.** `SurfacePaint` drops the inset shadows of the edge light and draws
-  the hairline as a 1px border on its paint view, so every renderer draws it,
-  the OxyOS host included. The body was already opaque.
+- **Native.** `SurfacePaint` replaces the outline colour with the accessible
+  hairline. Its width and the control's layout stay fixed.
 - `useIncreasedContrast()` reads the switch; `useReducedTransparency()` is true
   whenever it is.
 
@@ -233,10 +234,9 @@ SurfacePaint subscribes to the backing fill only on web, where tint compositing
 uses it. Keep native feed measurements and the web backdrop-root regression
 when changing these boundaries.
 
-A control that owns its outline can set `rim={false}` to omit the material edge,
-and `sheen={false}` to omit the native inset sheen. Both default to true, so
-ordinary surfaces retain their existing optics. Use shared surface presence
-when fading a surface on web; ancestor opacity prevents its backdrop filtering.
+A control that owns its outline sets `rim={false}` to omit the decorative stroke.
+The deprecated `sheen` prop remains accepted for source compatibility and has no visual effect.
+Use shared surface presence when fading a surface on web. Ancestor opacity prevents its backdrop filtering.
 
 On the web `frost` sets how much the backdrop is blurred, in CSS px (24 by
 default). A glass frosts less than the floating material, as Liquid Glass's
@@ -248,7 +248,7 @@ Native ignores it.
 
 `<Surface material="lens">` draws the surface with the native lens on Android 13+ (the engine in
 `@oxy.so/bloom-lens`) and keeps the shared paint on every other platform. It is for one floating
-surface over content, such as a panel. The engine draws the glass's rim, light and shadow, so nothing
+surface over content, such as a panel. The engine draws the outline, so nothing
 on the lens draws an edge of its own: a paint inside a lens base (a bar's selection highlight, a
 selected item of a lens group) keeps its fill only, and a lens button has no drop shade. Three measured
 limits decide where it is allowed:
