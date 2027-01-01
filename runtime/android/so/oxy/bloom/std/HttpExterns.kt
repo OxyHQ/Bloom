@@ -34,12 +34,14 @@ internal suspend fun request(
   body: String?,
   signal: TaskSignal?,
   timeoutMs: Double,
+  directOnly: Boolean = false,
 ): HTTPReply = withContext(Dispatchers.IO) {
   BloomHttp.intercept?.invoke(method, url, body)?.let { return@withContext it }
   val connection = URI(url).toURL().openConnection() as HttpURLConnection
   try {
     connection.requestMethod = method
-    connection.instanceFollowRedirects = true
+    connection.instanceFollowRedirects = !directOnly
+    if (directOnly) connection.useCaches = false
     if (timeoutMs > 0) {
       connection.connectTimeout = timeoutMs.toInt()
       connection.readTimeout = timeoutMs.toInt()

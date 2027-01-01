@@ -750,13 +750,22 @@ export async function request(
   body: string | undefined,
   signal: AbortSignal | undefined,
   timeoutMs: number,
+  directOnly = false,
 ): Promise<HTTPReply> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
   const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
   try {
-    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    const response = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal: controller.signal,
+      ...(directOnly
+        ? ({ redirect: 'error', credentials: 'omit', cache: 'no-store' } as const)
+        : {}),
+    });
     const text = await response.text();
     const out: Record<string, string> = {};
     response.headers.forEach((value, key) => {

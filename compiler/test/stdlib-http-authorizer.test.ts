@@ -21,6 +21,7 @@ const m = require('./packages/format-app/Sources/App/HttpAuth.bloom') as {
     asked: string[];
   };
   authGet: (base: string, session: unknown, path: string) => Promise<string>;
+  authDirect: (base: string, session: unknown, path: string) => Promise<boolean>;
   authPost: (base: string, session: unknown, path: string) => Promise<string>;
   authStream: (base: string, session: unknown, path: string) => Promise<string>;
   authPlain: (base: string, path: string) => Promise<string>;
@@ -57,6 +58,10 @@ beforeAll(async () => {
           response.end('{"error":"expired"}');
         }, wait);
       }
+      if (request.url === '/redirect') {
+        response.writeHead(307, { Location: '/destination' });
+        return void response.end();
+      }
       response.writeHead(200);
       response.end(
         request.url === '/stream'
@@ -77,6 +82,26 @@ beforeEach(() => {
 });
 
 describe('HTTPClient authorizer', () => {
+  it('only follows redirects by default', async () => {
+    const session = m.AuthSession$$init('fresh', 'fresh', true);
+    expect(await m.authGet(base, session, 'redirect')).toBe('200 ok GET');
+    expect(seen.map((s) => s.url)).toEqual(['/redirect', '/destination']);
+  });
+
+  it.each(['stale', 'fresh'])(
+    'keeps a direct request at its endpoint with a %s bearer',
+    async (token) => {
+      const session = m.AuthSession$$init(token, 'fresh', true);
+      expect(await m.authDirect(base, session, 'redirect')).toBe(false);
+      expect(seen).toHaveLength(token === 'stale' ? 2 : 1);
+      for (const request of seen) {
+        expect(request.url).toBe('/redirect');
+        expect(request.body).toBe('private');
+      }
+      expect(await m.authDirect(base, session, 'ok')).toBe(true);
+    },
+  );
+
   it('asks for the Authorization value on every request, over a stale static header', async () => {
     const session = m.AuthSession$$init('fresh', 'fresh', true);
     expect(await m.authGet(base, session, 'a')).toBe('200 ok GET');

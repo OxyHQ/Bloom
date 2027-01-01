@@ -62,7 +62,15 @@ The card is a link and its controls are its siblings: the photo and the words ar
 
 ## ListingCardGrid
 
-A results grid laid out by its own width, so a grid beside a map counts the room it has. Bloom's `Grid` counts the columns: as many cells at least `listingGridMinCell` wide as fit, `listingGridGap` apart, at most 4. `results` (300 and 24): 1 column, 2 from 624, 3 from 948, 4 from 1272. `compact` (224 and 16): 2 from 464, 3 from 704, 4 from 944. `listingGridColumns(width:count:density:)` says how many at a width.
+The grid measures the available space in its panel. A grid beside a map and the same grid on a phone use the same rules.
+
+| Density | Minimum cell | Gap | Two columns from | Maximum columns |
+|---|---:|---:|---:|---:|
+| `.results` (default) | 300 | 24 | 624 | 4 |
+| `.compact` | 224 | 16 | 464 | 4 |
+| `.catalog` | 140 | 12 | 292 | 6 |
+
+Use `listingGridColumns(width:count:density:)` to calculate the number of columns and pass the same density to `ListingCardGridSkeleton` while loading.
 
 ```swift
 ListingCardGrid {
@@ -72,6 +80,29 @@ ListingCardGrid {
 // While the results load: the same grid of card skeletons.
 ListingCardGridSkeleton(count: 6)
 ```
+
+## Product options and basket lines
+
+Import `Shopping` for a product's variations and editable basket. Each `VariantPicker` describes one property. Give a choice a unique ID and a localized label, with an optional photo and detail. Mentioning that an option has sold out keeps the person free to inspect it. Set `disabled` when they cannot select it. `ChoiceList` handles the keyboard, including skipping disabled options.
+
+```swift
+VariantPicker(
+  title: sizeLabel,
+  choices: sizes,
+  selected: selectedSize,
+  onSelect: { id in selectSize(id) },
+)
+
+BasketLine(
+  title: item.name, photo: item.cover, detail: item.variant, amount: item.formattedTotal,
+  href: item.url, onOpen: { showProduct(item.id) },
+  quantity: item.quantity, available: item.stock, notice: item.review, busy: saving,
+  onQuantityChange: { next in changeQuantity(item.id, next) },
+  onRemove: { removeItem(item.id) },
+)
+```
+
+The host resolves combinations, confirms quantities and formats money. The product link, stepper and optional `actions` are siblings. A quantity edit gives the new count. At one item the minus button becomes Remove. If the stock drops to zero the item remains visible with an explicit Remove button. A `notice` announces a change that needs review. When `busy` is true the line blocks edits and removal until the host supplies the confirmed item.
 
 ## Shelf
 

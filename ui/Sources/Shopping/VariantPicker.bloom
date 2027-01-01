@@ -1,0 +1,95 @@
+import ChoiceList
+
+/// One option of one product property. A status such as "Sold out" can still
+/// be inspected. Disable only a choice the host cannot resolve at all.
+public struct VariantChoice: Equatable {
+  public let id: String
+  public let label: String
+  public var detail: String? = none
+  public var photo: String? = none
+  public var disabled: Bool = false
+
+  public var option: ChoiceListOption {
+    let name = detail.flatMap { $0.isEmpty ? none : "\(label), \($0)" } ?? label
+    return ChoiceListOption(value: id, label: name, disabled: disabled)
+  }
+}
+
+/// The value still offered after a change to the catalog. Keep a sold-out
+/// value selected while its details are available for inspection.
+public func selectedVariantChoice(_ id: String?, in choices: [VariantChoice]) -> VariantChoice? {
+  choices.first { $0.id == id && !$0.disabled }
+}
+
+/// One property of a product, such as a size or a finish. The host resolves
+/// the chosen value against its catalog and supplies the next set of choices.
+public struct VariantPicker: View {
+  public let title: String
+  public let choices: [VariantChoice]
+  public let selected: String?
+  public var disabled: Bool = false
+  public let onSelect: (String) -> Void
+
+  func indexed() -> [String: VariantChoice] {
+    var byId: [String: VariantChoice] = [:]
+    for choice in choices { byId[choice.id] = choice }
+    return byId
+  }
+
+  public var body: some View {
+    let current = selectedVariantChoice(selected, in: choices)
+    let rows = indexed()
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .sm) {
+        Text(title).font(.body).weight(.semibold).lines(2).shrink(.normal)
+        if let current {
+          Text(current.label).font(.body).foreground(.muted).lines(2).shrink(.normal)
+        }
+      }
+      ChoiceList(
+        label: title,
+        value: current?.id ?? "",
+        options: choices.map { $0.option },
+        onValueChange: {
+          id in
+          if !disabled && id != current?.id && selectedVariantChoice(id, in: choices) != none {
+            onSelect(id)
+          }
+        },
+        spacing: .sm,
+        wraps: true,
+        disabled: disabled,
+      ) {
+        option, chosen, _ in
+        if let choice = rows[option.value] {
+          HStack(alignment: .center, spacing: .sm) {
+            if let photo = choice.photo, !photo.isEmpty {
+              Image(photo)
+              .contentFit(.cover)
+              .frame(width: "3xl", height: "3xl")
+              .corner(.sm)
+              .clipped()
+            }
+            VStack(alignment: .leading, spacing: .none) {
+              Text(choice.label).font(.body).weight(.medium)
+              if let detail = choice.detail, !detail.isEmpty {
+                Text(detail).font("body-2").foreground(.muted)
+              }
+            }
+            .shrink(.normal)
+          }
+          .padding(.horizontal, .md)
+          .padding(.vertical, .sm)
+          .frame(minHeight: "44")
+          .background(chosen ? .surface : .transparent)
+          .border(chosen ? .foreground : .border, .thin)
+          .ring(chosen ? .foreground : .transparent, .thin)
+          .corner(.md)
+        } else {
+          Text(option.label)
+        }
+      }
+    }
+    .frame(width: .full)
+  }
+}

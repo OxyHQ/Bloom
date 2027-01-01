@@ -45,6 +45,7 @@ public struct HTTPRequest: Equatable, Hashable, Sendable {
   public let headers: OrderedDictionary<String, String>
   public let body: String?
   public let timeoutSeconds: Double
+  public var directOnly: Bool = false
 }
 
 /// What sends requests: `URLSession` by default; a test installs its own
@@ -356,7 +357,7 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
     let kept = request.headers.filter { name, _ in name.lowercased() != "authorization" }
     return HTTPRequest(
       method: request.method, url: request.url, headers: kept.setting("authorization", value), body: request.body,
-      timeoutSeconds: request.timeoutSeconds)
+      timeoutSeconds: request.timeoutSeconds, directOnly: request.directOnly)
   }
 
   /// The URL of `path` (relative to `baseURL`) with `query`.
@@ -388,9 +389,11 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
     query: OrderedDictionary<String, String> = [:],
     json body: JSONValue? = nil,
     text plain: String? = nil,
-    cancellation: TaskSignal? = nil
+    cancellation: TaskSignal? = nil,
+    directOnly: Bool = false
   ) async throws -> HTTPResponse {
-    let request = self.request(method, path, query: query, json: body, text: plain)
+    var request = self.request(method, path, query: query, json: body, text: plain)
+    request.directOnly = directOnly
     let seen = refreshGeneration()
     var reply = try await HTTPClient.transport.send(try await authorized(request), cancellation: cancellation)
     if reply.status == 401, await refreshed(seen) {
@@ -435,14 +438,31 @@ extension Error {
   public var message: String { (self as? LocalizedError)?.errorDescription ?? String(describing: self) }
 }
 
+private final class DirectRequestDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
 /// Requests over `URLSession` (no cache, as `fetch` from an app reads the network).
 public struct URLSessionTransport: HTTPTransport {
   private let session: URLSession
+  private static let directSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.urlCredentialStorage = nil
+    return URLSession(configuration: configuration, delegate: DirectRequestDelegate(), delegateQueue: nil)
+  }()
 
   public init(session: URLSession = .shared) { self.session = session }
 
   public func send(_ request: HTTPRequest, cancellation: TaskSignal?) async throws -> HTTPReply {
     guard let url = Foundation.URL(string: request.url) else { throw URLError(.badURL) }
+    let session = request.directOnly ? Self.directSession : self.session
     var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeoutSeconds > 0 ? request.timeoutSeconds : 60)
     r.httpMethod = request.method
     for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }

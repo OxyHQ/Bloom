@@ -54,6 +54,7 @@ extern module "./runtime" {
     _ body: String?,
     _ signal: TaskSignal?,
     _ timeoutMs: Double,
+    _ directOnly: Bool,
   ) async throws -> HTTPReply
   /// `request`, the body handed to `onChunk` as it arrives (text, a chunk at a time, never split inside
   /// a character); the reply's `text` is empty unless the status is outside 200–299, whose body is read whole.
@@ -353,6 +354,8 @@ extension HTTPClient {
 
   /// One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's
   /// polling frames), or none.
+  /// With `directOnly: true` the transport refuses redirects, including on the retry after a 401. Use it for an endpoint
+  /// carrying private headers or a body that must never be forwarded. The web also omits browser credentials and the HTTP cache.
   public func send(
     _ method: HTTPMethod,
     _ path: String,
@@ -360,6 +363,7 @@ extension HTTPClient {
     json body: JSONValue? = none,
     text plain: String? = none,
     cancellation: TaskSignal? = none,
+    directOnly: Bool = false,
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
     let base = body != none
@@ -368,11 +372,11 @@ extension HTTPClient {
     let text = body.map { stringifyJSON($0, 0) } ?? plain
     let seen = self.refreshGeneration()
     let headers = try await self.authorizedHeaders(verb(method), target, base)
-    var reply = try await request(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0)
+    var reply = try await request(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0, directOnly)
     if reply.status == 401 {
       if try await self.refreshed(seen) {
         let again = try await self.authorizedHeaders(verb(method), target, base)
-        reply = try await request(verb(method), target.absoluteString, again, text, cancellation, self.timeoutSeconds * 1000.0)
+        reply = try await request(verb(method), target.absoluteString, again, text, cancellation, self.timeoutSeconds * 1000.0, directOnly)
       }
     }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
