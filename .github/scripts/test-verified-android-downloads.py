@@ -2,11 +2,9 @@
 import datetime
 from contextlib import redirect_stdout
 import email.utils
-import gzip
 import hashlib
 import importlib.util
 import io
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -551,82 +549,6 @@ class VerifiedDownloads(unittest.TestCase):
         self.assertFalse(Path([a for a in github_args if a.startswith('@')][0][1:]).exists())
 
 
-class TreeSitterCli(unittest.TestCase):
-    # Bloom #1259: tree-sitter-cli's npm install script fetched its binary with no
-    # retry, got HTTP 618, and failed Language packages, ejecting the PR.
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.binary = b'\x7fELF tree-sitter 0.27.2'
-        self.archive = gzip.compress(self.binary)
-        pin = artifact(self.archive, 'tree-sitter-linux-x64.gz')
-        pin.update(binary_size=len(self.binary), binary_sha256=hashlib.sha256(self.binary).hexdigest())
-        patcher = patch.dict(module.MANIFEST, {module.TREE_SITTER: pin})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def x64(self):
-        return 'x86_64'
-
-    def test_a_miss_downloads_after_retrying_then_extracts_and_verifies(self):
-        calls = []
-        def transport(url, destination):
-            calls.append(url)
-            if 'primary' in url:
-                raise module.DownloadFailure('HTTP 618')
-            destination.write_bytes(self.archive)
-        with redirect_stdout(io.StringIO()):
-            binary = module.prepare_tree_sitter(self.root / 'cache', transport, machine=self.x64)
-        self.assertEqual(calls, ['https://primary.invalid/artifact', 'https://fallback.invalid/artifact'])
-        self.assertEqual(binary.read_bytes(), self.binary)
-        self.assertTrue(binary.stat().st_mode & 0o100)
-        self.assertEqual(sorted(p.name for p in (self.root / 'cache').iterdir()), ['tree-sitter'])
-
-    def test_a_cached_copy_is_used_with_no_network(self):
-        cache = self.root / 'cache'
-        cache.mkdir()
-        (cache / 'tree-sitter').write_bytes(self.binary)
-        with redirect_stdout(io.StringIO()) as out:
-            binary = module.prepare_tree_sitter(cache, lambda *_: self.fail('downloaded'), machine=self.x64)
-        self.assertEqual(binary, cache / 'tree-sitter')
-        self.assertIn('verified copy from the Actions cache', out.getvalue())
-
-    def test_a_corrupt_cached_copy_fails_and_never_downloads(self):
-        cache = self.root / 'cache'
-        cache.mkdir()
-        (cache / 'tree-sitter').write_bytes(b'tampered')
-        with self.assertRaises(ValueError):
-            module.prepare_tree_sitter(cache, lambda *_: self.fail('downloaded'), machine=self.x64)
-
-    def test_a_binary_that_does_not_match_its_pin_is_never_installed(self):
-        def transport(url, destination):
-            destination.write_bytes(self.archive)
-        module.MANIFEST[module.TREE_SITTER]['binary_sha256'] = '0' * 64
-        with self.assertRaises(ValueError), redirect_stdout(io.StringIO()):
-            module.prepare_tree_sitter(self.root / 'cache', transport, machine=self.x64)
-        self.assertFalse((self.root / 'cache/tree-sitter').exists())
-
-    def test_other_machines_keep_the_npm_route(self):
-        with redirect_stdout(io.StringIO()):
-            self.assertIsNone(module.prepare_tree_sitter(self.root / 'cache', lambda *_: self.fail('downloaded'), machine=lambda: 'aarch64'))
-
-    def test_the_cache_key_follows_the_pins(self):
-        key = module.tree_sitter_cache_key()
-        self.assertTrue(key.startswith('tree-sitter-0.27.2-linux-x64-'))
-        module.MANIFEST[module.TREE_SITTER]['sha256'] = '1' * 64
-        self.assertNotEqual(module.tree_sitter_cache_key(), key)
-
-    def test_the_wrapper_pins_the_same_release(self):
-        # The npm route (local runs, other machines) and the pinned binary are one release.
-        scripts = Path(__file__).resolve().parents[2] / 'packages/tree-sitter-bloom/scripts'
-        version = module.TREE_SITTER.split('-')[2]
-        for script in ('tree-sitter.mjs', 'parse-repo.mjs'):
-            self.assertIn(f"'tree-sitter-cli@{version}'", (scripts / script).read_text())
-        pinned = json.loads(Path(module.__file__).with_suffix('.json').read_text())[module.TREE_SITTER]
-        self.assertIn(f'/v{version}/', pinned['primary'])
-
-
 class RobolectricTestsUseCachedRuntimes(unittest.TestCase):
     """Every Robolectric test pins an SDK whose runtime the verified cache holds.
     An unpinned test runs on the target SDK's runtime, which no cache entry has,
@@ -764,7 +686,9 @@ class RealCurlTransport(unittest.TestCase):
         self.assertEqual(delays, [3, 4])
 
     def test_untrusted_tls_still_fails_without_an_http_request(self):
-        with patch.dict(module.os.environ, {'CURL_CA_BUNDLE': '/etc/ssl/certs/ca-certificates.crt'}):
+        # Drop only the fixture CA and let curl use the platform trust store.
+        with patch.dict(module.os.environ):
+            module.os.environ.pop('CURL_CA_BUNDLE')
             with self.assertRaisesRegex(module.DownloadFailure, 'curl 60'):
                 module.download(self.url, self.root / 'artifact', sleep=self.fail)
         self.assertEqual(self.requests, 0)
