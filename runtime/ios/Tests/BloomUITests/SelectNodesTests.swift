@@ -7,6 +7,17 @@ import Testing
 /// BloomUI's ChartCards on iOS (the iOS apps job, 2026-12-17): a `Picker` of `Option`s (AreaChartCard's period) and a `Meter`'s
 /// `.barCorner` (BarListCard's rows), as the Swift backend writes them.
 @MainActor @Suite struct SelectNodesTests {
+  @Test func anEmptySelectionOnlyDeliversChosenOptions() {
+    var code: String?
+    let binding = bloomPickerBinding(get: { code }, set: { (value: String) in code = value })
+    _ = Picker(binding) { Option("DE", "Germany") }.placeholder("Country")
+    #expect(binding.wrappedValue == nil)
+    binding.wrappedValue = "DE"
+    #expect(code == "DE")
+    binding.wrappedValue = nil
+    #expect(code == "DE")
+  }
+
   @Test func aPickerTakesItsOptionsAsChildrenOrAsABuilder() {
     let selection = Binding.constant("a")
     let ranges = ["a", "b"]

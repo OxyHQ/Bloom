@@ -807,6 +807,27 @@ impl Emitter<'_> {
             .unwrap_or_else(|| kw(member))
     }
 
+    // A QueryKey is [JSONValue]. Swift converts literals through its literal
+    // protocols, but a view's dynamic id or numeric page needs an explicit tag.
+    pub(crate) fn query_key(&mut self, value: &Expr) -> String {
+        use bloom_lang::backend::Ty;
+        let ExprKind::List(parts) = &value.kind else { return self.arg_value(value) };
+        let items: Vec<_> = parts
+            .iter()
+            .map(|part| {
+                let text = self.expr(part);
+                match self.file.checked.types.get(&part.id) {
+                    Some(Ty::Str) => format!(".string({text})"),
+                    Some(Ty::Int) => format!(".number(Double({text}))"),
+                    Some(Ty::Float) => format!(".number({text})"),
+                    Some(Ty::Bool) => format!(".bool({text})"),
+                    _ => text,
+                }
+            })
+            .collect();
+        format!("[{}]", items.join(", "))
+    }
+
     /// The arguments of a call, labels as written: Bloom's labels are Swift's.
     pub(crate) fn args(&mut self, call: &Call) -> String {
         let doubles = self.double_params(call);
@@ -818,7 +839,16 @@ impl Emitter<'_> {
                 if a.spread {
                     self.unsupported(a.span, "a struct spread argument (`..value`)");
                 }
-                let value = self.arg_value(&a.value);
+                let key = match &call.callee.kind {
+                    ExprKind::Field(base, _) if k == 0 => {
+                        self.receiver_type(base).as_deref() == Some("QueryCache")
+                    }
+                    ExprKind::Name(n) if n == "QuerySpec" => {
+                        a.label.as_ref().is_some_and(|l| l.name == "key")
+                    }
+                    _ => false,
+                };
+                let value = if key { self.query_key(&a.value) } else { self.arg_value(&a.value) };
                 // An `Int` where the parameter is a `Double` (spec 4.2: it widens): Swift converts none but a literal itself.
                 let value = if doubles[k]
                     && !matches!(a.value.kind, ExprKind::Int(_))

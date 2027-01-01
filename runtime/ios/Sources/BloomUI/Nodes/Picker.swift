@@ -9,6 +9,15 @@
 import SwiftUI
 import Bloom
 
+/// A selection can still be empty while a picker only ever sends concrete choices.
+@MainActor
+public func bloomPickerBinding<Value>(
+  get: @escaping @MainActor () -> Value?,
+  set: @escaping @MainActor (Value) -> Void
+) -> Binding<Value?> {
+  Binding(get: get, set: { if let value = $0 { set(value) } })
+}
+
 /// What a `Picker` hands its options: where they are drawn (the pill or the list), which value is chosen and how to choose one.
 struct BloomPickerScope {
   enum Place { case pill, list }
