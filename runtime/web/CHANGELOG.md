@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.12.0
+
+### Added
+
+- `.elevator`, `.parking`, `.pets` and `.luggage` (Material's `elevator`, `local_parking`, `pets` and `luggage`, outline and filled),
+  the glyphs of a home's features and of a vacation rental.
+
 ## 3.11.1
 
 ### Fixed

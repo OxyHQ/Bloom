@@ -693,6 +693,40 @@
         }
       ],
       "unclassified": 0
+    },
+    "2.13.0": {
+      "previous": "2.12.0",
+      "changes": [
+        {
+          "file": "changes/android-toolbar-alignment.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- With `adaptiveControls`, the Android top toolbar, scroll edge and photo viewer keep the same baseline on a root screen and when pushed. The classic stack retains its inset.",
+          "approved": "the owner, 2027-01-01: align controls through navigation and viewer transitions across all adaptive layouts"
+        },
+        {
+          "file": "changes/tv-player-up-actions.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- On a TV, up on a playing video's picture now goes to the player's actions (Like first), as it already did when paused. Down is still the next video. Up is the previous video only in a player without actions; the remote's previous and next media keys still page.",
+          "approved": "the owner, 2026-12-31: every TV player reaches its actions with up while it plays, as Instagram TV does"
+        },
+        {
+          "file": "changes/tv-rail-close-motion.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `TVShell`'s rail now closes the way it opens. The names stay while it narrows and are cut by its edge, and the focused row's pill narrows with it, instead of the names disappearing before the rail moves. `TVRailItem` takes `named:` for this.",
+          "approved": "the owner, 2026-12-31: every TV rail closes as Instagram TV''s does, its rows narrowing with it and their names cut by its edge"
+        },
+        {
+          "file": "changes/tv-rail-enters-at-destination.md",
+          "package": "@oxy.so/bloom-language-compiler",
+          "existing": "changed",
+          "body": "- `TVShell`'s rail is now entered on the destination in front every time, not on the entry the focus left it on (an account entry that opened a switcher, a destination left by Back). `.focusSection(false)` is the section that does this: it enters at its `.defaultFocus()` view every time, on Android and the web.",
+          "approved": "the owner, 2027-01-01: on a TV the rail is entered on the page in front, as Instagram TV''s is"
+        }
+      ],
+      "unclassified": 0
     }
   }
 }
