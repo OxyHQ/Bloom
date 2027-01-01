@@ -2043,7 +2043,7 @@
     "layerAlignment": ["layerAlignment"],
     "timer": ["value"],
     "pageTransition": ["pageTransition"],
-    "focusSection": [],
+    "focusSection": ["value?"],
     "defaultFocus": ["value?"],
     "onMoveCommand": ["value"],
     "onPlayPauseCommand": ["value"],

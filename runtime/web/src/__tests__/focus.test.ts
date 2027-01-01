@@ -85,6 +85,26 @@ test('a section gives the focus back to the view it left, and its default the fi
   expect(document.activeElement).toBe(c);
 });
 
+test('a section that does not remember enters at its default view every time', () => {
+  const outside = button('page');
+  const [a, b, c] = [button('switch'), button('home'), button('search')];
+  const rail = draw(() => {
+    const r = document.createElement('div');
+    m$defaultFocus(b);
+    r.append(a, b, c);
+    return m$focusSection(r, false);
+  });
+  document.body.append(outside, rail);
+  outside.focus();
+  c.focus();
+  expect(document.activeElement).toBe(b);
+  a.focus();
+  outside.focus();
+  // Coming back, the default view again, not the one it left.
+  c.focus();
+  expect(document.activeElement).toBe(b);
+});
+
 test('.onMoveCommand hears the arrows while the focus is inside, and keeps them', () => {
   const moves: string[] = [];
   const inner = button('card');

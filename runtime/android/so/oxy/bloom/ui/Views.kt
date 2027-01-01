@@ -67,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2788,11 +2789,17 @@ fun Button(
     screen?.join()
     onDispose {}
   }
+  // The screen gives the focus back to it as it comes back in front, if it had it last (`ScreenFocusState.last`).
+  val again = remember { androidx.compose.ui.focus.FocusRequester() }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material)
       .then(if (keyFocus) Modifier.background(Colors.foreground, outline) else Modifier)
-      .then(Modifier.onFocusChanged { focusedState.value = it.isFocused })
+      .then(Modifier.focusRequester(again))
+      .then(Modifier.onFocusChanged {
+        focusedState.value = it.isFocused
+        if (it.isFocused) screen?.last = { runCatching { again.requestFocus() }.getOrDefault(false) }
+      })
       .then(
         Modifier.bloomNodePress(press, onLongPress, enabled = !loading && !disabled),
       )
