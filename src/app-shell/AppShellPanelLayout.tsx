@@ -577,6 +577,7 @@ export function createPanelLayoutView(
           | 'element',
         scrollRef: screenRef,
         bottomBar: panel.bottomBar,
+        bottomBarPlacement: panel.bottomBarPlacement,
         headerActions:
           reorderHandle || track.floating ? (
             <>
@@ -599,6 +600,7 @@ export function createPanelLayoutView(
         panel.headerActions,
         reorderHandle,
         panel.bottomBar,
+        panel.bottomBarPlacement,
         claimColor,
         track.floating,
       ],

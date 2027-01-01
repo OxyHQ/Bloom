@@ -97,7 +97,7 @@ export function createScreen(
         ? 'content'
         : 'auto',
     headerPlacement = 'inset',
-    bottomBarPlacement = 'inset',
+    bottomBarPlacement,
     bottomBar,
     underlay,
     bottomBarKeyboardBehavior = 'hide',
@@ -282,8 +282,17 @@ export function createScreen(
     // over the content, whose scroller pads its end clear of it, never above a
     // band the content stops short of.
     const actionOnly = primaryAction != null && bottomBar == null && host.bottomBar == null;
+    // A panel footer belongs to the panel. A route with its own bar keeps
+    // control of placement, and a non-scrolling page needs the inset.
+    const hostOverlay =
+      host.bottomBar != null &&
+      host.bottomBarPlacement === 'overlay' &&
+      bottomBar == null &&
+      scroll !== 'none';
     const bottomOverlaid =
-      (bottomBarPlacement === 'overlay' || actionOnly) && Platform.OS !== 'web';
+      Platform.OS !== 'web' &&
+      (actionOnly ||
+        (bottomBarPlacement === undefined ? hostOverlay : bottomBarPlacement === 'overlay'));
     const underBarInset = (scrollsUnderBar ? navigationEdge : 0) + contentClearance;
     const document =
       (documentScroll ??

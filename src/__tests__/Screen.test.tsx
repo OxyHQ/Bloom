@@ -11,7 +11,7 @@ import { Keyboard, Platform, View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Screen, ScreenScrollView, useScreen } from '../screen';
-import type { ScreenContextValue } from '../screen/context';
+import { ScreenHostContext, type ScreenContextValue } from '../screen/context';
 import { resolvedStyle } from './support/rendered-style';
 import { BottomEdgeProvider, useClaimBottomEdge } from '../layout/bottom-edge';
 import { AppShellRegionContext } from '../layout/app-shell-region';
@@ -433,6 +433,43 @@ it('floats its own floating action over the content, which pads its end clear of
     paddingBottom: 72 + 16,
   });
 });
+
+it.each([
+  { placement: 'overlay', own: false, padding: 0 },
+  { placement: 'inset', own: false, padding: 110 + 16 },
+  { placement: 'overlay', own: true, padding: 110 + 16 },
+] as const)(
+  'respects the panel footer placement $placement and local bar $own',
+  ({ placement, own, padding }) => {
+    const tree = render(
+      wrap(
+        <ScreenHostContext.Provider
+          value={{
+            active: true,
+            bottomBar: <View testID="promo" />,
+            bottomBarPlacement: placement,
+          }}
+        >
+          <Screen testID="screen" scroll="auto" bottomBar={own ? <View /> : undefined}>
+            <ScreenScrollView testID="scroll" />
+          </Screen>
+        </ScreenHostContext.Provider>,
+      ),
+    );
+    fireEvent(tree.getByTestId('screen-bottom'), 'layout', {
+      nativeEvent: { layout: { height: 110 } },
+    });
+    expect(tree.getAllByTestId('promo')).toHaveLength(1);
+    expect(resolvedStyle(tree.getByTestId('screen-content').props.style).paddingBottom).toBe(
+      padding,
+    );
+    if (!padding) {
+      expect(resolvedStyle(tree.getByTestId('scroll').props.contentContainerStyle)).toMatchObject({
+        paddingBottom: 110 + 16,
+      });
+    }
+  },
+);
 
 it('floats an overlay bar over an auto screen and hands its height to the scroller (native)', () => {
   const tree = render(
