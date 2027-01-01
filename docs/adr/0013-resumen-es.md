@@ -33,6 +33,14 @@ porque esas decisiones necesitan datos que la API pública no expone.
 - **En el navegador**, el head que escribió el servidor (marcado `data-bloom-head="server"`) manda en su dirección: los `.documentTitle`/`.documentMeta`…
   de lo mismo esperan. Al ir a otra dirección se retira y se aplican los de las vistas.
 
+## Portada pública incluida en la compilación
+
+Una app sin origen de documentos puede indicar `"web": { "staticDocuments": { "/": "web/home.json" } }`.
+El JSON aporta HTML público (`body`, `noscript`), datos estructurados (`structuredData`) y, opcionalmente,
+el idioma del contenido (`lang`). El Worker conserva la app y sus reglas de seguridad e indexación.
+Solo se admiten rutas fijas y contenido común a todos los lectores. Los archivos se leen al compilar
+y deben quedar dentro del paquete, fuera de `public/`. [Ejemplo](./0013-edge-documents.md#public-content-known-at-build-time-webstaticdocuments).
+
 ## Lo que no entra
 
 - Renderizar en servidor las pantallas de Bloom: el renderizador DOM aún no hidrata, y `main` tampoco pinta SSR (su primer frame solo lo ve quien no

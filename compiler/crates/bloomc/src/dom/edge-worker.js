@@ -1,4 +1,4 @@
-// The Worker of a Bloom web app (ADR 0013, docs/edge-documents.md), written by `bloom build web` into
+// The Worker of a Bloom web app (ADR 0013, docs/adr/0013-edge-documents.md), written by `bloom build web` into
 // `.bloom/dist/web-worker/index.js` with the app's settings (bloom.json's `web`) and its routes. The app keeps its own
 // `wrangler.toml` (its name, its custom domain) and points it here:
 //
@@ -130,6 +130,8 @@ const SENSITIVE_PERMISSIONS = [
 
 function createWorker(config) {
   const documents = config.documents ?? null;
+  // A fixed route's public parts come from the build. No cookies, query, document origin or edge cache.
+  const staticDocuments = new Map(config.staticDocuments ?? []);
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
   /** `web.hostRedirects`: each host answered only with a redirect to another. */
@@ -144,8 +146,11 @@ function createWorker(config) {
     }))
     .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.at - b.at);
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
-  /** `web.noindex`: the addresses whose page is kept out of search results (`noindex, follow`). */
-  const noindex = (config.noindex ?? []).map((address) => redirectRule(address, '/'));
+  /** Pages kept out of search results. The list form keeps following links. */
+  const noindex = (config.noindex?.paths ?? config.noindex ?? []).map((address) =>
+    redirectRule(address, '/'),
+  );
+  const nofollow = config.noindex?.follow === false;
   /** `web.pages`: each address answered by an HTML page of its own, and its inline scripts' hashes once they are read. */
   const pages = (config.pages ?? []).map(([address, html]) => ({
     matches: redirectRule(address, '/'),
@@ -298,16 +303,28 @@ function createWorker(config) {
       url.pathname,
     );
     const status = routed(url.pathname) ? 200 : 404;
-    const kept = noindex.some((rule) => rule(url.pathname) !== null);
-    const appHeaders = (code) => ({
-      'cache-control': 'no-cache',
-      ...(code === 404
-        ? { 'x-robots-tag': 'noindex' }
-        : kept
-          ? { 'x-robots-tag': 'noindex, follow' }
-          : {}),
-    });
-    if (!documents) return htmlPage(shell, status, appHeaders(status));
+    const path = nofollow ? decodedPath(url.pathname) : url.pathname;
+    const kept = noindex.some(
+      (rule) => rule(path) !== null || (path !== url.pathname && rule(url.pathname) !== null),
+    );
+    const appHeaders = (code) => {
+      const headers = { 'cache-control': 'no-cache' };
+      if (code === 404 || kept) {
+        headers['x-robots-tag'] = nofollow
+          ? 'noindex, nofollow'
+          : code === 404
+            ? 'noindex'
+            : 'noindex, follow';
+      }
+      return headers;
+    };
+    if (!documents) {
+      const parts =
+        status === 200 && staticDocuments.size
+          ? staticDocuments.get(decodedPath(url.pathname).replace(/\/$/, '') || '/')
+          : null;
+      return htmlPage(parts ? staticPage(shell, parts) : shell, status, appHeaders(status));
+    }
 
     const found = await documentOf(request, url, ctx, env);
     if (found.kind === 'relay') return found.response;
@@ -666,6 +683,25 @@ function relayHeaders(response) {
     headers.delete(name);
   }
   return headers;
+}
+
+/** A document from the build keeps the shell's metadata. A JSON-LD string cannot end its script element. */
+function staticPage(shell, parts) {
+  let html = merge(shell, parts);
+  // Without JavaScript the empty mount has a minimum height of one viewport. Leave that space
+  // to the document, including a noscript fallback that follows the mount in the shell.
+  if (parts.body || parts.noscript) {
+    html = beforeHeadClose(
+      html,
+      '<noscript><style>#root:empty{display:none!important}</style></noscript>',
+    );
+  }
+  if (!parts.structuredData) return html;
+  const data = JSON.stringify(parts.structuredData).replace(/</g, '\\u003c');
+  return beforeHeadClose(
+    html,
+    `<script data-bloom-head="server" type="application/ld+json">${data}</script>`,
+  );
 }
 
 /** The page with `head`, `body`, `noscript` and `lang` of the origin's document in it. */
