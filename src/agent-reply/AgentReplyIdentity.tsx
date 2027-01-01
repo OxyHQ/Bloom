@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import Animated, {
@@ -87,20 +88,23 @@ export function AgentReplyIdentity({
       height: 20 + 12 * progress.value,
       opacity: avatarHidden ? 0 : 1,
     }),
-    [progress, avatarHidden],
+    IS_WEB ? [progress, avatarHidden] : undefined,
   );
   const art = useAnimatedStyle(
     () => ({ transform: [{ scale: 0.625 + 0.375 * progress.value }] }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const nameStyle = useAnimatedStyle(
     () => ({
       opacity: 1 - progress.value,
       transform: [{ translateX: 4 * progress.value }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
-  const status = useAnimatedStyle(() => ({ opacity: progress.value }), [progress]);
+  const status = useAnimatedStyle(
+    () => ({ opacity: progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   // While it thinks with a reasoning to show, pressing the row folds and unfolds it.
   const folds = thinking && reasoning != null;
   const [open, setOpen] = useState(true);

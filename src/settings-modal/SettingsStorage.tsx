@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -142,14 +143,14 @@ function AnimatedRow({
         progress.value >= 1 || measured.value === 0 ? 'auto' : progress.value * measured.value,
       overflow: 'hidden',
     }),
-    [progress, measured],
+    IS_WEB ? [progress, measured] : undefined,
   );
   const inner = useAnimatedStyle(
     () => ({
       opacity: opacity.value,
       transform: [{ translateY: -(1 - progress.value) * measured.value }],
     }),
-    [progress, opacity, measured],
+    IS_WEB ? [progress, opacity, measured] : undefined,
   );
   return (
     <Animated.View style={outer} pointerEvents={phase === 'exiting' ? 'none' : 'auto'}>

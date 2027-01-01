@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -45,7 +46,10 @@ export function AgentReply({ children, identity, actions, style }: AgentReplyPro
   useEffect(() => {
     opacity.value = withTiming(show ? 1 : 0, { duration: reduced ? 0 : 150 });
   }, [show, reduced, opacity]);
-  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+  const animated = useAnimatedStyle(
+    () => ({ opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
   return (
     <View
       {...replyHook}

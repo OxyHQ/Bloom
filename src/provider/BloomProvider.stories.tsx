@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -140,7 +141,10 @@ function MinimizeReadout() {
   // `progress` is listed as a dependency deliberately: without the worklets
   // babel plugin — which is what every Oxy web app ships — a mapper re-runs on
   // its DEPS, not on the shared values it reads.
-  const style = useAnimatedStyle(() => ({ width: 40 + progress.value * 140 }), [progress]);
+  const style = useAnimatedStyle(
+    () => ({ width: 40 + progress.value * 140 }),
+    IS_WEB ? [progress] : undefined,
+  );
   return (
     <Animated.View
       style={[{ height: 14, borderRadius: 7, backgroundColor: colors.primary }, style]}

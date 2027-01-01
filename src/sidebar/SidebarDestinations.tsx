@@ -100,16 +100,19 @@ export const SidebarDestinations = memo(function SidebarDestinations({
     }
   }, [place, items, selected, reduced]);
 
-  const placement = useAnimatedStyle(() => {
-    const inset = expandedInset + (collapsedInset - expandedInset) * progress.value;
-    if (IS_WEB) return { left: inset, right: inset };
-    return {
-      left: inset,
-      right: inset,
-      height: highlight.value.height,
-      transform: [{ translateY: highlight.value.y }],
-    };
-  }, [expandedInset, collapsedInset, progress, highlight]);
+  const placement = useAnimatedStyle(
+    () => {
+      const inset = expandedInset + (collapsedInset - expandedInset) * progress.value;
+      if (IS_WEB) return { left: inset, right: inset };
+      return {
+        left: inset,
+        right: inset,
+        height: highlight.value.height,
+        transform: [{ translateY: highlight.value.y }],
+      };
+    },
+    IS_WEB ? [expandedInset, collapsedInset, progress, highlight] : undefined,
+  );
 
   return (
     <>

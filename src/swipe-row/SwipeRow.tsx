@@ -319,15 +319,15 @@ export function SwipeRow({
 
   const rowStyle = useAnimatedStyle(
     () => ({ transform: [{ translateX: translateX.value }] }),
-    [translateX],
+    IS_WEB ? [translateX] : undefined,
   );
   const leftPaneStyle = useAnimatedStyle(
     () => ({ width: Math.max(0, translateX.value) }),
-    [translateX],
+    IS_WEB ? [translateX] : undefined,
   );
   const rightPaneStyle = useAnimatedStyle(
     () => ({ width: Math.max(0, -translateX.value) }),
-    [translateX],
+    IS_WEB ? [translateX] : undefined,
   );
 
   // The buttons keep their full width and are CLIPPED by the growing pane, so

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useMemo, useState } from 'react';
 import {
   useAnimatedStyle,
@@ -63,7 +64,10 @@ export function useDerivedMotionValue(
   // The inputs are the value's for its life: one array, so the worklet is made once.
   const same = useSameItems(inputs);
   const shared = useMemo(() => same.map((input) => input.shared), [same]);
-  const derived = useDerivedValue(() => derive(...readAll(shared)), [shared, derive]);
+  const derived = useDerivedValue(
+    () => derive(...readAll(shared)),
+    IS_WEB ? [shared, derive] : undefined,
+  );
   return useState<MotionValue>(() => ({
     kind: 'motion-value',
     shared: derived as SharedValue<number>,
@@ -198,6 +202,6 @@ export function useMotionStyle(bindings: MotionBindings): MotionStyleProps {
       lists: bound.map((i) => lists[i] as Bound[]),
     };
   }, [items]);
-  const style = useAnimatedStyle(() => boundStyle(keys, lists), [keys, lists]);
+  const style = useAnimatedStyle(() => boundStyle(keys, lists), IS_WEB ? [keys, lists] : undefined);
   return { style };
 }

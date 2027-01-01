@@ -233,10 +233,13 @@ function TabBarBody({
     activeIndex >= 0 &&
     activeIndex < tabCount;
   const reducedMotion = usePrefersReducedMotion();
-  const foldedProgress = useDerivedValue(() => {
-    const amount = reducedMotion ? Number(sourceProgress.value > 0.01) : sourceProgress.value;
-    return Math.min(1, Math.max(0, amount / DOCK_NAVIGATION_PHASE));
-  }, [reducedMotion, sourceProgress]);
+  const foldedProgress = useDerivedValue(
+    () => {
+      const amount = reducedMotion ? Number(sourceProgress.value > 0.01) : sourceProgress.value;
+      return Math.min(1, Math.max(0, amount / DOCK_NAVIGATION_PHASE));
+    },
+    IS_WEB ? [reducedMotion, sourceProgress] : undefined,
+  );
   const progress = collapseActive ? foldedProgress : sourceProgress;
   const expand = useCallback(() => {
     setMinimized(minimized, 0);
@@ -281,7 +284,7 @@ function TabBarBody({
       if (!IS_WEB || before === null || now === before) return;
       runOnJS(setHighlightPresent)(now > before);
     },
-    [highlightOpacity, setHighlightPresent],
+    IS_WEB ? [highlightOpacity, setHighlightPresent] : undefined,
   );
   const isDragging = useSharedValue(false);
   const lastTicked = useSharedValue(-1);
@@ -388,7 +391,7 @@ function TabBarBody({
       if (isDragging.value) return;
       slideIndex.value = value;
     },
-    [source, driven, isDragging, slideIndex],
+    IS_WEB ? [source, driven, isDragging, slideIndex] : undefined,
   );
 
   useEffect(() => {
@@ -578,75 +581,91 @@ function TabBarBody({
   // The bar's material: the native lens behind the items where the device has it, else the shared
   // surface. The bar floats over the content, so the window draws its lens.
   const lensFrame = useLensFrame(true, BAR_LENS_HOST);
-  const barStyle = useAnimatedStyle(() => {
-    const height = interpolate(
-      progress.value,
-      [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
-      Extrapolation.CLAMP,
-    );
-    // Revolut-style: the pill shrinks in both dimensions.
-    //
-    // Written as the two long-form margins, NEVER as `marginHorizontal`.
-    // Reanimated's web path hands a mapper's result to react-native-web's
-    // `createReactDOMStyle`, whose `STYLE_SHORT_FORM_EXPANSIONS` map covers
-    // `marginInline` but NOT React Native's `marginHorizontal` (verified absent
-    // from the whole file in RNW 0.21.2). An unexpanded shorthand is written
-    // straight onto the DOM node as `style.marginHorizontal`, which is not a CSS
-    // property, so the browser drops it silently: the bar keeps its full width
-    // while `highlightStyle` still subtracts `MINIMIZED_INSET` from `barWidth`,
-    // leaving the highlight narrower than the tab it sits under. Static styles
-    // are unaffected — they take RNW's own StyleSheet path, which does handle
-    // the shorthand — so this only bites inside a mapper.
-    const inset = interpolate(progress.value, [0, 1], [0, minimizeInset], Extrapolation.CLAMP);
-    return { height, marginLeft: inset, marginRight: inset };
-  }, [progress, minimizeInset]);
+  const barStyle = useAnimatedStyle(
+    () => {
+      const height = interpolate(
+        progress.value,
+        [0, 1],
+        [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+        Extrapolation.CLAMP,
+      );
+      // Revolut-style: the pill shrinks in both dimensions.
+      //
+      // Written as the two long-form margins, NEVER as `marginHorizontal`.
+      // Reanimated's web path hands a mapper's result to react-native-web's
+      // `createReactDOMStyle`, whose `STYLE_SHORT_FORM_EXPANSIONS` map covers
+      // `marginInline` but NOT React Native's `marginHorizontal` (verified absent
+      // from the whole file in RNW 0.21.2). An unexpanded shorthand is written
+      // straight onto the DOM node as `style.marginHorizontal`, which is not a CSS
+      // property, so the browser drops it silently: the bar keeps its full width
+      // while `highlightStyle` still subtracts `MINIMIZED_INSET` from `barWidth`,
+      // leaving the highlight narrower than the tab it sits under. Static styles
+      // are unaffected — they take RNW's own StyleSheet path, which does handle
+      // the shorthand — so this only bites inside a mapper.
+      const inset = interpolate(progress.value, [0, 1], [0, minimizeInset], Extrapolation.CLAMP);
+      return { height, marginLeft: inset, marginRight: inset };
+    },
+    IS_WEB ? [progress, minimizeInset] : undefined,
+  );
 
   // The capsule shape lives on the surface itself; clipping it with a parent
   // mask would also clip its shadow and rim.
-  const shapeStyle = useAnimatedStyle(() => {
-    const height = interpolate(
-      progress.value,
-      [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
-      Extrapolation.CLAMP,
-    );
-    return { borderRadius: height / 2 };
-  }, [progress, minimizeInset]);
+  const shapeStyle = useAnimatedStyle(
+    () => {
+      const height = interpolate(
+        progress.value,
+        [0, 1],
+        [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+        Extrapolation.CLAMP,
+      );
+      return { borderRadius: height / 2 };
+    },
+    IS_WEB ? [progress, minimizeInset] : undefined,
+  );
 
   // One shared highlight that slides between tabs (transform-only → GPU). All
   // geometry derives from shared values, never from layout callbacks.
-  const highlightStyle = useAnimatedStyle(() => {
-    const barHeight = interpolate(
-      progress.value,
-      [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
-      Extrapolation.CLAMP,
-    );
-    const height = interpolate(
-      progress.value,
-      [0, 1],
-      [HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
-      Extrapolation.CLAMP,
-    );
-    const sideInset = interpolate(progress.value, [0, 1], [0, minimizeInset], Extrapolation.CLAMP);
-    // Same `barOuterWidth` the scrub worklet resolves an index from — see the
-    // note where it is computed.
-    const barWidth = barOuterWidth - sideInset * 2;
-    const itemWidth = (barWidth - ROW_PAD_H * 2) / tabCount;
-    return {
-      height,
-      width: itemWidth,
-      borderRadius: height / 2,
-      top: (barHeight - height) / 2,
-      // With no selection there is nothing to highlight, and the capsule has to
-      // stop being drawn: `slideIndex` is a position in tab units, so an
-      // out-of-range one is a real place — one item-width to the LEFT of the
-      // first tab, i.e. half outside the pill — not an absence.
-      opacity: IS_WEB ? 1 : highlightOpacity.value,
-      transform: [{ translateX: dir * (ROW_PAD_H + itemWidth * slideIndex.value) }],
-    };
-  }, [progress, slideIndex, highlightOpacity, barOuterWidth, tabCount, minimizeInset, dir]);
+  const highlightStyle = useAnimatedStyle(
+    () => {
+      const barHeight = interpolate(
+        progress.value,
+        [0, 1],
+        [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+        Extrapolation.CLAMP,
+      );
+      const height = interpolate(
+        progress.value,
+        [0, 1],
+        [HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
+        Extrapolation.CLAMP,
+      );
+      const sideInset = interpolate(
+        progress.value,
+        [0, 1],
+        [0, minimizeInset],
+        Extrapolation.CLAMP,
+      );
+      // Same `barOuterWidth` the scrub worklet resolves an index from — see the
+      // note where it is computed.
+      const barWidth = barOuterWidth - sideInset * 2;
+      const itemWidth = (barWidth - ROW_PAD_H * 2) / tabCount;
+      return {
+        height,
+        width: itemWidth,
+        borderRadius: height / 2,
+        top: (barHeight - height) / 2,
+        // With no selection there is nothing to highlight, and the capsule has to
+        // stop being drawn: `slideIndex` is a position in tab units, so an
+        // out-of-range one is a real place — one item-width to the LEFT of the
+        // first tab, i.e. half outside the pill — not an absence.
+        opacity: IS_WEB ? 1 : highlightOpacity.value,
+        transform: [{ translateX: dir * (ROW_PAD_H + itemWidth * slideIndex.value) }],
+      };
+    },
+    IS_WEB
+      ? [progress, slideIndex, highlightOpacity, barOuterWidth, tabCount, minimizeInset, dir]
+      : undefined,
+  );
 
   // Flex owns the folding highlight just as it owns the destination cells.
   // No measured positions or React render is needed during the motion.
@@ -654,7 +673,7 @@ function TabBarBody({
     () => ({
       flexGrow: Math.max(0, activeIndex ?? 0) * (1 - Math.min(1, Math.max(0, progress.value))),
     }),
-    [activeIndex, progress],
+    IS_WEB ? [activeIndex, progress] : undefined,
   );
   const trailingFoldStyle = useAnimatedStyle(
     () => ({
@@ -662,14 +681,14 @@ function TabBarBody({
         Math.max(0, tabCount - (activeIndex ?? 0) - 1) *
         (1 - Math.min(1, Math.max(0, progress.value))),
     }),
-    [activeIndex, tabCount, progress],
+    IS_WEB ? [activeIndex, tabCount, progress] : undefined,
   );
   const foldingRowStyle = useAnimatedStyle(
     () => ({
       paddingLeft: ROW_PAD_H * (1 - Math.min(1, Math.max(0, progress.value))),
       paddingRight: ROW_PAD_H * (1 - Math.min(1, Math.max(0, progress.value))),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const foldingHighlightStyle = useAnimatedStyle(
     () => ({
@@ -680,7 +699,7 @@ function TabBarBody({
         Extrapolation.CLAMP,
       ),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   // Shared with `useTabBarFootprint`, so a consumer accounting for the bar in
@@ -918,7 +937,7 @@ function TabBarButtonBody({
     (next, previous) => {
       if (next !== previous) runOnJS(setFolded)(next);
     },
-    [collapseActive, focused, progress, setFolded],
+    IS_WEB ? [collapseActive, focused, progress, setFolded] : undefined,
   );
   useEffect(() => {
     if (!IS_WEB || !buttonRef.current) return;
@@ -930,10 +949,13 @@ function TabBarButtonBody({
         ?.focus();
     button.inert = folded;
   }, [folded]);
-  const foldStyle = useAnimatedStyle(() => {
-    const amount = collapseActive && !focused ? Math.min(1, Math.max(0, progress.value)) : 0;
-    return { flexGrow: 1 - amount, opacity: 1 - amount };
-  }, [collapseActive, focused, progress]);
+  const foldStyle = useAnimatedStyle(
+    () => {
+      const amount = collapseActive && !focused ? Math.min(1, Math.max(0, progress.value)) : 0;
+      return { flexGrow: 1 - amount, opacity: 1 - amount };
+    },
+    IS_WEB ? [collapseActive, focused, progress] : undefined,
+  );
 
   // FOCUS-DRIVEN path only. Covers programmatic navigation too (deep links,
   // back gestures) — the trigger re-renders focused and the highlight follows.
@@ -959,29 +981,35 @@ function TabBarButtonBody({
   // fully tinted, which is the same bug as a stray capsule wearing a different
   // hat — a tab that looks selected while nothing is.
   // (Deps: see the CRITICAL note in `TabBarBody`.)
-  const activeGlyphStyle = useAnimatedStyle(() => {
-    if (!slideIndex || !highlightOpacity) return { opacity: focused ? 1 : 0 };
-    const proximity = 1 - Math.min(Math.abs(slideIndex.value - index), 1);
-    return { opacity: highlightOpacity.value * proximity };
-  }, [slideIndex, highlightOpacity, index, focused]);
+  const activeGlyphStyle = useAnimatedStyle(
+    () => {
+      if (!slideIndex || !highlightOpacity) return { opacity: focused ? 1 : 0 };
+      const proximity = 1 - Math.min(Math.abs(slideIndex.value - index), 1);
+      return { opacity: highlightOpacity.value * proximity };
+    },
+    IS_WEB ? [slideIndex, highlightOpacity, index, focused] : undefined,
+  );
 
-  const labelStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(progress.value, [0, 0.4], [1, 0], Extrapolation.CLAMP);
-    if (!slideIndex || !highlightOpacity) {
-      return { opacity, color: focused ? theme.activeTint : theme.inactiveTint };
-    }
-    // Same quantity as the glyph crossfade above, so a label can never disagree
-    // with the icon it sits under.
-    const proximity = 1 - Math.min(Math.abs(slideIndex.value - index), 1);
-    return {
-      opacity,
-      color: interpolateColor(
-        highlightOpacity.value * proximity,
-        [0, 1],
-        [theme.inactiveTint, theme.activeTint],
-      ),
-    };
-  }, [progress, slideIndex, highlightOpacity, index, focused, theme]);
+  const labelStyle = useAnimatedStyle(
+    () => {
+      const opacity = interpolate(progress.value, [0, 0.4], [1, 0], Extrapolation.CLAMP);
+      if (!slideIndex || !highlightOpacity) {
+        return { opacity, color: focused ? theme.activeTint : theme.inactiveTint };
+      }
+      // Same quantity as the glyph crossfade above, so a label can never disagree
+      // with the icon it sits under.
+      const proximity = 1 - Math.min(Math.abs(slideIndex.value - index), 1);
+      return {
+        opacity,
+        color: interpolateColor(
+          highlightOpacity.value * proximity,
+          [0, 1],
+          [theme.inactiveTint, theme.activeTint],
+        ),
+      };
+    },
+    IS_WEB ? [progress, slideIndex, highlightOpacity, index, focused, theme] : undefined,
+  );
 
   // Height is animated EXPLICITLY (not derived from children) so the icon stays
   // perfectly centered every frame — layout-driven sizing lags a frame behind
@@ -1002,7 +1030,7 @@ function TabBarButtonBody({
         Extrapolation.CLAMP,
       ),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   return (

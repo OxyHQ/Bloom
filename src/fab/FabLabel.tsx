@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { useEffect } from 'react';
 import { View, type StyleProp, type TextStyle } from 'react-native';
 import Animated, {
@@ -49,7 +50,7 @@ export function FabLabel({
             : UNSET,
       opacity: 1 - progress.value,
     }),
-    [naturalWidth, progress],
+    IS_WEB ? [naturalWidth, progress] : undefined,
   );
   return (
     <Animated.View

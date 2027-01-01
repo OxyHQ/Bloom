@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { forwardRef, useCallback, useImperativeHandle } from 'react';
 import Animated, {
   Easing,
@@ -55,13 +56,13 @@ export const AnimatedCheck = forwardRef<AnimatedCheckRef, AnimatedCheckProps>(
       () => ({
         strokeDashoffset: CIRCLE_LENGTH - circleProgress.value * CIRCLE_LENGTH,
       }),
-      [circleProgress],
+      IS_WEB ? [circleProgress] : undefined,
     );
     const checkAnimatedProps = useAnimatedProps(
       () => ({
         strokeDashoffset: CHECK_LENGTH - CHECK_LENGTH * checkProgress.value,
       }),
-      [checkProgress],
+      IS_WEB ? [checkProgress] : undefined,
     );
 
     const play = useCallback(() => {

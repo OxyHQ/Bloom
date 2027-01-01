@@ -81,7 +81,10 @@ export function createVoiceRecorder({
       );
       return () => cancelAnimation(opacity);
     }, [active, reducedMotion, opacity]);
-    const animated = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+    const animated = useAnimatedStyle(
+      () => ({ opacity: opacity.value }),
+      IS_WEB ? [opacity] : undefined,
+    );
 
     const base = { width: 8, height: 8, borderRadius: 4, backgroundColor: color };
     if (IS_WEB) {

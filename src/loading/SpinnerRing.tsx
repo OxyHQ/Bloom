@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -37,7 +38,7 @@ export function SpinnerRing({
 
   const animated = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
 
   const stroke = strokeWidth ?? Math.max(2, Math.round(size / 10));

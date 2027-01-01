@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import { useMemo } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
@@ -66,11 +67,11 @@ export const SpinnerIcon: React.FC<SpinnerIconProps> = ({
   // freeze at frame 1. Native (plugin present) auto-tracks and ignores the deps.
   const rotateStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   const pathProps = useAnimatedProps(
     () => ({ d: morphPathD(flat, frameCount, phase.value) }),
-    [phase, flat, frameCount],
+    IS_WEB ? [phase, flat, frameCount] : undefined,
   );
 
   const canvas = size * CANVAS_RATIO;

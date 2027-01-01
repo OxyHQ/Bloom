@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { WindowSafeAreaInsetsContext, NO_CONSUMED_SAFE_AREA } from '../layout/safe-area-ownership';
 import { Portal } from '../portal';
@@ -750,15 +751,18 @@ function SideSheet({
   }, [onDismissAttempt, onHeaderDismiss]);
 
   const hiddenSign = edge === 'left' ? -1 : 1;
-  const panelAnimatedStyle = useAnimatedStyle(() => {
-    const hidden = 1 - progress.value;
-    return {
-      opacity: presentation === 'custom' ? 1 : progress.value,
-      transform: [
-        { translateX: presentation === 'custom' ? 0 : hidden * travel.value * hiddenSign },
-      ],
-    };
-  }, [hiddenSign, progress, travel, presentation]);
+  const panelAnimatedStyle = useAnimatedStyle(
+    () => {
+      const hidden = 1 - progress.value;
+      return {
+        opacity: presentation === 'custom' ? 1 : progress.value,
+        transform: [
+          { translateX: presentation === 'custom' ? 0 : hidden * travel.value * hiddenSign },
+        ],
+      };
+    },
+    IS_WEB ? [hiddenSign, progress, travel, presentation] : undefined,
+  );
 
   const measurePanel = useCallback(
     (e: { nativeEvent: { layout: { width: number } } }) => {

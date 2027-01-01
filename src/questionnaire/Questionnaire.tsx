@@ -638,7 +638,10 @@ function StepPill({
       ? target
       : withTiming(target, { duration: PILL_HOVER_MS, easing: Easing.bezier(0, 0, 0.2, 1) });
   }, [hovered, selected, reducedMotion, hover]);
-  const hoverStyle = useAnimatedStyle(() => ({ opacity: hover.value }), [hover]);
+  const hoverStyle = useAnimatedStyle(
+    () => ({ opacity: hover.value }),
+    IS_WEB ? [hover] : undefined,
+  );
 
   return (
     <Pressable
@@ -746,7 +749,7 @@ function StepPills({
       height: h.value,
       transform: [{ translateX: x.value }, { translateY: y.value }],
     }),
-    [x, y, w, h],
+    IS_WEB ? [x, y, w, h] : undefined,
   );
 
   return (
@@ -849,14 +852,17 @@ function SlidingPanel({
     // Runs once per mount: a panel animates exactly one transition.
   }, []);
 
-  const animatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    const visible = role === 'enter' ? p : 1 - p;
-    const offset = role === 'enter' ? (1 - p) * SLIDE * direction : -p * SLIDE * direction;
-    const style: Record<string, unknown> = { transform: [{ translateX: offset }] };
-    if (!IS_WEB) style.opacity = visible;
-    return style;
-  }, [progress, role, direction]);
+  const animatedStyle = useAnimatedStyle(
+    () => {
+      const p = progress.value;
+      const visible = role === 'enter' ? p : 1 - p;
+      const offset = role === 'enter' ? (1 - p) * SLIDE * direction : -p * SLIDE * direction;
+      const style: Record<string, unknown> = { transform: [{ translateX: offset }] };
+      if (!IS_WEB) style.opacity = visible;
+      return style;
+    },
+    IS_WEB ? [progress, role, direction] : undefined,
+  );
   // A panel holds material controls, so on the web it only slides: its fade and
   // un-blur run through its presence, never an opacity or filter above them.
   const entered = useEnteredPresence(true);
@@ -1018,7 +1024,7 @@ function QuestionnaireComponent({
   );
   const viewportStyle = useAnimatedStyle(
     () => ({ height: height.value < 0 ? UNSET : height.value }),
-    [height],
+    IS_WEB ? [height] : undefined,
   );
 
   // When the picked row unmounts with the old question, focus would fall to

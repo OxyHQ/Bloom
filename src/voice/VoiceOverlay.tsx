@@ -104,7 +104,10 @@ export function VoiceOverlay({
       },
     );
   }, [open, mounted, reducedMotion, progress, unmount]);
-  const fade = useAnimatedStyle(() => ({ opacity: progress.value }), [progress]);
+  const fade = useAnimatedStyle(
+    () => ({ opacity: progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
 
   const close = useCallback(() => setOpen(false), [setOpen]);
 

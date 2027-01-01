@@ -75,7 +75,8 @@ function sourceFiles(dir: string): string[] {
  * `[0, 1], …, []` too, so even an empty array read as declared.
  */
 function trailingDeps(text: string): { index: number; text: string } | null {
-  const trimmed = text.replace(/[\s,]+$/, '');
+  // The dependency guard checks the conditional, here inspect its web array.
+  const trimmed = text.replace(/[\s,]+$/, '').replace(/\s*:\s*undefined$/, '');
   if (!trimmed.endsWith(']')) return null;
   let depth = 0;
   for (let i = trimmed.length - 1; i >= 0; i -= 1) {

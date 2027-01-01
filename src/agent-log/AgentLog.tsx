@@ -124,26 +124,29 @@ function AgentLogRevealComponent({
     [measured],
   );
 
-  const animatedStyle = useAnimatedStyle((): WebCssStyle => {
-    const { liftPx, blurPx, fadePx } = AGENT_LOG_UNIT_MOTION;
-    const base: WebCssStyle = {
-      opacity: reveal.value,
-      transform: [{ translateY: liftPx * (1 - reveal.value) }],
-      height: grow.value >= 1 ? 'auto' : grow.value * measured.value,
-    };
-    if (!IS_WEB) return base;
-    // Settled: drop the mask and blur outright (written as `none`, not omitted —
-    // reanimated's web path never clears a key a later frame leaves out).
-    if (fade.value >= 1)
-      return { ...base, filter: 'none', maskImage: 'none', WebkitMaskImage: 'none' };
-    const mask = revealMask(fadePx * (1 - fade.value));
-    return {
-      ...base,
-      filter: `blur(${blurPx * (1 - reveal.value)}px)`,
-      maskImage: mask,
-      WebkitMaskImage: mask,
-    };
-  }, [reveal, grow, fade, measured]);
+  const animatedStyle = useAnimatedStyle(
+    (): WebCssStyle => {
+      const { liftPx, blurPx, fadePx } = AGENT_LOG_UNIT_MOTION;
+      const base: WebCssStyle = {
+        opacity: reveal.value,
+        transform: [{ translateY: liftPx * (1 - reveal.value) }],
+        height: grow.value >= 1 ? 'auto' : grow.value * measured.value,
+      };
+      if (!IS_WEB) return base;
+      // Settled: drop the mask and blur outright (written as `none`, not omitted —
+      // reanimated's web path never clears a key a later frame leaves out).
+      if (fade.value >= 1)
+        return { ...base, filter: 'none', maskImage: 'none', WebkitMaskImage: 'none' };
+      const mask = revealMask(fadePx * (1 - fade.value));
+      return {
+        ...base,
+        filter: `blur(${blurPx * (1 - reveal.value)}px)`,
+        maskImage: mask,
+        WebkitMaskImage: mask,
+      };
+    },
+    IS_WEB ? [reveal, grow, fade, measured] : undefined,
+  );
 
   return (
     <Animated.View
@@ -219,9 +222,12 @@ function AgentLogRowConnectorComponent({
 
   const branchProps = useAnimatedProps(
     () => ({ strokeDashoffset: BRANCH_LENGTH * (1 - draw.value) }),
-    [draw],
+    IS_WEB ? [draw] : undefined,
   );
-  const trunkStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: trunk.value }] }), [trunk]);
+  const trunkStyle = useAnimatedStyle(
+    () => ({ transform: [{ scaleY: trunk.value }] }),
+    IS_WEB ? [trunk] : undefined,
+  );
 
   return (
     <View
@@ -296,7 +302,10 @@ function AgentLogGuideBridgeComponent({
     if (!animate) return;
     scale.value = withTiming(1, { duration: TAIL_MS, easing: Easing.linear });
   }, []);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: scale.value }] }), [scale]);
+  const animatedStyle = useAnimatedStyle(
+    () => ({ transform: [{ scaleY: scale.value }] }),
+    IS_WEB ? [scale] : undefined,
+  );
 
   return (
     <Animated.View

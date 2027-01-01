@@ -104,7 +104,7 @@ export function createChatComposer({
     // buttons follow its presence. Native fades the layer.
     const animated = useAnimatedStyle(
       () => (IS_WEB ? {} : { opacity: progress.value }),
-      [progress],
+      IS_WEB ? [progress] : undefined,
     );
     const [node, setNode] = useState<ComponentRef<typeof View> | null>(null);
     const presenceMs = reducedMotion ? 0 : SWAP_MS;

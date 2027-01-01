@@ -5,6 +5,7 @@
  * only what forks, and binds it. The `spinner` and `inline` variants, the size
  * table and the stylesheet are identical on both platforms.
  */
+import { IS_WEB } from '../styles/platform';
 import React, { useEffect } from 'react';
 import Animated, {
   Easing,
@@ -64,7 +65,7 @@ const TopLoading: React.FC<TopLoadingProps> = ({
     () => ({
       height: height.value,
     }),
-    [height],
+    IS_WEB ? [height] : undefined,
   );
 
   const innerAnimated = useAnimatedStyle(
@@ -72,7 +73,7 @@ const TopLoading: React.FC<TopLoadingProps> = ({
       opacity: opacity.value,
       transform: [{ translateY: translateY.value }],
     }),
-    [opacity, translateY],
+    IS_WEB ? [opacity, translateY] : undefined,
   );
 
   return (

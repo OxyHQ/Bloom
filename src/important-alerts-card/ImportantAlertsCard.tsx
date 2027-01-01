@@ -141,7 +141,10 @@ function TopFade({ color, visible }: { color: string; visible: boolean }) {
       : withTiming(target, { duration: FADE_MS, easing: EASE_OUT });
   }, [visible, reducedMotion, opacity]);
 
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+  const animatedStyle = useAnimatedStyle(
+    () => ({ opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
 
   return (
     <Animated.View pointerEvents="none" aria-hidden style={[styles.fade, animatedStyle]}>

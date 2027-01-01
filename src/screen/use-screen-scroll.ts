@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { animateMotion } from '../motion/recipes';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useCallback, useEffect, useId, useMemo } from 'react';
@@ -139,18 +140,20 @@ export function useScreenScroll({
         }
       },
     },
-    [
-      screen,
-      metrics,
-      active,
-      id,
-      previousY,
-      reducedMotion,
-      hasRestoration,
-      record,
-      restoring,
-      recordedY,
-    ],
+    IS_WEB
+      ? [
+          screen,
+          metrics,
+          active,
+          id,
+          previousY,
+          reducedMotion,
+          hasRestoration,
+          record,
+          restoring,
+          recordedY,
+        ]
+      : undefined,
   );
   const onScroll = useComposedEventHandler([ownHandler, active ? handler : null]);
   return {

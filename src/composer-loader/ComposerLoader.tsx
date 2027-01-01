@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { ComposerLoaderPaintContext, ComposerLoaderRadiusContext } from './context';
 import { Surface } from '../surface';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -78,7 +79,7 @@ const LoaderStroke = memo(function LoaderStroke({
   const { phase } = stroke;
   const animatedProps = useAnimatedProps(
     () => ({ strokeDashoffset: dashOffsetAt(time.value, phase, speed, reverse) * unit }),
-    [time, phase, speed, reverse, unit],
+    IS_WEB ? [time, phase, speed, reverse, unit] : undefined,
   );
   return (
     <AnimatedRect
@@ -206,7 +207,7 @@ function ComposerLoaderComponent({
         : 0
       : withTiming(showLight ? 1 : 0, { duration: COMPOSER_LOADER_FADE_MS, easing: EASE });
   }, [showLight, animate, fade]);
-  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }), [fade]);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }), IS_WEB ? [fade] : undefined);
 
   const [c0, c1, c2, c3] = colors ?? resolveComposerLoaderColors(theme);
   const cornerRadius = cornerRadiusProp ?? PILL_RADIUS;

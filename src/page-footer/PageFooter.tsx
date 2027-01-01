@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useContext, useEffect, useId, useInsertionEffect, useState } from 'react';
 import {
   Platform,
@@ -68,7 +69,7 @@ function PageFooterComponent({
     () => ({
       opacity: scrim === 'auto' ? Math.min(1, remainingScrollDistance(metrics) / threshold) : 1,
     }),
-    [metrics, scrim, threshold],
+    IS_WEB ? [metrics, scrim, threshold] : undefined,
   );
   const fill = useSurfaceFill() ?? theme.colors.background;
   const occupied = useBottomEdgeInset();

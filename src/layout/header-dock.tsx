@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, {
   createContext,
   useContext,
@@ -70,7 +71,7 @@ export function HeaderDockProvider({
             12,
         ),
       ),
-    [scrollY, sectionOffset, headerHeight, overlay],
+    IS_WEB ? [scrollY, sectionOffset, headerHeight, overlay] : undefined,
   );
   const value = useMemo(
     () => ({

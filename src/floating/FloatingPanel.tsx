@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { ScrollArea } from '../layout/ScrollArea.web';
 import { useMenuDensity } from './use-menu-density';
 import { MOTION_RECIPES } from '../motion/recipes';
@@ -544,7 +545,7 @@ export function FloatingPanel({
         { scale: scaleFrom + (1 - scaleFrom) * progress.value },
       ],
     }),
-    [progress, slideX, slideY, scaleFrom],
+    IS_WEB ? [progress, slideX, slideY, scaleFrom] : undefined,
   );
   const present = phase === 'open' && shownPlacement !== null;
   const presenceMs = still ? 0 : chrome.duration;

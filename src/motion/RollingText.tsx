@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, {
@@ -185,7 +186,10 @@ function DigitWheel({
           easing: Easing.bezier(easing[0], easing[1], easing[2], easing[3]),
         });
   }, [digit, lineHeight, duration, easing, reducedMotion, offset]);
-  const wheel = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }), [offset]);
+  const wheel = useAnimatedStyle(
+    () => ({ transform: [{ translateY: offset.value }] }),
+    IS_WEB ? [offset] : undefined,
+  );
   return (
     <View style={{ height: lineHeight, width, overflow: 'hidden' }}>
       <Animated.View style={wheel}>

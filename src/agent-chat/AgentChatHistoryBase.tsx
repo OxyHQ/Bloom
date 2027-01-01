@@ -115,7 +115,7 @@ function RotatingChevron({ open, color }: { open: boolean; color: string }) {
   }, [open, reducedMotion, rotation]);
   const animatedStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <Animated.View style={[{ width: 16, height: 16, flexShrink: 0 }, animatedStyle]}>

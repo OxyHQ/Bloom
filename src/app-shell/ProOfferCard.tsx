@@ -132,7 +132,7 @@ function Shimmer({ width }: { width: number }) {
         { skewX: `${dir * -12}deg` },
       ],
     }),
-    [travel, barWidth, dir],
+    IS_WEB ? [travel, barWidth, dir] : undefined,
   );
   if (reducedMotion || width === 0) return null;
   return (
@@ -222,7 +222,7 @@ const ProOfferCardComponent: React.FC<ProOfferCardProps> = ({
       ...(IS_WEB ? null : { opacity: enter.value }),
       transform: [{ translateY: (1 - enter.value) * 16 }],
     }),
-    [enter],
+    IS_WEB ? [enter] : undefined,
   );
   const [delayed, setDelayed] = useState(enterDelay <= 0);
   useEffect(() => {

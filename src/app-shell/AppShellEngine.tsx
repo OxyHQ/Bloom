@@ -527,7 +527,7 @@ export function createAppShellEngine() {
       () => ({
         gap: readingGap * (1 - spanProgress.value),
       }),
-      [readingGap, spanProgress],
+      IS_WEB ? [readingGap, spanProgress] : undefined,
     );
     const asideSpanStyle = useAnimatedStyle(
       () => ({
@@ -536,7 +536,7 @@ export function createAppShellEngine() {
         overflow: spanProgress.value > 0 ? ('hidden' as const) : ('visible' as const),
         maxHeight: spanProgress.value >= 1 ? 0 : UNSET,
       }),
-      [asideWidth, spanProgress],
+      IS_WEB ? [asideWidth, spanProgress] : undefined,
     );
 
     // Insets here are logical; a `translateX` sign and a `transformOrigin` are
@@ -1003,104 +1003,114 @@ export function createAppShellEngine() {
     }, [readingWidth, contentWidth, reducedMotion]);
     // Every key on every run (`styles/animated-style.ts`); off native's numeric
     // envelope it writes what the static style below does.
-    const readingEnvelopeStyle = useAnimatedStyle(() => {
-      // The web's envelope is its stylesheet's and the static style's: a key
-      // written here, even as UNSET, would override them.
-      if (IS_WEB) return {};
-      // Native's numeric envelope, wherever the row aligns it: filling, it
-      // grows into the row's room; capped, it is its reading width, shrinking
-      // with the room below it. Its basis is its `width` under `flexBasis:
-      // auto` (a definite width is read again on every layout; a `flexBasis`
-      // that changes keeps the size Yoga computed before, as the panels note).
-      if (numericReading) {
-        if (stretchReading)
+    const readingEnvelopeStyle = useAnimatedStyle(
+      () => {
+        // The web's envelope is its stylesheet's and the static style's: a key
+        // written here, even as UNSET, would override them.
+        if (IS_WEB) return {};
+        // Native's numeric envelope, wherever the row aligns it: filling, it
+        // grows into the row's room; capped, it is its reading width, shrinking
+        // with the room below it. Its basis is its `width` under `flexBasis:
+        // auto` (a definite width is read again on every layout; a `flexBasis`
+        // that changes keeps the size Yoga computed before, as the panels note).
+        if (numericReading) {
+          if (stretchReading)
+            return {
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: 'auto' as const,
+              width: 0,
+              maxWidth: UNSET,
+              minWidth: 0,
+            };
+          const group = readingWidth.value + asideReadingWidth;
+          return {
+            flexGrow: 0,
+            flexShrink: 1,
+            flexBasis: 'auto' as const,
+            width: group,
+            maxWidth: group,
+            minWidth: 0,
+          };
+        }
+        // Otherwise what the static style below writes. Not UNSET for the keys it
+        // sets: UNSET reaches native as `null`, which Fabric resets to Yoga's
+        // default, so `flexGrow` 0 and `flexBasis` auto replaced the static
+        // fill and, in the shell's row, the envelope took its content's width —
+        // none, as every page fills its parent — on every phone.
+        if (!contentAligned)
           return {
             flexGrow: 1,
             flexShrink: 1,
-            flexBasis: 'auto' as const,
-            width: 0,
+            flexBasis: 0,
+            width: UNSET,
             maxWidth: UNSET,
             minWidth: 0,
           };
-        const group = readingWidth.value + asideReadingWidth;
-        return {
-          flexGrow: 0,
-          flexShrink: 1,
-          flexBasis: 'auto' as const,
-          width: group,
-          maxWidth: group,
-          minWidth: 0,
-        };
-      }
-      // Otherwise what the static style below writes. Not UNSET for the keys it
-      // sets: UNSET reaches native as `null`, which Fabric resets to Yoga's
-      // default, so `flexGrow` 0 and `flexBasis` auto replaced the static
-      // fill and, in the shell's row, the envelope took its content's width —
-      // none, as every page fills its parent — on every phone.
-      if (!contentAligned)
-        return {
-          flexGrow: 1,
-          flexShrink: 1,
-          flexBasis: 0,
-          width: UNSET,
-          maxWidth: UNSET,
-          minWidth: 0,
-        };
-      return stretchReading
-        ? {
-            flexGrow: 1,
-            flexShrink: UNSET,
-            flexBasis: '100%' as const,
-            width: UNSET,
-            maxWidth: '100%' as const,
-            minWidth: UNSET,
-          }
-        : {
-            flexGrow: 0,
-            flexShrink: UNSET,
-            flexBasis: contentWidth + asideReadingWidth,
-            width: UNSET,
-            maxWidth: contentWidth + asideReadingWidth,
-            minWidth: UNSET,
-          };
-    }, [
-      numericReading,
-      contentAligned,
-      stretchReading,
-      readingWidth,
-      contentWidth,
-      asideReadingWidth,
-    ]);
-    const contentSpanStyle = useAnimatedStyle(() => {
-      const extra = asideReadingWidth * spanProgress.value;
-      // Native's numeric column: its basis is its `width` (see the envelope).
-      if (numericReading) {
+        return stretchReading
+          ? {
+              flexGrow: 1,
+              flexShrink: UNSET,
+              flexBasis: '100%' as const,
+              width: UNSET,
+              maxWidth: '100%' as const,
+              minWidth: UNSET,
+            }
+          : {
+              flexGrow: 0,
+              flexShrink: UNSET,
+              flexBasis: contentWidth + asideReadingWidth,
+              width: UNSET,
+              maxWidth: contentWidth + asideReadingWidth,
+              minWidth: UNSET,
+            };
+      },
+      IS_WEB
+        ? [
+            numericReading,
+            contentAligned,
+            stretchReading,
+            readingWidth,
+            contentWidth,
+            asideReadingWidth,
+          ]
+        : undefined,
+    );
+    const contentSpanStyle = useAnimatedStyle(
+      () => {
+        const extra = asideReadingWidth * spanProgress.value;
+        // Native's numeric column: its basis is its `width` (see the envelope).
+        if (numericReading) {
+          if (stretchReading)
+            return { flexGrow: 1, flexBasis: 'auto' as const, width: 0, maxWidth: UNSET };
+          const reading = readingWidth.value + extra;
+          return { flexGrow: 0, flexBasis: 'auto' as const, width: reading, maxWidth: reading };
+        }
+        // A width the numeric column wrote is native's to take back; the web's
+        // column never has one (a key written there would override its CSS).
+        const noWidth = IS_WEB ? null : { width: UNSET };
         if (stretchReading)
-          return { flexGrow: 1, flexBasis: 'auto' as const, width: 0, maxWidth: UNSET };
-        const reading = readingWidth.value + extra;
-        return { flexGrow: 0, flexBasis: 'auto' as const, width: reading, maxWidth: reading };
-      }
-      // A width the numeric column wrote is native's to take back; the web's
-      // column never has one (a key written there would override its CSS).
-      const noWidth = IS_WEB ? null : { width: UNSET };
-      if (stretchReading)
-        return {
-          flexGrow: 1,
-          flexBasis: '100%' as const,
-          ...noWidth,
-          maxWidth: compactRegion ? UNSET : ('100%' as const),
-        };
-      const reading = contentWidth + extra;
-      return { flexGrow: 0, flexBasis: reading, ...noWidth, maxWidth: reading };
-    }, [
-      numericReading,
-      compactRegion,
-      readingWidth,
-      asideReadingWidth,
-      spanProgress,
-      stretchReading,
-      contentWidth,
-    ]);
+          return {
+            flexGrow: 1,
+            flexBasis: '100%' as const,
+            ...noWidth,
+            maxWidth: compactRegion ? UNSET : ('100%' as const),
+          };
+        const reading = contentWidth + extra;
+        return { flexGrow: 0, flexBasis: reading, ...noWidth, maxWidth: reading };
+      },
+      IS_WEB
+        ? [
+            numericReading,
+            compactRegion,
+            readingWidth,
+            asideReadingWidth,
+            spanProgress,
+            stretchReading,
+            contentWidth,
+          ]
+        : undefined,
+    );
 
     const regionChildren = panelHost ? (
       <AppShellRegionContext.Provider value={region}>
@@ -1369,7 +1379,7 @@ export function createAppShellEngine() {
     // while a native compact reveal was still settling.
     const revealAmount = useDerivedValue(
       () => (revealAvailable ? reveal.value : 0),
-      [revealAvailable, reveal],
+      IS_WEB ? [revealAvailable, reveal] : undefined,
     );
     // Both native drawers keep their contents while a finger or a closing
     // animation can expose them. At rest only the lightweight reveal host
@@ -1440,7 +1450,7 @@ export function createAppShellEngine() {
         swipeOverlay
           ? { transform: [{ translateX: -dir * overlayTravel * (1 - reveal.value) }] }
           : {},
-      [swipeOverlay, dir, overlayTravel, reveal],
+      IS_WEB ? [swipeOverlay, dir, overlayTravel, reveal] : undefined,
     );
     // The frame's gesture wraps the shell's own root, so the touch's `x` is
     // measured against the box the start-edge strip belongs to.
@@ -1485,7 +1495,7 @@ export function createAppShellEngine() {
             ? []
             : [{ translateX: dir * (revealOffset + 12) * revealAmount.value }],
       }),
-      [revealAmount, dir, revealOffset],
+      IS_WEB ? [revealAmount, dir, revealOffset] : undefined,
     );
 
     const feedChromeTransition: WebCssStyle =
@@ -1500,7 +1510,7 @@ export function createAppShellEngine() {
         paddingTop: 12 * revealAmount.value,
         paddingBottom: 12 * revealAmount.value,
       }),
-      [revealAmount],
+      IS_WEB ? [revealAmount] : undefined,
     );
     const feedBarsStyle = useAnimatedStyle(
       () => ({
@@ -1508,7 +1518,7 @@ export function createAppShellEngine() {
         bottom: 12 * revealAmount.value,
         borderRadius: 28 * revealAmount.value,
       }),
-      [revealAmount],
+      IS_WEB ? [revealAmount] : undefined,
     );
 
     const railStyle = useAnimatedStyle(
@@ -1516,7 +1526,7 @@ export function createAppShellEngine() {
         opacity: revealAmount.value,
         transform: [{ scale: 0.94 + 0.06 * revealAmount.value }],
       }),
-      [revealAmount],
+      IS_WEB ? [revealAmount] : undefined,
     );
     const pageStyle = useAnimatedStyle(
       () => ({
@@ -1524,7 +1534,7 @@ export function createAppShellEngine() {
           revealAmount.value === 0 ? [] : [{ translateX: dir * revealOffset * revealAmount.value }],
         borderRadius: 32 * revealAmount.value,
       }),
-      [revealAmount, dir, revealOffset],
+      IS_WEB ? [revealAmount, dir, revealOffset] : undefined,
     );
     // The revealed workspace is a rounded card inside the shell's safe frame.
     // The rail already clears the same gutter; shrink the page rather than padding its content.
@@ -1534,13 +1544,19 @@ export function createAppShellEngine() {
         marginTop: workspaceRevealGutter * revealAmount.value,
         marginBottom: flowBottomBar ? 0 : workspaceRevealGutter * revealAmount.value,
       }),
-      [workspaceRevealGutter, revealAmount, flowBottomBar],
+      IS_WEB ? [workspaceRevealGutter, revealAmount, flowBottomBar] : undefined,
     );
-    const workspaceBarsInsets = useAnimatedStyle(() => {
-      const inset = workspaceRevealGutter * revealAmount.value;
-      return flowBottomBar ? { marginBottom: inset } : { top: inset, bottom: inset };
-    }, [workspaceRevealGutter, revealAmount, flowBottomBar]);
-    const veilStyle = useAnimatedStyle(() => ({ opacity: revealAmount.value }), [revealAmount]);
+    const workspaceBarsInsets = useAnimatedStyle(
+      () => {
+        const inset = workspaceRevealGutter * revealAmount.value;
+        return flowBottomBar ? { marginBottom: inset } : { top: inset, bottom: inset };
+      },
+      IS_WEB ? [workspaceRevealGutter, revealAmount, flowBottomBar] : undefined,
+    );
+    const veilStyle = useAnimatedStyle(
+      () => ({ opacity: revealAmount.value }),
+      IS_WEB ? [revealAmount] : undefined,
+    );
 
     const navHostWidth = navContentWidth + (canvasNavPad ? gutter : 0);
     const navSlotStyle = useDockSlotStyle(

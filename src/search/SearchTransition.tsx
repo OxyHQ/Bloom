@@ -49,10 +49,16 @@ export function SearchTransition({
           : collapsedWidth +
             (Math.max(available.value, collapsedWidth) - collapsedWidth) * progress.value,
     }),
-    [collapsedWidth, available, progress],
+    IS_WEB ? [collapsedWidth, available, progress] : undefined,
   );
-  const fieldStyle = useAnimatedStyle(() => ({ opacity: progress.value }), [progress]);
-  const buttonStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }), [progress]);
+  const fieldStyle = useAnimatedStyle(
+    () => ({ opacity: progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
+  const buttonStyle = useAnimatedStyle(
+    () => ({ opacity: 1 - progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   const webWidth: WebCssStyle = {
     width: expanded ? '100%' : collapsedWidth,
     transitionProperty: 'width',

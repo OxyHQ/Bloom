@@ -282,18 +282,21 @@ function Presence({
     drive({ ...REST, ...exit }, leave ?? enter, () => setMounted(false));
   }, [show]);
 
-  const animatedStyle = useAnimatedStyle(() => {
-    const out: WebCssStyle = {
-      opacity: opacity.value,
-      transform: [
-        { translateY: y.value },
-        { scale: scale.value },
-        { rotate: `${rotate.value}deg` },
-      ],
-      ...(IS_WEB ? { filter: `blur(${blur.value}px)` } : null),
-    };
-    return out;
-  }, [opacity, y, blur, scale, rotate]);
+  const animatedStyle = useAnimatedStyle(
+    () => {
+      const out: WebCssStyle = {
+        opacity: opacity.value,
+        transform: [
+          { translateY: y.value },
+          { scale: scale.value },
+          { rotate: `${rotate.value}deg` },
+        ],
+        ...(IS_WEB ? { filter: `blur(${blur.value}px)` } : null),
+      };
+      return out;
+    },
+    IS_WEB ? [opacity, y, blur, scale, rotate] : undefined,
+  );
 
   if (!mounted && !show) return null;
   return (
@@ -398,7 +401,7 @@ function RingSpacer({ complete }: { complete: boolean }) {
   }, [complete, reducedMotion, width, opacity]);
   const style = useAnimatedStyle(
     () => ({ width: width.value, opacity: opacity.value }),
-    [width, opacity],
+    IS_WEB ? [width, opacity] : undefined,
   );
   return (
     <Animated.View aria-hidden style={[{ height: 16, flexShrink: 0, overflow: 'hidden' }, style]} />
@@ -499,7 +502,7 @@ function StrikeLine({ color }: { color: string }) {
   }, [reducedMotion, scale, opacity]);
   const style = useAnimatedStyle(
     () => ({ opacity: opacity.value, transform: [{ scaleX: scale.value }] }),
-    [scale, opacity],
+    IS_WEB ? [scale, opacity] : undefined,
   );
   return (
     <Animated.View
@@ -613,7 +616,7 @@ function StepRow({
   }, [active, reducedMotion, padLeft, padRight]);
   const padStyle = useAnimatedStyle(
     () => ({ paddingLeft: padLeft.value, paddingRight: padRight.value }),
-    [padLeft, padRight],
+    IS_WEB ? [padLeft, padRight] : undefined,
   );
 
   return (
@@ -695,7 +698,10 @@ function ColorFade({ label, color }: { label: string; color: string }) {
   useEffect(() => {
     opacity.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
   }, [opacity]);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+  const style = useAnimatedStyle(
+    () => ({ opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
   return (
     <Animated.View aria-hidden pointerEvents="none" style={[rowStyles.fade, style]}>
       <Text variant="body-medium" numberOfLines={1} style={{ color }}>
@@ -724,7 +730,7 @@ function ActiveBorder({
     const target = index * (ROW_HEIGHT + ROW_GAP);
     top.value = reducedMotion ? target : withSpring(target, SPRING);
   }, [index, reducedMotion, top]);
-  const style = useAnimatedStyle(() => ({ top: top.value }), [top]);
+  const style = useAnimatedStyle(() => ({ top: top.value }), IS_WEB ? [top] : undefined);
   return (
     <Presence
       show
@@ -913,14 +919,17 @@ function AgentProgressComponent({
   // itself (a backdrop root would cut its blur off, and `blur(0px)` at rest
   // would keep it flat): its layers fade in through its presence and its
   // content fades and un-blurs through `useSurfacePresenceContent`.
-  const cardStyle = useAnimatedStyle(() => {
-    const out: WebCssStyle = {
-      ...(IS_WEB ? null : { opacity: cardOpacity.value }),
-      height: cardHeight.value,
-      transform: [{ translateY: cardY.value }],
-    };
-    return out;
-  }, [cardOpacity, cardY, cardHeight]);
+  const cardStyle = useAnimatedStyle(
+    () => {
+      const out: WebCssStyle = {
+        ...(IS_WEB ? null : { opacity: cardOpacity.value }),
+        height: cardHeight.value,
+        transform: [{ translateY: cardY.value }],
+      };
+      return out;
+    },
+    IS_WEB ? [cardOpacity, cardY, cardHeight] : undefined,
+  );
   const [cardNode, setCardNode] = useState<React.ComponentRef<typeof View> | null>(null);
   const cardPresence = useEnteredPresence(true) || reducedMotion ? 1 : 0;
   const cardPresenceMs = reducedMotion ? 0 : CARD_ENTER_MS;

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
@@ -131,14 +132,14 @@ function LocationPuckComponent({
 
   const dotPulse = useAnimatedStyle(
     () => ({ transform: [{ scale: animate ? 1 + progress.value * PULSE_SCALE : 1 }] }),
-    [animate, progress],
+    IS_WEB ? [animate, progress] : undefined,
   );
   const haloBreath = useAnimatedStyle(
     () => ({
       opacity: animate ? haloRest * (0.6 + progress.value * 0.4) : haloRest,
       transform: [{ scale: animate ? 0.94 + progress.value * 0.1 : 1 }],
     }),
-    [animate, haloRest, progress],
+    IS_WEB ? [animate, haloRest, progress] : undefined,
   );
 
   const navigating = mode === 'navigating';

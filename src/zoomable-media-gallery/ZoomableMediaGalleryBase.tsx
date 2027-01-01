@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { ScrollArea } from '../layout/ScrollArea';
 import { BloomThemeContext } from '../theme/BloomThemeProvider';
 import { useMessages } from '../locale/messages';
@@ -880,14 +881,17 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       //
       // The backdrop (and the chrome over it) is the flight, dimmed by how far
       // the media has been dragged.
-      const backdropProgress = useDerivedValue(() => {
-        const dragDistance = Math.sqrt(dragX.value ** 2 + dragY.value ** 2);
-        const dragDim = Math.max(0, 1 - dragDistance / (SCREEN_HEIGHT * MAX_DRAG_FRACTION));
-        return flight.value * dragDim;
-      }, [dragX, dragY, flight, SCREEN_HEIGHT]);
+      const backdropProgress = useDerivedValue(
+        () => {
+          const dragDistance = Math.sqrt(dragX.value ** 2 + dragY.value ** 2);
+          const dragDim = Math.max(0, 1 - dragDistance / (SCREEN_HEIGHT * MAX_DRAG_FRACTION));
+          return flight.value * dragDim;
+        },
+        IS_WEB ? [dragX, dragY, flight, SCREEN_HEIGHT] : undefined,
+      );
       const backdropStyle = useAnimatedStyle(
         () => ({ opacity: backdropProgress.value }),
-        [backdropProgress],
+        IS_WEB ? [backdropProgress] : undefined,
       );
 
       // The pager — and so the active page's media, centered in it — rides the
@@ -895,17 +899,22 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       // has it. ONE surface paints the media from the first frame of the open
       // to the last frame of the close; nothing is swapped, remounted or
       // re-decoded on the way, which is what used to flash.
-      const mediaStyle = useAnimatedStyle(() => {
-        const t = flight.value;
-        return {
-          opacity: mediaOpacity.value,
-          transform: [
-            { translateX: originX.value + (dragX.value - originX.value) * t },
-            { translateY: originY.value + (dragY.value - originY.value) * t },
-            { scale: originScale.value + (dragScale.value - originScale.value) * t },
-          ],
-        };
-      }, [dragScale, dragX, dragY, flight, mediaOpacity, originScale, originX, originY]);
+      const mediaStyle = useAnimatedStyle(
+        () => {
+          const t = flight.value;
+          return {
+            opacity: mediaOpacity.value,
+            transform: [
+              { translateX: originX.value + (dragX.value - originX.value) * t },
+              { translateY: originY.value + (dragY.value - originY.value) * t },
+              { scale: originScale.value + (dragScale.value - originScale.value) * t },
+            ],
+          };
+        },
+        IS_WEB
+          ? [dragScale, dragX, dragY, flight, mediaOpacity, originScale, originX, originY]
+          : undefined,
+      );
 
       // Pinch/double-tap zoom transform, layered on TOP of the active page image's
       // `fit`-based sizing (composed, never replacing it).
@@ -917,7 +926,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
             { translateY: zoomTranslateY.value },
           ],
         }),
-        [zoomScale, zoomTranslateX, zoomTranslateY],
+        IS_WEB ? [zoomScale, zoomTranslateX, zoomTranslateY] : undefined,
       );
 
       // Derive the current page from the scroll offset, clamp into range, and update

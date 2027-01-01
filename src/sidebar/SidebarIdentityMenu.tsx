@@ -148,11 +148,11 @@ const SwitcherTrigger = React.forwardRef<ComponentRef<typeof View>, TriggerProps
         paddingLeft: startPadding + (endPadding - startPadding) * progress.value,
         paddingRight: startPadding + (endPadding - startPadding) * progress.value,
       }),
-      [progress, startPadding, endPadding],
+      IS_WEB ? [progress, startPadding, endPadding] : undefined,
     );
     const hoverGeometry = useAnimatedStyle(
       () => ({ left: -6 + 3 * progress.value, right: -6 + 3 * progress.value }),
-      [progress],
+      IS_WEB ? [progress] : undefined,
     );
     const triggerStyle: WebCssStyle = {
       position: 'relative',
@@ -263,7 +263,7 @@ const CardTrigger = React.forwardRef<ComponentRef<typeof View>, TriggerProps & {
     }, [open, reducedMotion, turn]);
     const chevronStyle = useAnimatedStyle(
       () => ({ transform: [{ rotate: `${turn.value}deg` }] }),
-      [turn],
+      IS_WEB ? [turn] : undefined,
     );
 
     const progress = useSidebarCollapseProgress(collapsed);
@@ -272,24 +272,30 @@ const CardTrigger = React.forwardRef<ComponentRef<typeof View>, TriggerProps & {
     const compactPadding = lane ? Math.max(0, (lane.collapsedLane - 32) / 2) : 2;
     const naturalWidth = useSharedValue(0);
     const expandedHeight = description ? 60 : 52;
-    const geometry = useAnimatedStyle(() => {
-      const p = progress.value;
-      const height = expandedHeight + (36 - expandedHeight) * p;
-      return {
-        width: inSidebar
-          ? '100%'
-          : naturalWidth.value > 0
-            ? naturalWidth.value + (36 - naturalWidth.value) * p
-            : p === 1
-              ? 36
-              : '100%',
-        height,
-        borderRadius: height / 2,
-        paddingInlineStart: 10 + (compactPadding - 10) * p,
-        paddingInlineEnd: 16 + (compactPadding - 16) * p,
-      };
-    }, [progress, expandedHeight, inSidebar, naturalWidth, compactPadding]);
-    const fill = useAnimatedStyle(() => ({ opacity: 1 - progress.value }), [progress]);
+    const geometry = useAnimatedStyle(
+      () => {
+        const p = progress.value;
+        const height = expandedHeight + (36 - expandedHeight) * p;
+        return {
+          width: inSidebar
+            ? '100%'
+            : naturalWidth.value > 0
+              ? naturalWidth.value + (36 - naturalWidth.value) * p
+              : p === 1
+                ? 36
+                : '100%',
+          height,
+          borderRadius: height / 2,
+          paddingInlineStart: 10 + (compactPadding - 10) * p,
+          paddingInlineEnd: 16 + (compactPadding - 16) * p,
+        };
+      },
+      IS_WEB ? [progress, expandedHeight, inSidebar, naturalWidth, compactPadding] : undefined,
+    );
+    const fill = useAnimatedStyle(
+      () => ({ opacity: 1 - progress.value }),
+      IS_WEB ? [progress] : undefined,
+    );
     const cardStyle: WebCssStyle = {
       width: '100%',
       flexDirection: 'row',

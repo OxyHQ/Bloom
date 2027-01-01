@@ -64,7 +64,7 @@ function NativeActionMotion({ shown, duration, width, gap, children }: MotionPro
       opacity: progress.value,
       transform: [{ scale: 0.8 + 0.2 * progress.value }],
     }),
-    [progress, width, gap],
+    IS_WEB ? [progress, width, gap] : undefined,
   );
   return (
     <Animated.View

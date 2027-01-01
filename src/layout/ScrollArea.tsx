@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type { ComponentType, ReactNode } from 'react';
 import Animated, { useAnimatedStyle, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { ScrollMetricsProvider, useScrollMetricsValue } from './scroll-metrics';
@@ -39,7 +40,7 @@ function NativeScrollArea({
   ...props
 }: ScrollAreaProps) {
   const indicator = useNativeScrollIndicator(scrollbar);
-  const handler = useAnimatedScrollHandler({}, []);
+  const handler = useAnimatedScrollHandler({}, IS_WEB ? [] : undefined);
   return (
     <ScrollViewport
       {...indicator}
@@ -71,7 +72,7 @@ function NativeViewportOverlay({ children }: { children: ReactNode }) {
       height: metrics?.viewportHeight.value ?? 0,
       transform: [{ translateY: metrics?.scrollY.value ?? 0 }],
     }),
-    [metrics?.viewportHeight, metrics?.scrollY],
+    IS_WEB ? [metrics?.viewportHeight, metrics?.scrollY] : undefined,
   );
   return (
     <Animated.View

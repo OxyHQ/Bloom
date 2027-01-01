@@ -292,7 +292,7 @@ export function CalendarViewMonthSwitcher({
 
   const bodyStyle = useAnimatedStyle(
     () => ({ height: progress.value * contentHeight, opacity: fade.value }),
-    [progress, fade, contentHeight],
+    IS_WEB ? [progress, fade, contentHeight] : undefined,
   );
 
   const onMeasure = useCallback((event: LayoutChangeEvent) => {

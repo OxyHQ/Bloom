@@ -80,16 +80,22 @@ const SidebarItemComponent: React.FC<DestinationProps> = ({
   const inSidebar = useInSidebar();
   const progress = useSidebarCollapseProgress(collapsed);
   const lane = useSidebarGeometry()?.collapsedLane ?? metrics.row.square;
-  const horizontalInset = useAnimatedStyle(() => {
-    const margin = ((lane - metrics.row.square) / 2) * progress.value;
-    return { marginLeft: margin, marginRight: margin };
-  }, [progress, lane, metrics.row.square]);
+  const horizontalInset = useAnimatedStyle(
+    () => {
+      const margin = ((lane - metrics.row.square) / 2) * progress.value;
+      return { marginLeft: margin, marginRight: margin };
+    },
+    IS_WEB ? [progress, lane, metrics.row.square] : undefined,
+  );
   const itemGap = description != null ? 10 : metrics.row.gap;
   const contentStyle = useAnimatedStyle(
     () => ({ gap: itemGap * (1 - progress.value) }),
-    [progress, itemGap],
+    IS_WEB ? [progress, itemGap] : undefined,
   );
-  const collapsedBadgeStyle = useAnimatedStyle(() => ({ opacity: progress.value }), [progress]);
+  const collapsedBadgeStyle = useAnimatedStyle(
+    () => ({ opacity: progress.value }),
+    IS_WEB ? [progress] : undefined,
+  );
   const neutral = selectedAppearance === 'neutral';
   const foreground = selected
     ? neutral

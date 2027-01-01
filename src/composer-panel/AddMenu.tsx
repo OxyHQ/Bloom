@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useComposerButton, useComposerDropdown } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import React, { useEffect, useState } from 'react';
@@ -71,7 +72,7 @@ export function AddMenu({
   }, [open, reducedMotion, rotation]);
   const glyphStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
 
   const triggerStyle: WebCssStyle = {

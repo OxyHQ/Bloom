@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { type ReactElement, useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -120,7 +121,7 @@ function NativeActiveWash({ active, style }: WashProps & { active: boolean }) {
   useEffect(() => {
     opacity.value = withTiming(target, { duration: FADE_MS, easing: FADE });
   }, [opacity, target]);
-  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }), IS_WEB ? [opacity] : undefined);
   return (
     <Animated.View
       style={[styles.overlay, { backgroundColor: theme.colors.contrast50 }, fade, style]}
@@ -131,7 +132,7 @@ function NativeActiveWash({ active, style }: WashProps & { active: boolean }) {
 /** A press's wash: the full fill, its opacity the press highlight's value, on the UI thread. */
 function PressedWash({ pressed, style }: WashProps & { pressed: SharedValue<number> }) {
   const theme = useTheme();
-  const fade = useAnimatedStyle(() => ({ opacity: pressed.value }), [pressed]);
+  const fade = useAnimatedStyle(() => ({ opacity: pressed.value }), IS_WEB ? [pressed] : undefined);
   return (
     <Animated.View
       style={[styles.overlay, { backgroundColor: theme.colors.contrast50 }, fade, style]}

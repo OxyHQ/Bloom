@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   type ComponentRef,
   useEffect,
@@ -101,15 +102,18 @@ function ShapeSlot({
   const ring = useRingStyles();
   const choice = choices[wrap(slot, choices.length)]!;
   const active = value === choice.id;
-  const animated = useAnimatedStyle(() => {
-    const angle = (slot - position.value) * 0.34;
-    return {
-      transform: [
-        { translateX: Math.sin(angle) * 210 * sign },
-        { translateY: Math.cos(angle) * 210 - 176 },
-      ],
-    };
-  }, [position, slot, sign]);
+  const animated = useAnimatedStyle(
+    () => {
+      const angle = (slot - position.value) * 0.34;
+      return {
+        transform: [
+          { translateX: Math.sin(angle) * 210 * sign },
+          { translateY: Math.cos(angle) * 210 - 176 },
+        ],
+      };
+    },
+    IS_WEB ? [position, slot, sign] : undefined,
+  );
   return (
     <AnimatedView pointerEvents="auto" style={[styles.slot, animated]}>
       <Slot
@@ -180,7 +184,7 @@ export function ShapeArc({
     (value, previous) => {
       if (value !== previous) runOnJS(setCenter)(value);
     },
-    [position, setCenter],
+    IS_WEB ? [position, setCenter] : undefined,
   );
   const select = (slot: number) => {
     if (suppressClick.value) return;
