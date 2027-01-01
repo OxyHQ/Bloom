@@ -327,7 +327,8 @@ reserves space above it. For a fading call to action such as `BottomPromo`,
 set `bottomBarPlacement` to `'overlay'` on the same panel. The list then scrolls
 behind the fade and clears the full measured footer at the end. The native
 panel renders one copy outside the pager so the footer stays fixed throughout
-a swipe. The keyboard hides it and releases its space. A screen with
+a swipe. The fade follows the active screen’s actual background, including
+an explicit fill on a video page. The keyboard hides it and releases its space. A screen with
 its own bottom bar can choose its placement independently. Fixed screens keep
 the inset and web keeps its existing floating footer.
 
