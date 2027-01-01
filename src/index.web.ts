@@ -235,6 +235,7 @@ export * from './appearance';
 export * from './screen/index.web';
 export * from './canvas/index.web';
 export * from './video-playback';
+export * from './audio-player';
 export * from './preferences';
 export * from './bottom-bar/index.web';
 export * from './tab-pager';
