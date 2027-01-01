@@ -129,3 +129,14 @@ test("without a system call notification the app keeps control of its session") 
   CallNotification.hide("expired")
   #expect(actions == 0)
 }
+
+test("video pages keep self visible when the room resizes or people leave") {
+  let phone = GroupCallPage(count: 6, selected: 1, wide: false, height: 680.0)
+  #expect(phone.pages == 2 && phone.capacity == 5 && phone.index == 1)
+  let tablet = GroupCallPage(count: 6, selected: phone.index, wide: true, height: 680.0)
+  #expect(tablet.pages == 1 && tablet.capacity == 8 && tablet.index == 0)
+  let short = GroupCallPage(count: 11, selected: 4, wide: true, height: 210.0)
+  #expect(short.pages == 3 && short.index == 2)
+  let last = GroupCallPage(count: 0, selected: 2, wide: false, height: 0.0)
+  #expect(last.index == 0 && last.pages == 1)
+}

@@ -63,6 +63,7 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [deckHandle](#deckhandle) | `DeckHandle` |  |
 | [actionBar](#actionbar) | `ActionBar` |
 | [actionGroup](#actiongroup) | `ActionGroup` |
+| [peerVideo](#peervideo) | `PeerVideo` |
 | [lottie](#lottie) | `Lottie` |
 | [card](#card) | `Card` |
 | [cardHeader](#cardheader) | `CardHeader` |
@@ -1112,6 +1113,12 @@ And every universal modifier.
 ### `actionGroup`
 
 - `ActionGroup(...children: Child[])`: Bloom `EngagementGroup`: adjacent actions that read as one control.
+
+Takes the universal modifiers.
+
+### `peerVideo`
+
+- `PeerVideo(track: string)` displays a live video track supplied by [PeerMedia or GroupMedia](call-ui.mdx#media-sessions). It fills its box. The session owns capture and audio playback. An empty or expired token clears the surface.
 
 Takes the universal modifiers.
 
@@ -4865,7 +4872,7 @@ And every universal modifier.
 
 ### `groupCallGrid`
 
-- `GroupCallGrid(participants: readonly GroupCallParticipant[], options: GroupCallGridOptions = {})`: Bloom `GroupCallGrid` of `participants`.
+- `GroupCallGrid(participants: tiles, local: preview)` in [CallUI](call-ui.mdx#videocallstage) lays out remote participants and keeps the local preview visible across pages.
 
 Token sets:
 
@@ -4881,7 +4888,7 @@ And every universal modifier.
 
 ### `incomingCallScreen`
 
-- `IncomingCallScreen(name: string, options: IncomingCallScreenOptions = {})`: Bloom `IncomingCallScreen`: `name` is calling.
+- `IncomingCallScreen(name: title, subtitle: kind, poster: portrait, onAnswer: answer, onDecline: decline)` in [CallUI](call-ui.mdx#presentation-and-incoming-calls) presents an invitation with a tap and slide control.
 
 Token sets:
 

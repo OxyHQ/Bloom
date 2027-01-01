@@ -1,0 +1,22 @@
+/// Keep the current route, editor and scroll position across call changes.
+/// Only mount live video while the call is visible.
+public struct CallPresentation: View {
+  let content: View
+  let presented: Bool
+  let onBack: () -> Void
+  let stage: () -> View
+
+  public var body: some View {
+    ZStack {
+      ZStack { content }
+      .frame(width: .full, height: .full)
+      .hidden(presented)
+      .allowsHitTesting(!presented)
+      .accessibilityHidden(presented)
+      if presented { stage().when("native") { view in view.onBack({ onBack() }) } }
+    }
+    .frame(width: .full, height: .full)
+    .background(.background)
+    .animation(.fade, presented)
+  }
+}

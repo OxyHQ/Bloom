@@ -16,6 +16,7 @@ public struct VideoCallStage: View {
   var labels: CallControlLabels = CallControlLabels()
   /// Keep a grid of participants between the title and the actions. Include the self tile in the grid.
   var tiled: Bool = false
+  var cameraDisabled: Bool = false
 
   public var body: some View {
     let wide = Viewport.shared.fits(540.0)
@@ -94,6 +95,7 @@ public struct VideoCallStage: View {
         icon: .videoOn,
         label: cameraLabel,
         pressed: cameraOn,
+        disabled: cameraDisabled,
         large: true,
         onPress: { onCameraChange(!cameraOn) },
       )

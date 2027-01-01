@@ -3901,6 +3901,74 @@ How much of an item was heard when the speaker was interrupted.
 
 The microphone and the speaker as live PCM16 streams: `start` it, hand its frames on, `play` what arrives, `stop` it.
 
+## PeerMedia
+
+Real-time audio and video. Signalling, authorization and call ownership stay
+with the application. A media session never reads a conversation or an account.
+
+### `typealias PeerHandle`
+
+A platform handle owned by one media session.
+
+### `enum PeerState: String`
+
+Network state of the media. Opening a microphone is not a connection.
+
+- `case connecting`
+- `case connected`
+- `case disconnected`
+- `case failed`
+- `case closed`
+
+### `struct PeerMedia`
+
+One WebRTC connection. See `PeerVideo(track)` for a local preview or a remote video. An application's signalling channel carries the resulting session descriptions. Do not store or log them. Close the session when the user ends a call, changes account or leaves the host. A close also discards a pending capture.
+
+- `let handle: PeerHandle`
+
+### `extension PeerMedia`
+
+- `static var supported: Bool`: Whether this host supports real-time calls. This check does not request permissions.
+- `static func open(onState: (PeerState) -> Void, onVideo: (String, String) -> Void) -> PeerMedia`: Receive a track identifier for `local` or `remote`. An empty identifier clears that view. No device opens before an explicit `capture`.
+- `func capture(video: Bool) async throws`: Request the microphone, and the camera only for a video call, in response to a user action.
+- `func connect(servers: String, relayOnly: Bool) async throws`: Configure the connection before exchanging descriptions. `servers` is a JSON array of RTCIceServer entries. Relay-only connections require TURN and never fall back to direct.
+- `func offer() async throws -> String`: Create the caller's offer, including its ICE candidates.
+- `func answer(_ offer: String) async throws -> String`: Answer an authenticated offer and return the answer with its ICE candidates.
+- `func accept(_ answer: String) async throws`: Complete the caller's side with the authenticated answer.
+- `func setMuted(_ muted: Bool)`: Mute or unmute the local microphone.
+- `func setCamera(_ enabled: Bool) async throws`: Suspend or resume the camera in a video call.
+- `func setOutputMuted(_ muted: Bool)`: Silence the other side on this device only.
+- `func setSpeaker(_ enabled: Bool) -> Bool`: Select the speaker on a host with selectable audio routes.
+- `func close()`: Stop all tracks and release the connection, including after a cancelled permission request.
+
+## GroupMedia
+
+Encrypted real-time media through a group room. The application authenticates
+each sender, distributes fresh keys and owns room membership.
+
+### `typealias GroupMediaHandle`
+
+
+### `struct GroupMedia`
+
+A LiveKit room with end-to-end encryption and a different key per sender. A session belongs to one membership epoch. Authenticate the room and each sender in the application, including their device identity. Close the session before a change of epoch, account, room or local identity. Do not persist or log the token, keys or server credentials.
+
+- `let handle: GroupMediaHandle`
+
+### `extension GroupMedia`
+
+- `static var supported: Bool`: No permission prompt. Hosts without frame encryption cannot join.
+- `static func open(onState: (PeerState) -> Void, onVideo: (String, String) -> Void) -> GroupMedia`: The first video argument is "local" or the remote sender's exact identity. The second is a PeerVideo feed, or the empty string to remove a tile. Disconnected is temporary while the room reconnects. Failed and closed are terminal states. Opening the session does not prompt for permission.
+- `func capture(video: Bool) async throws`: Request the microphone and optionally the camera before connecting.
+- `func connect(url: String, token: String, identity: String, key: String, servers: String, relayOnly: Bool) async throws`: After capture, join the secure WebSocket room as identity. The token must be issued for that exact identity. The key is a fresh random 32-byte sender key encoded as 64 lowercase hexadecimal characters. Servers is an RTCIceServer JSON array. Relay-only connections require TURN. There is no plaintext mode.
+- `func allow(_ identity: String, key: String) async throws`: Install a verified remote sender's own key before receiving their media. Use the same key encoding as connect. The session only subscribes to encrypted microphones and cameras, never screen shares or other sources. May be called before or after connect. "local" is reserved for the preview.
+- `func deny(_ identity: String)`: Stop and unsubscribe this identity, including any pending authorization. A departure from the room also revokes the grant. Install a new grant on rejoin only after authenticating the returning participant.
+- `func setMuted(_ muted: Bool)`: Mute or unmute this device's microphone.
+- `func setCamera(_ enabled: Bool) async throws`: Start or stop the camera once connected.
+- `func setOutputMuted(_ muted: Bool)`: Silence all remote audio on this device only.
+- `func setSpeaker(_ enabled: Bool) -> Bool`: Select a built-in audio route where supported. Browsers own their route.
+- `func close()`: Stop capture and playback, disconnect the room and release the provider.
+
 ## LiveAudio
 
 Bloom (media): a live audio room, people talking and listening together in real time over WebRTC, on a LiveKit server (an SFU).

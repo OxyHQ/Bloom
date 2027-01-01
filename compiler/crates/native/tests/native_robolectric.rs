@@ -23,6 +23,7 @@ const ROBOLECTRIC_TESTS: &[(&str, &str)] = &[
     ("GalleryCoverTest.kt", include_str!("android/GalleryCoverTest.kt")),
     ("HandlerTaskTest.kt", include_str!("android/HandlerTaskTest.kt")),
     ("HoldPickerTest.kt", include_str!("android/HoldPickerTest.kt")),
+    ("PeerMediaTest.kt", include_str!("android/PeerMediaTest.kt")),
     ("LayoutBoundsTest.kt", include_str!("android/LayoutBoundsTest.kt")),
     ("NestedPressTest.kt", include_str!("android/NestedPressTest.kt")),
     ("PinchGestureTest.kt", include_str!("android/PinchGestureTest.kt")),
@@ -74,7 +75,7 @@ fn the_runtime_compose_tests_pass_on_robolectric() {
     let generate = Command::new(env!("CARGO_BIN_EXE_bloom-native"))
         .args(["emit", "--target", "kotlin-compose"])
         .arg(&source)
-        .args(["--std", "JSON,Core,CallNotification,Gallery", "--android-project"])
+        .args(["--std", "JSON,Core,CallNotification,Gallery,PeerMedia,GroupMedia", "--android-project"])
         .arg(&project)
         .args(["--app-id", "org.oxy.robolectric"])
         .status()
