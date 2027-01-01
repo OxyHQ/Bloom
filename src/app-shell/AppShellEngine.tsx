@@ -1,3 +1,4 @@
+import { TabPagerActiveContext } from '../tab-pager/context';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { ServerStyleSheet } from '../styles/ServerStyleSheet';
 import { useInteractiveWebCss } from '../styles/interactive-web-css';
@@ -788,20 +789,28 @@ export function createAppShellEngine() {
       [sharedNavigation, pageNavigation],
     );
     const inheritedHost = useContext(ScreenHostContext);
-    const pageHost = useMemo<ScreenHostValue>(
-      () =>
-        !IS_WEB || panelHost || mode === 'container'
-          ? inheritedHost
-          : {
-              ...inheritedHost,
-              kind: doc ? 'document' : 'element',
-              // This shell supplies geometry, not an ancestor's scroll element.
-              // The route Screen creates its own viewport and metrics.
-              scrollRef: undefined,
-              metrics: undefined,
-            },
-      [inheritedHost, panelHost, mode, doc],
-    );
+    // A persistent sidebar already reaches the other roots. Match the exact
+    // route, since a detail can keep its section highlighted in the sidebar.
+    // In a drawer the reader still needs a way back from a sidebar-only route.
+    const { activeDestination } = useContext(TabPagerActiveContext);
+    const atSidebarRoot =
+      navInFlow &&
+      activeDestination != null &&
+      sidebar?.selected === activeDestination &&
+      sidebar.items?.some((item) => item.key === activeDestination);
+    const pageHost = useMemo<ScreenHostValue>(() => {
+      const host =
+        atSidebarRoot && inheritedHost.back ? { ...inheritedHost, back: undefined } : inheritedHost;
+      if (!IS_WEB || panelHost || mode === 'container') return host;
+      return {
+        ...host,
+        kind: doc ? 'document' : 'element',
+        // This shell supplies geometry, not an ancestor's scroll element.
+        // The route Screen creates its own viewport and metrics.
+        scrollRef: undefined,
+        metrics: undefined,
+      };
+    }, [inheritedHost, atSidebarRoot, panelHost, mode, doc]);
     // Always the same element, whatever the mode: switching `scroll` on a mounted
     // shell must not remount the routes under it.
     const pageChildren = (

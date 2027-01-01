@@ -6,11 +6,14 @@ import { AppShell } from '../app-shell';
 import { RiCompass3Line, RiHomeLine, RiQuillPenLine, RiUserLine } from '../icons/remix';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { Screen, useScreenReselectHandler } from '../screen';
+import { PageHeader } from '../page-header';
+import { ScreenHostContext } from '../screen/context';
 import type { AppDestination } from '../tab-pager';
 import { TabPagerProvider } from '../tab-pager/expo-router/TabPagerProvider';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { mockWindowSize } from './support/window-size';
 
+let mockPathname = '/';
 const mockRouter = {
   canDismiss: () => false,
   dismissAll: jest.fn(),
@@ -20,7 +23,7 @@ const mockRouter = {
 };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  usePathname: () => '/',
+  usePathname: () => mockPathname,
 }));
 
 /** Declared once: a swipe-only page, two bar pages, and a sidebar-only place. */
@@ -66,7 +69,52 @@ function renderShell(
   );
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockPathname = '/';
+  jest.restoreAllMocks();
+});
+
+it.each([
+  [1440, '/explore', false],
+  [390, '/explore', true],
+  [1440, '/explore/detail', true],
+] as const)(
+  'keeps route Back for drawer destinations and detail screens (%i %s)',
+  (width, pathname, showBack) => {
+    mockWindowSize({ width, height: 900, scale: 1, fontScale: 1 });
+    mockPathname = pathname;
+    const back = jest.fn();
+    const content = (
+      <Screen scroll="auto" header={<PageHeader testID="route" title="Explore" />}>
+        <ReactNative.View />
+      </Screen>
+    );
+    const tree = render(
+      <BloomThemeProvider mode="light">
+        <ScreenHostContext.Provider value={{ active: true, back }}>
+          <PortalProvider>
+            <TabPagerProvider destinations={DESTINATIONS}>
+              <AppShell
+                variant="feed"
+                sidebar={{ selected: 'explore' }}
+                header={null}
+                panelLayout={{ panels: [{ id: 'main', role: 'main', content }] }}
+              />
+            </TabPagerProvider>
+            <PortalOutlet />
+          </PortalProvider>
+        </ScreenHostContext.Provider>
+      </BloomThemeProvider>,
+    );
+    expect(tree.getByTestId('route')).toBeTruthy();
+    if (showBack) {
+      fireEvent.press(tree.getByTestId('route-back'));
+      expect(back).toHaveBeenCalledTimes(1);
+    } else {
+      expect(tree.queryByTestId('route-back')).toBeNull();
+    }
+  },
+);
 
 it('draws the sidebar from the destinations: rows, selection, compose and navigation', () => {
   const screen = renderShell(1440);

@@ -114,6 +114,12 @@ The pages are the app's top-level destinations, so their screens carry no route
 Back (`BloomProvider back`): a page's `PageHeader` shows no back button unless
 given an `onBack`. A screen pushed over the pager keeps its own.
 
+The same rule applies at the exact destination of a visible sidebar in
+`AppShell`. For example, a wide Watch catalogue has no Back button, but
+a film inside it keeps Back even if Watch stays selected. When the sidebar
+collapses into a drawer, a sidebar-only destination regains its route Back.
+An explicit header action or the panel's own history takes precedence.
+
 ## `useTabPager()`
 
 From `@oxy.so/bloom/tab-pager`, under a `TabPagerProvider`:
