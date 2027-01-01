@@ -179,6 +179,12 @@
             "pattern": "\\.html$"
           }
         },
+        "staticDocuments": {
+          "description": "Public content at fixed app addresses, including /, from package JSON files. A file can contain body or noscript HTML, lang and structuredData (JSON-LD). The Worker keeps the route, shell, metadata, security and indexing policy of the app. Use without web.documents.",
+          "type": "object",
+          "propertyNames": { "pattern": "^/[^\\[\\]?:*#]*$" },
+          "additionalProperties": { "type": "string", "pattern": "\\.json$" }
+        },
         "security": {
           "description": "The security headers the Worker sends: on every answer `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS and a `Referrer-Policy`; on every page a Content Security Policy of the page's own origin, these sources and the SHA-256 of each inline script of the build's own page. Never `Cross-Origin-Opener-Policy` (a sign-in popup answers its opener).",
           "type": "object",

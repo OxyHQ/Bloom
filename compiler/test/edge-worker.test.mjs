@@ -1451,3 +1451,61 @@ test("an origin's first frame is never shown to a reader: hidden from every brow
   );
   assert.doesNotMatch(html, /data-bloom-first-frame/);
 });
+
+test('a static document adds public content only to its own app route', async () => {
+  const name = 'A <place> </script><script>unexpected()</script>';
+  const worker = createWorker({
+    routes: ['/', '/about', '/other', '/missing'],
+    noindex: ['/about'],
+    notFound: ['/missing'],
+    redirects: [['/before', '/about']],
+    staticDocuments: [
+      ['/', { body: '<article>Public home</article>', lang: 'es', structuredData: { name } }],
+      ['/about', { noscript: '<article>About us</article>', structuredData: [{ name: 'About' }] }],
+      ['/missing', { body: 'Must not appear' }],
+    ],
+  });
+  const sessionPage = async (viewer) => {
+    const request = get('/?viewer=' + viewer);
+    request.headers.set('cookie', 'viewer=' + viewer);
+    const page = await worker.fetch(request, assets());
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.equal(page.headers.get('set-cookie'), null);
+    assert.equal(page.headers.get('x-robots-tag'), null);
+    return page.text();
+  };
+  const page = await sessionPage('one');
+  assert.equal(page, await sessionPage('two'));
+  assert.doesNotMatch(page, /viewer|<script>unexpected/);
+  assert.match(page, /<html data-bloom-lang="server" lang="es">/);
+  assert.match(page, /<div data-bloom-origin-frame><article>Public home<\/article><\/div>/);
+  assert.match(page, /<title>Mention<\/title>/);
+  assert.match(page, /<meta name="description" content="The app">/);
+  assert.match(page, /<link rel="canonical" href="https:\/\/mention.org\/">/);
+  assert.match(page, /<div id="root"><\/div><script src="\/entry.js"><\/script>/);
+  const match =
+    /<script data-bloom-head="server" type="application\/ld\+json">(.*?)<\/script>/.exec(page);
+  assert.deepEqual(JSON.parse(match[1]), { name });
+
+  const other = await worker.fetch(get('/about/'), assets());
+  assert.equal(other.headers.get('x-robots-tag'), 'noindex, follow');
+  const about = await other.text();
+  assert.match(about, /<noscript><article>About us<\/article><\/noscript>/);
+  assert.doesNotMatch(about, /Turn on JavaScript|Public home/);
+  assert.match(about, /application\/ld\+json">\[\{"name":"About"\}\]/);
+  for (const [path, status] of [
+    ['/other', 200],
+    ['/missing', 404],
+    ['/unknown', 404],
+    ['/entry.js', 200],
+  ]) {
+    const answer = await worker.fetch(get(path), assets());
+    assert.equal(answer.status, status);
+    assert.doesNotMatch(await answer.text(), /Public home|About us|Must not appear|ld\+json/);
+  }
+  assert.equal((await worker.fetch(get('/before'), assets())).status, 301);
+  const beta = await worker.fetch(get('/', { host: 'beta.mention.org' }), assets());
+  assert.equal(beta.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal((await worker.fetch(get('/', { method: 'HEAD' }), assets())).body, null);
+});

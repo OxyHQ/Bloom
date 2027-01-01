@@ -60,8 +60,17 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web", "config"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] =
-    &["documents", "redirects", "hostRedirects", "notFound", "noindex", "headers", "security", "pages"];
+const WEB_KEYS: &[&str] = &[
+    "documents",
+    "redirects",
+    "hostRedirects",
+    "notFound",
+    "noindex",
+    "headers",
+    "security",
+    "pages",
+    "staticDocuments",
+];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: its flags ([`SECURITY_FLAGS`]), `embeds`, `routes` and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] = &[
@@ -1090,6 +1099,9 @@ pub fn watched(root: &Path) -> Vec<PathBuf> {
 pub struct WebSettings {
     /// The document origin, asked for each address that is no file of the build.
     pub documents: Option<Documents>,
+    /// Fixed app addresses with public content known at build time (address, package-relative JSON file).
+    /// The Worker uses these with the app's shell and headers when there is no document origin.
+    pub static_documents: Vec<(String, String)>,
     /// Addresses that moved: (from, to), in file-route syntax (`/post/[id]` → `/p/[id]`), in the order written.
     pub redirects: Vec<(String, String)>,
     /// Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them
@@ -1589,74 +1601,91 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
         settings.security = web_security_of(security, errors);
     }
     if let Some(pages) = value.get("pages") {
-        match &pages.kind {
-            Kind::Object(entries) => {
-                for (address, span, file) in entries {
-                    let Some(path) = file.as_str() else {
-                        errors.push(
-                            error(
-                                "B0811",
-                                file.span,
-                                format!("the page of `{address}` is an HTML file of the package"),
-                            )
-                            .label(format!("this is {}", file.describe()))
-                            .help("write `\"web/bridge.html\"`"),
-                        );
-                        continue;
-                    };
-                    let problem = if !address.starts_with('/') || address == "/" {
-                        Some(format!(
-                            "`{address}`: a page's address starts with `/` and is not the whole site"
-                        ))
-                    } else if address.contains('[')
-                        || address.contains(']')
-                        || address.split('/').skip(1).any(str::is_empty)
-                    {
-                        Some(format!(
-                            "`{address}`: a page's address is fixed, with no values and no empty segment"
-                        ))
-                    } else if settings.pages.iter().any(|(other, _)| other == address) {
-                        Some(format!("`{address}` is written twice"))
-                    } else {
-                        page_file(path).err()
-                    };
-                    match problem {
-                        Some(message) => errors.push(error("B0811", *span, message).label("this page")),
-                        None => settings.pages.push((address.clone(), path.to_string())),
-                    }
-                }
+        settings.pages = web_files(pages, false, errors);
+    }
+    if let Some(files) = value.get("staticDocuments") {
+        if settings.documents.is_some() {
+            errors.push(
+                error(
+                    "B0811",
+                    files.span,
+                    "`web.staticDocuments` and `web.documents` cannot both own the page",
+                )
+                .help("choose public files of the build or the document origin"),
+            );
+        }
+        settings.static_documents = web_files(files, true, errors);
+        for (address, _) in &settings.static_documents {
+            if settings.pages.iter().any(|(page, _)| page == address) {
+                errors.push(
+                    error(
+                        "B0811",
+                        files.span,
+                        format!("`{address}` is already a page of its own (`web.pages`)"),
+                    )
+                    .help("a static document adds to an app route"),
+                );
             }
-            _ => errors.push(
-                error("B0811", pages.span, "`web.pages` is an object of addresses")
-                    .label(format!("this is {}", pages.describe()))
-                    .help("write `{ \"/bridge\": \"web/bridge.html\" }`"),
-            ),
         }
     }
     settings
 }
 
-/// Whether `path` is a file a page of `web.pages` may be built from: an `.html` file of the package, under its root, never in
-/// `public/` (copied into the build as it is, so its scripts would be served unbundled at a second address).
-fn page_file(path: &str) -> Result<(), String> {
-    let segments: Vec<&str> = path.split('/').collect();
-    if !path.ends_with(".html") {
-        return Err(format!("`{path}`: a page is an `.html` file"));
+/// Files embedded into the Worker, indexed by a fixed address. A page of its own takes a
+/// non-root address away from the app. A static document adds content to an app address, including /.
+fn web_files(value: &Json, documents: bool, errors: &mut Vec<Diagnostic>) -> Vec<(String, String)> {
+    let (key, kind, example, extension) = if documents {
+        ("staticDocuments", "a JSON file", "web/home.json", ".json")
+    } else {
+        ("pages", "an HTML file", "web/bridge.html", ".html")
+    };
+    let mut files = Vec::new();
+    let Kind::Object(entries) = &value.kind else {
+        errors.push(
+            error("B0811", value.span, format!("`web.{key}` is an object of addresses"))
+                .label(format!("this is {}", value.describe()))
+                .help(format!("write `{{ \"/bridge\": \"{example}\" }}`")),
+        );
+        return files;
+    };
+    for (address, span, file) in entries {
+        let Some(path) = file.as_str() else {
+            errors.push(
+                error("B0811", file.span, format!("the page of `{address}` is {kind} of the package"))
+                    .label(format!("this is {}", file.describe()))
+                    .help(format!("write `\"{example}\"`")),
+            );
+            continue;
+        };
+        let problem = if !address.starts_with('/') || (!documents && address == "/") {
+            let rule = if documents { "" } else { " and is not the whole site" };
+            Some(format!("`{address}`: a page's address starts with `/`{rule}"))
+        } else if address.contains(['[', ']'])
+            || (address != "/" && address.split('/').skip(1).any(str::is_empty))
+            || (documents
+                && (address.contains(['?', '#', '\\', ':', '*'])
+                    || address.split('/').any(|s| s == "." || s == "..")))
+        {
+            Some(format!("`{address}`: a page's address is fixed, with no values and no empty segment"))
+        } else if files.iter().any(|(other, _)| other == address) {
+            Some(format!("`{address}` is written twice"))
+        } else if !path.ends_with(extension) {
+            Some(format!("`{path}`: expected an `{extension}` file"))
+        } else if path.contains('\\') || path.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
+            Some(format!("`{path}`: a file of the package, a path from its root (`{example}`)"))
+        } else if path.starts_with("public/") {
+            Some(format!(
+                "`{path}`: `public/` is copied into the build as it is; put the file elsewhere (`{example}`)"
+            ))
+        } else {
+            None
+        };
+        match problem {
+            Some(message) => errors.push(error("B0811", *span, message).label("this page")),
+            None => files.push((address.clone(), path.to_string())),
+        }
     }
-    if path.starts_with('/')
-        || path.contains('\\')
-        || segments.iter().any(|s| s.is_empty() || *s == "." || *s == "..")
-    {
-        return Err(format!(
-            "`{path}`: a page is a file of the package, a path from its root (`web/bridge.html`)"
-        ));
-    }
-    if segments[0] == "public" {
-        return Err(format!(
-            "`{path}`: `public/` is copied into the build as it is; put the page elsewhere (`web/bridge.html`)"
-        ));
-    }
-    Ok(())
+    files
 }
 
 /// `web.security`, or none after naming its first mistake.
@@ -2052,6 +2081,45 @@ mod web_tests {
         assert!(
             said(r#"{ "web": { "security": { "routes": { "/login": {}, "/login": {} } } } }"#)
                 .contains("written twice")
+        );
+    }
+
+    #[test]
+    fn web_static_documents_are_fixed_addresses_of_the_app_including_root() {
+        let settings = web_settings(
+            r#"{ "web": { "staticDocuments": { "/": "web/home.json", "/about": "web/about.json" } } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings.static_documents,
+            [("/".into(), "web/home.json".into()), ("/about".into(), "web/about.json".into())]
+        );
+        assert!(WebSettings::default().static_documents.is_empty());
+        let said = |text| web_settings(text).unwrap_err();
+        for bad in ["about", "/p/[id]", "/p/:id", "/a/", "/../about", "/abc?x=1", "/a//b"] {
+            assert!(
+                web_settings(&format!(r#"{{"web":{{"staticDocuments":{{"{bad}":"a.json"}}}}}}"#)).is_err(),
+                "{bad}"
+            );
+        }
+        for bad in ["../other.json", "/root.json", "public/a.json", "web/a.html"] {
+            assert!(
+                web_settings(&format!(r#"{{"web":{{"staticDocuments":{{"/":"{bad}"}}}}}}"#)).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(said(r#"{"web":{"staticDocuments":[]}}"#).contains("an object of addresses"));
+        assert!(said(r#"{"web":{"staticDocuments":{"/":1}}}"#).contains("a JSON file"));
+        assert!(said(r#"{"web":{"staticDocuments":{"/":"a.json","/":"b.json"}}}"#).contains("written twice"));
+        assert!(
+            said(r#"{"web":{"staticDocuments":{"/a":"a.json"},"pages":{"/a":"a.html"}}}"#)
+                .contains("already a page")
+        );
+        assert!(
+            said(
+                r#"{"web":{"staticDocuments":{"/":"a.json"},"documents":{"origin":"https://example.org"}}}"#
+            )
+            .contains("cannot both own")
         );
     }
 

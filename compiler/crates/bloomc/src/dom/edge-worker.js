@@ -1,4 +1,4 @@
-// The Worker of a Bloom web app (ADR 0013, docs/edge-documents.md), written by `bloom build web` into
+// The Worker of a Bloom web app (ADR 0013, docs/adr/0013-edge-documents.md), written by `bloom build web` into
 // `.bloom/dist/web-worker/index.js` with the app's settings (bloom.json's `web`) and its routes. The app keeps its own
 // `wrangler.toml` (its name, its custom domain) and points it here:
 //
@@ -130,6 +130,8 @@ const SENSITIVE_PERMISSIONS = [
 
 function createWorker(config) {
   const documents = config.documents ?? null;
+  // A fixed route's public parts come from the build. No cookies, query, document origin or edge cache.
+  const staticDocuments = new Map(config.staticDocuments ?? []);
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
   /** `web.hostRedirects`: each host answered only with a redirect to another. */
@@ -307,7 +309,13 @@ function createWorker(config) {
           ? { 'x-robots-tag': 'noindex, follow' }
           : {}),
     });
-    if (!documents) return htmlPage(shell, status, appHeaders(status));
+    if (!documents) {
+      const parts =
+        status === 200 && staticDocuments.size
+          ? staticDocuments.get(decodedPath(url.pathname).replace(/\/$/, '') || '/')
+          : null;
+      return htmlPage(parts ? staticPage(shell, parts) : shell, status, appHeaders(status));
+    }
 
     const found = await documentOf(request, url, ctx, env);
     if (found.kind === 'relay') return found.response;
@@ -666,6 +674,17 @@ function relayHeaders(response) {
     headers.delete(name);
   }
   return headers;
+}
+
+/** A document from the build keeps the shell's metadata. A JSON-LD string cannot end its script element. */
+function staticPage(shell, parts) {
+  const html = merge(shell, parts);
+  if (!parts.structuredData) return html;
+  const data = JSON.stringify(parts.structuredData).replace(/</g, '\\u003c');
+  return beforeHeadClose(
+    html,
+    `<script data-bloom-head="server" type="application/ld+json">${data}</script>`,
+  );
 }
 
 /** The page with `head`, `body`, `noscript` and `lang` of the origin's document in it. */

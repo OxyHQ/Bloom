@@ -114,6 +114,41 @@ Added for gemies.ai, whose Expo Worker did these by hand, so an app drops its ow
   `Transfer-Encoding`, `Location`, `Set-Cookie`) or `web.security` decides (its policy, framing, sniffing, referrer, HSTS, permissions,
   resource policy), a name that is no token and a value that is not one line of printable ASCII (B0811).
 
+### Public content known at build time (`web.staticDocuments`)
+
+A site can publish a readable home page and structured data even when it has no document origin.
+Use `web.staticDocuments` for content that is public and the same for every visitor.
+
+```json
+{ "web": { "staticDocuments": { "/": "web/home.json" } } }
+```
+
+In `web/home.json`, include any combination of `body`, `noscript` and `structuredData`. An optional
+`lang` names the content language. The reader's interface language still follows the app.
+
+```json
+{
+  "lang": "en",
+  "body": "<article><h1>Community gardens</h1><p>Find gardens in your area.</p></article>",
+  "noscript": "<a href='/about'>Learn more</a>",
+  "structuredData": { "@context": "https://schema.org", "@type": "WebSite", "name": "Community gardens" }
+}
+```
+
+`bloom check` checks the addresses and filenames. `bloom build web` reads the named JSON files within
+the package, outside `public/`, checks their fields and embeds them in the Worker. Where the app has a route
+table, each address must be a fixed route in it. A dynamic pattern, a `web.pages` address or combining
+`staticDocuments` with `web.documents` is an error. Rebuild when a source changes. The Worker serves the
+content on GET and HEAD requests, matching the path alone. `bloom dev web` serves the app directly.
+
+The Worker keeps the app's title, canonical, sharing tags, security policy, redirects and `noindex` rules.
+A 404 gets no static content. The `body` uses the document origin's first-frame treatment, hidden in
+browsers running JavaScript. `noscript` replaces the build's fallback. Both are trusted public HTML.
+Escape text inserted into that HTML and keep private or session data out of the files. `structuredData`
+accepts an object or a nonempty array of objects. The Worker escapes it into a JSON-LD script that the
+runtime releases when leaving this address. There is no request to a server for these parts and no copy in
+the document cache.
+
 ### Pages of their own (`web.pages`)
 
 Added 2026-12-12 for oxy's `/bridge` (until then `auth.oxy.so/bridge`, `bridge.html` and its module): a page with no UI that a popup opens

@@ -148,3 +148,55 @@ fn the_web_build_bundles_a_page_of_its_own_into_the_worker() {
     assert!(said.contains("a route of the app answers `/bridge`"), "{said}");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_web_build_embeds_only_valid_public_documents_at_fixed_routes() {
+    let dir = bloom_test_dir::run_dir(env!("CARGO_TARGET_TMPDIR")).join("edge-static-documents");
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Garden"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Garden");
+    let manifest = fs::read_to_string(app.join("bloom.json")).unwrap();
+    let web = r#"{"web":{"staticDocuments":{"/":"web/home.json"}},"#;
+    let settings = manifest.replacen('{', web, 1);
+    fs::write(app.join("bloom.json"), &settings).unwrap();
+    fs::create_dir_all(app.join("web")).unwrap();
+    let file = app.join("web/home.json");
+    let valid =
+        r#"{"body":"<article>Garden notes</article>","lang":"en","structuredData":{"@type":"WebSite"}}"#;
+    fs::write(&file, valid).unwrap();
+    let build = bloom(&app, &["build", "web"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let worker = fs::read_to_string(app.join(".bloom/dist/web-worker/index.js")).unwrap();
+    assert!(worker.contains(&format!(r#""staticDocuments":[["/",{valid}]]"#)));
+    assert!(!app.join(".bloom/dist/web/web/home.json").exists());
+    let refused = |why: &str| {
+        let build = bloom(&app, &["build", "web"]);
+        let said = String::from_utf8_lossy(&build.stderr);
+        assert!(
+            !build.status.success() && said.contains("web.staticDocuments") && said.contains(why),
+            "{said}"
+        );
+    };
+    fs::write(app.join("bloom.json"), settings.replace("\"/\"", "\"/missing\"")).unwrap();
+    refused("no fixed app route");
+    fs::write(app.join("bloom.json"), settings).unwrap();
+    for (body, why) in [
+        ("{}", "needs body"),
+        (r#"{"body":5}"#, "body"),
+        (r#"{"head":"unsafe"}"#, "head"),
+        (r#"{"lang":"en us"}"#, "lang"),
+        (r#"{"structuredData":["text"]}"#, "structuredData"),
+    ] {
+        fs::write(&file, body).unwrap();
+        refused(why);
+    }
+    fs::remove_file(&file).unwrap();
+    refused("home.json");
+    #[cfg(unix)]
+    {
+        fs::write(dir.join("outside.json"), valid).unwrap();
+        std::os::unix::fs::symlink(dir.join("outside.json"), &file).unwrap();
+        refused("in the package");
+    }
+}
