@@ -115,11 +115,14 @@ export function useDockSlotStyle(
 ) {
   const progress = dock.state.progress;
   const enabled = dock.resolved != null && shown != null;
-  const nativeStyle = useAnimatedStyle(() => {
-    if (!enabled || !progress || shown == null) return {};
-    const extent = dockExtent(shown, hidden, progress.value);
-    return axis === 'start' ? { width: extent } : { height: extent };
-  }, [enabled, progress, shown, hidden, axis]);
+  const nativeStyle = useAnimatedStyle(
+    () => {
+      if (!enabled || !progress || shown == null) return {};
+      const extent = dockExtent(shown, hidden, progress.value);
+      return axis === 'start' ? { width: extent } : { height: extent };
+    },
+    IS_WEB ? [enabled, progress, shown, hidden, axis] : undefined,
+  );
   if (!enabled || shown == null) return null;
   if (!IS_WEB) return nativeStyle;
   const extent = cssLength(
@@ -176,26 +179,31 @@ export function DockHost({ axis, dock, size, origin, chrome, children, testID }:
     duration: Number.parseFloat(fadeCss.duration),
     easing: fadeCss.easing,
   });
-  const nativeStyle = useAnimatedStyle(() => {
-    if (!progress || !peekProgress) return {};
-    // Always written: Reanimated keeps a key's last value once a style drops it.
-    const opacity = { opacity: fades ? fadeProgress.value : 1 };
-    if (!measured) {
-      // Not measured yet: hidden sits wholly past its edge, shown in place.
-      const away = progress.value < 1 && !floating;
+  const nativeStyle = useAnimatedStyle(
+    () => {
+      if (!progress || !peekProgress) return {};
+      // Always written: Reanimated keeps a key's last value once a style drops it.
+      const opacity = { opacity: fades ? fadeProgress.value : 1 };
+      if (!measured) {
+        // Not measured yet: hidden sits wholly past its edge, shown in place.
+        const away = progress.value < 1 && !floating;
+        return axis === 'start'
+          ? { ...opacity, transform: [{ translateX: away ? `${-100 * flip}%` : 0 }] }
+          : { ...opacity, transform: [{ translateY: away ? '-100%' : 0 }] };
+      }
+      const offset =
+        flip *
+        (floating
+          ? peekOffset(numericSize, peekProgress.value)
+          : dockOffset(numericSize, progress.value));
       return axis === 'start'
-        ? { ...opacity, transform: [{ translateX: away ? `${-100 * flip}%` : 0 }] }
-        : { ...opacity, transform: [{ translateY: away ? '-100%' : 0 }] };
-    }
-    const offset =
-      flip *
-      (floating
-        ? peekOffset(numericSize, peekProgress.value)
-        : dockOffset(numericSize, progress.value));
-    return axis === 'start'
-      ? { ...opacity, transform: [{ translateX: offset }] }
-      : { ...opacity, transform: [{ translateY: offset }] };
-  }, [floating, numericSize, measured, progress, peekProgress, flip, axis, fades, fadeProgress]);
+        ? { ...opacity, transform: [{ translateX: offset }] }
+        : { ...opacity, transform: [{ translateY: offset }] };
+    },
+    IS_WEB
+      ? [floating, numericSize, measured, progress, peekProgress, flip, axis, fades, fadeProgress]
+      : undefined,
+  );
 
   const inset = peek?.inset ?? resolvePeekInsets(DOCK_DEFAULTS.peek.inset);
   const radius = peek?.radius ?? DOCK_DEFAULTS.peek.radius;

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   Fragment,
   useContext,
@@ -69,7 +70,7 @@ export function createHeaderActions({
     const bounded = availableWidth !== undefined || host !== null;
     const boundedStyle = useAnimatedStyle(
       () => ({ maxWidth: bounded ? (availableWidth ?? maxWidth.value) : UNSET }),
-      [availableWidth, bounded, maxWidth],
+      IS_WEB ? [availableWidth, bounded, maxWidth] : undefined,
     );
     const measurements = useRef(new Map<string, HeaderActionMeasurement>());
     const [measurementRevision, revise] = useState(0);

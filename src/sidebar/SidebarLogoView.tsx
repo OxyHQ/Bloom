@@ -40,7 +40,7 @@ const SidebarLogoViewComponent: FC<SidebarLogoViewProps> = ({
   const collapsedLane = geometry?.collapsedLane ?? SIDEBAR_LOGO_SIZE;
   const markStyle = useAnimatedStyle(
     () => ({ width: expandedLane + (collapsedLane - expandedLane) * progress.value }),
-    [progress, expandedLane, collapsedLane],
+    IS_WEB ? [progress, expandedLane, collapsedLane] : undefined,
   );
   const { icon, wordmark, href, onPress, accessibilityLabel } = logo;
   const label = accessibilityLabel ?? (typeof wordmark === 'string' ? wordmark : undefined);

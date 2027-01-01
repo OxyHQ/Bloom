@@ -34,6 +34,7 @@
  * layer mounted for the whole life of the app that swallowed presses would be
  * indistinguishable from a frozen UI.
  */
+import { IS_WEB } from '../styles/platform';
 import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet } from 'react-native';
 import { interpolate, useAnimatedStyle } from 'react-native-reanimated';
@@ -120,7 +121,7 @@ function MediaFlightSurface({ flight }: { flight: MediaFlight }) {
       width: interpolate(progress.value, [0, 1], [from.width, to.width]),
       height: interpolate(progress.value, [0, 1], [from.height, to.height]),
     }),
-    [progress, originX, originY, from.width, from.height, to.width, to.height],
+    IS_WEB ? [progress, originX, originY, from.width, from.height, to.width, to.height] : undefined,
   );
 
   return (

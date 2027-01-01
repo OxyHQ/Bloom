@@ -496,13 +496,16 @@ export function createPanelLayoutView(
     // Every key on every run (`styles/animated-style.ts`): a dragged track lands
     // back at no offset and at its resting stacking order.
     const restingZIndex = panel.resizable && hasNext && track.visible && !alone ? 1 : 0;
-    const reorderStyle = useAnimatedStyle(() => {
-      const offset = dragLayer.value ? dragOffset.value : 0;
-      return {
-        transform: vertical ? [{ translateY: offset }] : [{ translateX: offset }],
-        zIndex: dragLayer.value || restingZIndex,
-      };
-    }, [dragLayer, dragOffset, vertical, restingZIndex]);
+    const reorderStyle = useAnimatedStyle(
+      () => {
+        const offset = dragLayer.value ? dragOffset.value : 0;
+        return {
+          transform: vertical ? [{ translateY: offset }] : [{ translateX: offset }],
+          zIndex: dragLayer.value || restingZIndex,
+        };
+      },
+      IS_WEB ? [dragLayer, dragOffset, vertical, restingZIndex] : undefined,
+    );
     const region = useAppShellRegion();
     const tokens = useColorTokens();
     const rtl = useIsRtl();
@@ -780,24 +783,26 @@ export function createPanelLayoutView(
               ...(IS_WEB ? null : { opacity: opacity.value }),
               transform: [{ scale: panelScale.value }],
             },
-      [
-        grow,
-        basis,
-        min,
-        max,
-        leading,
-        opacity,
-        panelScale,
-        lastHeight,
-        vertical,
-        track.visible,
-        track.shrink,
-        track.basisAuto,
-        document,
-        cssScope,
-        layoutReady,
-        naturalHeight,
-      ],
+      IS_WEB
+        ? [
+            grow,
+            basis,
+            min,
+            max,
+            leading,
+            opacity,
+            panelScale,
+            lastHeight,
+            vertical,
+            track.visible,
+            track.shrink,
+            track.basisAuto,
+            document,
+            cssScope,
+            layoutReady,
+            naturalHeight,
+          ]
+        : undefined,
     );
     // Legacy panel chrome/scroll props adapt to Screen; declarative routes own
     // their Screen directly, so the host never inserts an empty screen scope.

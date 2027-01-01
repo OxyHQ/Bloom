@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import {
   type ComponentRef,
@@ -261,11 +262,11 @@ export const CenteredCard = forwardRef(
           { scale: CENTERED_CARD_HIDDEN_SCALE + (1 - CENTERED_CARD_HIDDEN_SCALE) * presence.value },
         ],
       }),
-      [presence],
+      IS_WEB ? [presence] : undefined,
     );
     const keyboardRoom = useAnimatedStyle(
       () => ({ paddingBottom: Math.max(insets.bottom, keyboardHeight.value) }),
-      [keyboardHeight, insets.bottom],
+      IS_WEB ? [keyboardHeight, insets.bottom] : undefined,
     );
 
     const flatStyle = StyleSheet.flatten(style as StyleProp<ViewStyle>);

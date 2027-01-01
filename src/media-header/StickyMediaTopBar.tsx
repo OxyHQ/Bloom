@@ -68,7 +68,10 @@ function StickyMediaTopBarComponent({
   // The bar holds a material play button, so on the web it never fades
   // itself (that would make it the button's backdrop root): its fill and
   // content fade through its presence. Native fades the bar.
-  const fadeStyle = useAnimatedStyle(() => (IS_WEB ? {} : { opacity: opacity.value }), [opacity]);
+  const fadeStyle = useAnimatedStyle(
+    () => (IS_WEB ? {} : { opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
   const presence = useSurfacePresence(target, {
     duration: driven || reducedMotion ? 0 : 200,
     easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)',

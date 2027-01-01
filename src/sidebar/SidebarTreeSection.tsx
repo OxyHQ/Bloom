@@ -219,7 +219,7 @@ function Chevron({ open, size, color }: { open: boolean; size: number; color: st
   }, [open, reducedMotion, turn]);
   const style = useAnimatedStyle(
     () => ({ transform: [{ scaleX: sign }, { rotate: `${turn.value * sign}deg` }] }),
-    [turn, sign],
+    IS_WEB ? [turn, sign] : undefined,
   );
   return (
     <Animated.View style={style}>

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import {
   SurfaceLevelProvider,
@@ -141,7 +142,7 @@ export function ComposerPopover({
       opacity: progress.value,
       transform: [{ scale: 0.95 + 0.05 * progress.value }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);

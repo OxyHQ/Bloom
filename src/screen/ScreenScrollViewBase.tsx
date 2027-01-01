@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { acquireScrollLock } from '../layout/scroll-lock';
 import type React from 'react';
 import {
@@ -123,7 +124,7 @@ export function createScreenScrollView(
           if (active && onScroll) runOnJS(observeScroll)(event);
         },
       },
-      [active, onScroll, observeScroll],
+      IS_WEB ? [active, onScroll, observeScroll] : undefined,
     );
     const onNativeScroll = useComposedEventHandler([scroll.onScroll, onScroll ? observer : null]);
     const handleLayout = useCallback(

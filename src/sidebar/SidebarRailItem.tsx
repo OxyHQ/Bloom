@@ -81,15 +81,21 @@ const SidebarRailItemComponent: React.FC<SidebarRailItemProps> = ({
         [hovered ? palette.rowHover : 'transparent', selectedFill],
       ),
     }),
-    [selection, hovered, palette.rowHover, selectedFill],
+    IS_WEB ? [selection, hovered, palette.rowHover, selectedFill] : undefined,
   );
-  const inactiveStyle = useAnimatedStyle(() => ({ opacity: 1 - selection.value }), [selection]);
-  const activeStyle = useAnimatedStyle(() => ({ opacity: selection.value }), [selection]);
+  const inactiveStyle = useAnimatedStyle(
+    () => ({ opacity: 1 - selection.value }),
+    IS_WEB ? [selection] : undefined,
+  );
+  const activeStyle = useAnimatedStyle(
+    () => ({ opacity: selection.value }),
+    IS_WEB ? [selection] : undefined,
+  );
   const labelStyle = useAnimatedStyle(
     () => ({
       color: interpolateColor(selection.value, [0, 1], [palette.textSecondary, palette.text]),
     }),
-    [selection, palette.textSecondary, palette.text],
+    IS_WEB ? [selection, palette.textSecondary, palette.text] : undefined,
   );
 
   const webProps: Record<string, unknown> = IS_WEB

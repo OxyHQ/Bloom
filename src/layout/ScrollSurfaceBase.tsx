@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useRef, useState, type ComponentType, type ComponentRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { WEB_POSITION_STICKY } from '../styles/web-view-style';
@@ -67,7 +68,7 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
       : fadeHeight;
     const radius = StyleSheet.flatten(hostStyle)?.borderRadius;
     // Select the UI-thread metrics binding on native, without a JS observer.
-    const handler = useAnimatedScrollHandler({}, []);
+    const handler = useAnimatedScrollHandler({}, IS_WEB ? [] : undefined);
     const viewportOverlay = (
       <View
         pointerEvents="none"
@@ -212,7 +213,9 @@ function ScrollChrome({
         },
       ],
     }),
-    [edge, enabled, metrics?.scrollY, metrics?.viewportHeight, metrics?.contentHeight],
+    IS_WEB
+      ? [edge, enabled, metrics?.scrollY, metrics?.viewportHeight, metrics?.contentHeight]
+      : undefined,
   );
   const baseStyle = {
     flexShrink: 0,
@@ -257,19 +260,22 @@ function ScrollSurfaceEdge({
   const parsed = parseRgba(color);
   const opaqueColor = parsed ? `rgb(${parsed.r}, ${parsed.g}, ${parsed.b})` : color;
   const alpha = parsed?.a ?? 1;
-  const style = useAnimatedStyle(() => {
-    const viewport = viewportHeight?.value ?? 0;
-    const content = contentHeight?.value ?? -1;
-    const range = Math.max(0, content - viewport);
-    const offset = Math.max(0, Math.min(scrollY?.value ?? 0, range));
-    const distance = bottom ? range - offset : offset;
-    return {
-      opacity:
-        viewport > 0 && content >= 0 && range > 1 && distance > 1
-          ? Math.min(1, distance / Math.max(1, height)) * alpha
-          : 0,
-    };
-  }, [viewportHeight, contentHeight, scrollY, bottom, height, alpha]);
+  const style = useAnimatedStyle(
+    () => {
+      const viewport = viewportHeight?.value ?? 0;
+      const content = contentHeight?.value ?? -1;
+      const range = Math.max(0, content - viewport);
+      const offset = Math.max(0, Math.min(scrollY?.value ?? 0, range));
+      const distance = bottom ? range - offset : offset;
+      return {
+        opacity:
+          viewport > 0 && content >= 0 && range > 1 && distance > 1
+            ? Math.min(1, distance / Math.max(1, height)) * alpha
+            : 0,
+      };
+    },
+    IS_WEB ? [viewportHeight, contentHeight, scrollY, bottom, height, alpha] : undefined,
+  );
   return (
     <Animated.View
       testID={testID}

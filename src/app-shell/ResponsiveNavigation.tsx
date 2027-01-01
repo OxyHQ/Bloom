@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -84,9 +85,12 @@ export function ResponsiveNavigation({ placement, children, style, testID }: Pro
   };
   const frameStyle = useAnimatedStyle(
     () => ({ width: transitioning ? width.value : 'auto' }),
-    [transitioning, width],
+    IS_WEB ? [transitioning, width] : undefined,
   );
-  const contentStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity]);
+  const contentStyle = useAnimatedStyle(
+    () => ({ opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
   return (
     <Animated.View
       testID={testID ? `${testID}-frame` : undefined}

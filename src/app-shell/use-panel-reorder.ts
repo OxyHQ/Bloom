@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Platform } from 'react-native';
 import {
@@ -161,7 +162,9 @@ export function usePanelReorder({
             dragged || reducedMotion ? shift.delta : withTiming(shift.delta, { duration: 150 });
       }
     },
-    [nativeModel, pointer, nativeScrollDelta, nativeTarget, nativeMotion, reducedMotion],
+    IS_WEB
+      ? [nativeModel, pointer, nativeScrollDelta, nativeTarget, nativeMotion, reducedMotion]
+      : undefined,
   );
   const hosts = useRef(new Map<string, PanelReorderHost>());
   const register = useCallback((id: string, host: PanelReorderHost) => {
@@ -335,7 +338,7 @@ export function usePanelReorder({
     (point, previous) => {
       if (point && !previous) runOnJS(update)(point.x, point.y);
     },
-    [nativeBounds, pointer, update],
+    IS_WEB ? [nativeBounds, pointer, update] : undefined,
   );
   const start = useCallback(
     async (id: string, x: number, y: number) => {

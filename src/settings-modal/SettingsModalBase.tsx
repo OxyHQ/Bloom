@@ -511,7 +511,7 @@ export function createSettings(
           ? [{ translateY: 16 * (1 - panelProgress.value) }]
           : [{ scale: 0.85 + 0.15 * panelProgress.value }],
       }),
-      [panelProgress, isCompact],
+      IS_WEB ? [panelProgress, isCompact] : undefined,
     );
 
     // Full screen, a .85 scale reads as the page shrinking away; compact rises 16px instead.

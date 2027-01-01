@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   useCallback,
   useEffect,
@@ -166,7 +167,9 @@ export function createCanvasPanel(
           animatedProgress.value =
             dragEnabled && maxOffset > 0 ? clamp(1 - value / maxOffset, 0, 1) : 0;
       },
-      [translate, dragEnabled, full, maxOffset, animatedHeight, animatedProgress],
+      IS_WEB
+        ? [translate, dragEnabled, full, maxOffset, animatedHeight, animatedProgress]
+        : undefined,
     );
     useEffect(
       () => () => {
@@ -279,11 +282,11 @@ export function createCanvasPanel(
           scrollY.value = event.contentOffset.y;
         },
       },
-      [scrollY],
+      IS_WEB ? [scrollY] : undefined,
     );
     const motion = useAnimatedStyle(
       () => ({ transform: [{ translateY: lateral ? 0 : translate.value }] }),
-      [lateral, translate],
+      IS_WEB ? [lateral, translate] : undefined,
     );
     const step = useCallback(
       (delta: number) => {

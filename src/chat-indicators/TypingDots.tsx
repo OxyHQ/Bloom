@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { memo, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -80,7 +81,7 @@ function Dot({
       opacity: animate ? REST_OPACITY + progress.value * (1 - REST_OPACITY) : 1,
       transform: [{ translateY: animate ? -progress.value * size * 0.55 : 0 }],
     }),
-    [animate, progress, size],
+    IS_WEB ? [animate, progress, size] : undefined,
   );
 
   return (

@@ -343,14 +343,14 @@ function FollowButtonComponent({
       opacity: 1 - progress.value,
       transform: [{ translateY: -8 * progress.value + pressOffset.value }],
     }),
-    [progress, pressOffset],
+    IS_WEB ? [progress, pressOffset] : undefined,
   );
   const followedLabelStyle = useAnimatedStyle(
     () => ({
       opacity: progress.value,
       transform: [{ translateY: 8 * (1 - progress.value) + pressOffset.value }],
     }),
-    [progress, pressOffset],
+    IS_WEB ? [progress, pressOffset] : undefined,
   );
   const labelColor = color ?? resolveButtonPalette(appearance, theme, tone).rest.foreground;
   const visual = (

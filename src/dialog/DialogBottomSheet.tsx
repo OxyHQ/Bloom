@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { HeaderActions } from '../page-header/HeaderActions';
 import { useDialogFooter } from './DialogFooter';
 import type { DialogPresentationLifecycle } from './use-presentation-session';
@@ -418,7 +419,7 @@ function SafeAreaSpacer({ inset, testID }: { inset: number; testID: string }) {
   const keyboard = useSheetKeyboardHeight();
   const style = useAnimatedStyle(
     () => ({ height: keyboard.value > 0 ? 0 : inset }),
-    [keyboard, inset],
+    IS_WEB ? [keyboard, inset] : undefined,
   );
   return <Animated.View testID={testID} style={style} />;
 }

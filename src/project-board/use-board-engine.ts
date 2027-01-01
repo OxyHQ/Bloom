@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type { AppShellPanelViewport } from '../app-shell/panel-layout-types';
 import {
   useCallback,
@@ -156,7 +157,7 @@ export function useBoardEngine<Item>({
       top: dragY.value,
       width: draggedWidth.value,
     }),
-    [dragX, dragY, draggedWidth],
+    IS_WEB ? [dragX, dragY, draggedWidth] : undefined,
   );
   const measure = useCallback(() => {
     for (const [id, node] of Object.entries(columnNodes.current)) {

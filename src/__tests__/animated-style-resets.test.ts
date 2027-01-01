@@ -13,6 +13,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import ts from 'typescript';
 
 const SRC = join(__dirname, '..');
 
@@ -26,23 +27,28 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Every `useAnimatedStyle(...)` call's argument list, with the line it starts on. */
-function animatedStyles(source: string): { line: number; body: string }[] {
+// Only the mapper returns style keys. The second argument intentionally
+// evaluates to undefined on native, where Reanimated infers its dependencies.
+function animatedStyles(source: string, file = 'fixture.tsx'): { line: number; body: string }[] {
   const found: { line: number; body: string }[] = [];
-  const pattern = /useAnimatedStyle\(/g;
-  for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
-    let depth = 1;
-    let end = match.index + match[0].length;
-    while (depth > 0 && end < source.length) {
-      const char = source[end++];
-      if (char === '(') depth++;
-      else if (char === ')') depth--;
+  if (!source.includes('useAnimatedStyle')) return found;
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node)) {
+      const name = ts.isPropertyAccessExpression(node.expression)
+        ? node.expression.name
+        : node.expression;
+      const mapper = node.arguments[0];
+      if (mapper && ts.isIdentifier(name) && name.text === 'useAnimatedStyle') {
+        found.push({
+          line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1,
+          body: mapper.getText(tree),
+        });
+      }
     }
-    found.push({
-      line: source.slice(0, match.index).split('\n').length,
-      body: source.slice(match.index + match[0].length, end - 1),
-    });
+    ts.forEachChild(node, visit);
   }
+  visit(tree);
   return found;
 }
 
@@ -66,11 +72,22 @@ const EMPTY_BRANCH = /(?:[?:]\s*\(?\s*\{\s*\}|return\s*\{\s*\})/;
 describe('animated styles write every key on every run', () => {
   const files = sourceFiles(SRC);
   const styles = files.flatMap((file) =>
-    animatedStyles(readFileSync(file, 'utf8')).map((style) => ({
+    animatedStyles(readFileSync(file, 'utf8'), file).map((style) => ({
       file: relative(SRC, file),
       ...style,
     })),
   );
+
+  it('checks resets in the mapper and leaves platform-specific dependency lists alone', () => {
+    const source = [
+      'useAnimatedStyle(() => ({ opacity: x.value }), IS_WEB ? [x] : undefined)',
+      'useAnimatedStyle<ViewStyle>(() => ({ maxHeight: open ? undefined : 0 }), IS_WEB ? [open] : undefined)',
+    ].join('\n');
+    expect(animatedStyles(source)).toEqual([
+      { line: 1, body: '() => ({ opacity: x.value })' },
+      { line: 2, body: '() => ({ maxHeight: open ? undefined : 0 })' },
+    ]);
+  });
 
   it('scans every animated style in the source tree', () => {
     expect(files.length).toBeGreaterThan(200);

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { GroupedSection, GroupedSectionItem } from '../grouped-section';
 import { ScrollArea } from '../layout/ScrollArea';
 import { useEffect, useState } from 'react';
@@ -476,7 +477,7 @@ function ScopePills({
       height: h.value,
       transform: [{ translateX: x.value }],
     }),
-    [x, w, h, shown],
+    IS_WEB ? [x, w, h, shown] : undefined,
   );
 
   return (

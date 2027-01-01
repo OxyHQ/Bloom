@@ -183,18 +183,21 @@ function TitleSwapLayer({
     // Mount-only: each layer plays its one transition.
   }, []);
 
-  const animatedStyle = useAnimatedStyle((): WebCssStyle => {
-    const offset = phase === 'enter' ? TITLE_SHIFT : -TITLE_SHIFT;
-    const base: WebCssStyle = {
-      opacity: progress.value,
-      transform: [{ translateY: offset * (1 - progress.value) }],
-    };
-    if (!IS_WEB) return base;
-    return {
-      ...base,
-      filter: progress.value >= 1 ? 'none' : `blur(${TITLE_BLUR * (1 - progress.value)}px)`,
-    };
-  }, [progress, phase]);
+  const animatedStyle = useAnimatedStyle(
+    (): WebCssStyle => {
+      const offset = phase === 'enter' ? TITLE_SHIFT : -TITLE_SHIFT;
+      const base: WebCssStyle = {
+        opacity: progress.value,
+        transform: [{ translateY: offset * (1 - progress.value) }],
+      };
+      if (!IS_WEB) return base;
+      return {
+        ...base,
+        filter: progress.value >= 1 ? 'none' : `blur(${TITLE_BLUR * (1 - progress.value)}px)`,
+      };
+    },
+    IS_WEB ? [progress, phase] : undefined,
+  );
 
   return (
     <Animated.View
@@ -321,7 +324,7 @@ function Collapse({
       opacity: opacity.value,
       height: height.value >= 1 ? 'auto' : height.value * measured.value,
     }),
-    [height, opacity, measured],
+    IS_WEB ? [height, opacity, measured] : undefined,
   );
 
   return (
@@ -474,7 +477,7 @@ function TaskSection({
   }, [open, reduce, rotation]);
   const chevronStyle = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
 
   const ringStyle: WebCssStyle = { '--bloom-task-list-ring': palette.ring };

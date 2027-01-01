@@ -65,7 +65,10 @@ function MicBar({
     );
     return () => cancelAnimation(scale);
   }, [active, bar.duration, reducedMotion, scale]);
-  const nativeStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: scale.value }] }), [scale]);
+  const nativeStyle = useAnimatedStyle(
+    () => ({ transform: [{ scaleY: scale.value }] }),
+    IS_WEB ? [scale] : undefined,
+  );
 
   const base = { width: 2.5, height: bar.height, borderRadius: 9999, backgroundColor: color };
   if (IS_WEB) {
@@ -101,7 +104,7 @@ function SwapLayer({ shown, children }: { shown: boolean; children: React.ReactN
       ...(IS_WEB ? null : { opacity: progress.value }),
       transform: [{ scale: 0.8 + 0.2 * progress.value }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const [node, setNode] = useState<React.ComponentRef<typeof View> | null>(null);
   const presenceMs = reducedMotion ? 0 : 280;

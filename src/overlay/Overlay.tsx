@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { BloomScope } from '../appearance/BloomScope';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { ScreenScope } from '../layout/screen-scope';
@@ -276,11 +277,11 @@ function AnimatedBackdropLayers({
   // The fade lives on each LAYER, never on their shared ancestor.
   const blurFade = useAnimatedStyle(
     () => ({ opacity: progress.value * staticOpacity }),
-    [progress, staticOpacity],
+    IS_WEB ? [progress, staticOpacity] : undefined,
   );
   const dimFade = useAnimatedStyle(
     () => ({ opacity: progress.value * staticOpacity * dimOpacity }),
-    [progress, staticOpacity, dimOpacity],
+    IS_WEB ? [progress, staticOpacity, dimOpacity] : undefined,
   );
 
   return (

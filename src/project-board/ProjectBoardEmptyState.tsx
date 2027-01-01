@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect, type ReactNode } from 'react';
 import Animated, {
   cancelAnimation,
@@ -50,7 +51,7 @@ function EmptyCard({
       opacity: progress.value,
       transform: `translate(0 ${-5 * (1 - progress.value)}) translate(21 13.5) scale(${minimumScale + (1 - minimumScale) * progress.value}) translate(-21 -13.5)`,
     }),
-    [progress, minimumScale],
+    IS_WEB ? [progress, minimumScale] : undefined,
   );
   return <AnimatedG animatedProps={props}>{children}</AnimatedG>;
 }
@@ -73,7 +74,10 @@ function EmptyLine({
       : withDelay(delay, withTiming(1, { duration: 320, easing: Easing.inOut(Easing.ease) }));
     return () => cancelAnimation(progress);
   }, [delay, reducedMotion, progress]);
-  const props = useAnimatedProps(() => ({ width: width * progress.value }), [progress, width]);
+  const props = useAnimatedProps(
+    () => ({ width: width * progress.value }),
+    IS_WEB ? [progress, width] : undefined,
+  );
   return (
     <AnimatedRect
       animatedProps={props}

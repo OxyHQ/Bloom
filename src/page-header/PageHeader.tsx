@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { SearchPresentationContext } from '../search/context';
 import { useTouchInput } from '../styles/pointer';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
@@ -531,12 +532,15 @@ function PageHeaderComponent({
     contextScrollY
   );
   const dockTarget = dock?.sectionOffset;
-  const titleReveal = useDerivedValue(() => {
-    if (requestedTitleReveal !== 'auto') return requestedTitleReveal;
-    if (titleRevealOffset !== undefined && hasScrollOwner) return 'onScroll';
-    if (dockTarget && Number.isFinite(dockTarget.value)) return 'onDock';
-    return 'always';
-  }, [requestedTitleReveal, titleRevealOffset, hasScrollOwner, dockTarget]);
+  const titleReveal = useDerivedValue(
+    () => {
+      if (requestedTitleReveal !== 'auto') return requestedTitleReveal;
+      if (titleRevealOffset !== undefined && hasScrollOwner) return 'onScroll';
+      if (dockTarget && Number.isFinite(dockTarget.value)) return 'onDock';
+      return 'always';
+    },
+    IS_WEB ? [requestedTitleReveal, titleRevealOffset, hasScrollOwner, dockTarget] : undefined,
+  );
 
   useEffect(() => {
     if (!isWeb || !followsWindow || typeof window === 'undefined') return undefined;
@@ -552,18 +556,24 @@ function PageHeaderComponent({
     1,
     Number.isFinite(scrollThreshold) ? scrollThreshold : DEFAULT_THRESHOLD,
   );
-  const revealOffset = useDerivedValue(() => {
-    const value =
-      typeof titleRevealOffset === 'number' ? titleRevealOffset : (titleRevealOffset?.value ?? 0);
-    return Math.max(0, Number.isFinite(value) ? value : 0);
-  }, [titleRevealOffset]);
-  const revealDistance = useDerivedValue(() => {
-    const value =
-      typeof titleRevealDistance === 'object'
-        ? titleRevealDistance.value
-        : (titleRevealDistance ?? threshold);
-    return Math.max(1, Number.isFinite(value) ? value : threshold);
-  }, [titleRevealDistance, threshold]);
+  const revealOffset = useDerivedValue(
+    () => {
+      const value =
+        typeof titleRevealOffset === 'number' ? titleRevealOffset : (titleRevealOffset?.value ?? 0);
+      return Math.max(0, Number.isFinite(value) ? value : 0);
+    },
+    IS_WEB ? [titleRevealOffset] : undefined,
+  );
+  const revealDistance = useDerivedValue(
+    () => {
+      const value =
+        typeof titleRevealDistance === 'object'
+          ? titleRevealDistance.value
+          : (titleRevealDistance ?? threshold);
+      return Math.max(1, Number.isFinite(value) ? value : threshold);
+    },
+    IS_WEB ? [titleRevealDistance, threshold] : undefined,
+  );
   const [titleHidden, setTitleHidden] = useState(() =>
     titleReveal.value === 'onDock'
       ? (dockProgress?.value ?? 0) <= 0
@@ -584,14 +594,14 @@ function PageHeaderComponent({
     (hidden, previous) => {
       if (hidden !== previous) runOnJS(setTitleHidden)(hidden);
     },
-    [titleReveal, scrollY, revealOffset, setTitleHidden, dockProgress],
+    IS_WEB ? [titleReveal, scrollY, revealOffset, setTitleHidden, dockProgress] : undefined,
   );
 
   const shadowStyle = useAnimatedStyle(
     () => ({
       opacity: interpolate(scrollY.value, [0, threshold], [0, 1], Extrapolation.CLAMP),
     }),
-    [scrollY, threshold],
+    IS_WEB ? [scrollY, threshold] : undefined,
   );
 
   const backgroundStyle = useAnimatedStyle(
@@ -600,7 +610,7 @@ function PageHeaderComponent({
         ? interpolate(scrollY.value, [0, threshold], [0, 1], Extrapolation.CLAMP)
         : 1,
     }),
-    [scrollY, threshold, transparent],
+    IS_WEB ? [scrollY, threshold, transparent] : undefined,
   );
 
   const imageScrim = tone === 'onImage' && scrimColor == null;
@@ -615,7 +625,7 @@ function PageHeaderComponent({
             ? 0
             : interpolate(scrollY.value, [0, threshold], [0, 1], Extrapolation.CLAMP)),
     }),
-    [scrollY, threshold, scrim, dockProgress, imageScrim],
+    IS_WEB ? [scrollY, threshold, scrim, dockProgress, imageScrim] : undefined,
   );
 
   // Separate from the background's: a header can be transparent and still name
@@ -627,7 +637,7 @@ function PageHeaderComponent({
         : titleReveal.value === 'onDock'
           ? (dockProgress?.value ?? 0)
           : Math.min(1, Math.max(0, (scrollY.value - revealOffset.value) / revealDistance.value)),
-    [scrollY, titleReveal, revealOffset, revealDistance, dockProgress],
+    IS_WEB ? [scrollY, titleReveal, revealOffset, revealDistance, dockProgress] : undefined,
   );
 
   const borderStyle = useAnimatedStyle(
@@ -639,7 +649,7 @@ function PageHeaderComponent({
             ? 0
             : interpolate(scrollY.value, [0, threshold], [0, 1], Extrapolation.CLAMP),
     }),
-    [scrollY, threshold, border],
+    IS_WEB ? [scrollY, threshold, border] : undefined,
   );
 
   // ── Centring ──────────────────────────────────────────────────────────────
@@ -982,7 +992,7 @@ function PageHeaderComponent({
 
   const dockFillStyle = useAnimatedStyle(
     () => ({ opacity: dockProgress?.value ?? 0 }),
-    [dockProgress],
+    IS_WEB ? [dockProgress] : undefined,
   );
   // The scroll edge, Apple's: the page colour solid over the status bar, then one
   // eased fade (`SCRIM_STOPS`) across the header's row to nothing, ending the

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React, { useLayoutEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -39,7 +40,10 @@ export function SubscriptionPrice({
     copyOpacity.value = 0;
     copyOpacity.value = withTiming(1, { duration: 300 });
   }, [suffix, description, reduced, copyOpacity]);
-  const copyStyle = useAnimatedStyle(() => ({ opacity: copyOpacity.value }), [copyOpacity]);
+  const copyStyle = useAnimatedStyle(
+    () => ({ opacity: copyOpacity.value }),
+    IS_WEB ? [copyOpacity] : undefined,
+  );
   return (
     <View style={styles.root}>
       <View accessible accessibilityLabel={accessibleAmount} accessibilityLiveRegion="polite">

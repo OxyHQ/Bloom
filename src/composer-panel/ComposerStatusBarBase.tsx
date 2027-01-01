@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useComposerButton } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -37,7 +38,7 @@ function Caret({ open, color }: { open: boolean; color: string }) {
   }, [open, reducedMotion, rotation]);
   const style = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <Animated.View style={[{ width: 16, height: 16, flexShrink: 0 }, style]}>

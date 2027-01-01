@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   Platform,
@@ -63,7 +64,10 @@ export function AndroidLight({
   onUnsupported: () => void;
 }) {
   const [unsupported, setUnsupported] = useState(false);
-  const animatedProps = useAnimatedProps(() => ({ seconds: time.value }), [time]);
+  const animatedProps = useAnimatedProps(
+    () => ({ seconds: time.value }),
+    IS_WEB ? [time] : undefined,
+  );
   const palette = useMemo(() => {
     const values = colors.map(processColor);
     return values.every((value): value is number => typeof value === 'number') ? values : null;

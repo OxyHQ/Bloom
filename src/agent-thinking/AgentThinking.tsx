@@ -127,7 +127,10 @@ function Dot({ opacity, color }: { opacity: number; color: string }) {
   useEffect(() => {
     value.value = withTiming(opacity, { duration: DOTS_FADE_MS, easing: EASE });
   }, [opacity, value]);
-  const animatedStyle = useAnimatedStyle(() => ({ opacity: value.value }), [value]);
+  const animatedStyle = useAnimatedStyle(
+    () => ({ opacity: value.value }),
+    IS_WEB ? [value] : undefined,
+  );
   return <Animated.View style={[DOT_STYLE, { backgroundColor: color }, animatedStyle]} />;
 }
 
@@ -240,7 +243,7 @@ function Star({
 
   const animatedStyle = useAnimatedStyle(
     () => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }),
-    [scale, opacity],
+    IS_WEB ? [scale, opacity] : undefined,
   );
 
   return (
@@ -312,7 +315,10 @@ function InfinityIndicator({ color, reducedMotion }: { color: string; reducedMot
     return () => cancelAnimation(offset);
   }, [reducedMotion, offset]);
 
-  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: offset.value }), [offset]);
+  const animatedProps = useAnimatedProps(
+    () => ({ strokeDashoffset: offset.value }),
+    IS_WEB ? [offset] : undefined,
+  );
   const dash = (INFINITY_TRAIL / 100) * INFINITY_LENGTH;
 
   return (

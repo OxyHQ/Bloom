@@ -112,22 +112,25 @@ export function Collapsible({
   const fitRow = IS_WEB && rowLabel;
   const progress = useSidebarCollapseProgress(collapsed);
   const natural = useSharedValue(0);
-  const animated = useAnimatedStyle(() => {
-    const p = progress.value;
-    return {
-      ...(IS_WEB ? null : { opacity: 1 - p }),
-      // Reanimated's web writer skips null. Expand explicitly or the last
-      // collapsed max-width (often 0px after a breakpoint change) survives.
-      maxWidth:
-        p >= 1
-          ? 0
-          : fitRow || p <= 0 || natural.value === 0
-            ? IS_WEB
-              ? ('100%' as const)
-              : UNSET
-            : natural.value * (1 - p),
-    };
-  }, [progress, natural, fitRow]);
+  const animated = useAnimatedStyle(
+    () => {
+      const p = progress.value;
+      return {
+        ...(IS_WEB ? null : { opacity: 1 - p }),
+        // Reanimated's web writer skips null. Expand explicitly or the last
+        // collapsed max-width (often 0px after a breakpoint change) survives.
+        maxWidth:
+          p >= 1
+            ? 0
+            : fitRow || p <= 0 || natural.value === 0
+              ? IS_WEB
+                ? ('100%' as const)
+                : UNSET
+              : natural.value * (1 - p),
+      };
+    },
+    IS_WEB ? [progress, natural, fitRow] : undefined,
+  );
   const fade = useMorphPresence(!collapsed, 3);
 
   return (

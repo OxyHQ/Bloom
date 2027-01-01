@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import React from 'react';
 import { Fab } from '../fab';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -28,7 +29,7 @@ export function SidebarPrimaryAction({
       paddingLeft: expandedInset * (1 - progress.value),
       paddingRight: expandedInset * (1 - progress.value),
     }),
-    [progress, expandedInset],
+    IS_WEB ? [progress, expandedInset] : undefined,
   );
   const diameter = SIDEBAR_ACTION_DIAMETER;
   return (

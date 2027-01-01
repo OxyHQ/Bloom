@@ -239,7 +239,7 @@ function GenerationTile({
       transform: [{ scale: 0.95 + 0.05 * grow.value }],
       ...(IS_WEB ? { filter: fade.value >= 1 ? 'none' : `blur(${8 * (1 - fade.value)}px)` } : null),
     }),
-    [fade, grow],
+    IS_WEB ? [fade, grow] : undefined,
   );
 
   const scrimShown = IS_WEB ? undefined : expanded;

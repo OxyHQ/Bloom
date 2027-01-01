@@ -2,17 +2,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /**
- * Every reanimated mapper in the tab bar must pass a NON-EMPTY dependency array.
+ * Every web Reanimated mapper in the tab bar must pass a non-empty dependency array.
  *
- * On web WITHOUT the react-native-worklets babel plugin — the production reality
- * for every Oxy RN-Web app — reanimated cannot auto-detect which shared values a
+ * On web builds without the Worklets Babel plugin, Reanimated cannot infer which shared values a
  * worklet reads, so it drives the mapper off its deps array instead. A missing or
  * empty array means the mapper runs ONCE and freezes at the first frame: the
  * shared values keep animating underneath, the DOM never updates. For this
  * component that means a bar that never minimizes, a highlight that never moves
  * and a scroll handler bound to the first render's state — with no error
- * anywhere. Native (plugin present) auto-tracks and ignores the extra deps, so
- * listing them is correct on both platforms.
+ * anywhere. Native reads the compiled worklet closure and expects undefined
+ * in the dependency slot.
  *
  * This is deliberately STRICTER than the repo-wide `animated-style-deps` guard,
  * which only checks that the values a mapper reads appear in the deps it
@@ -82,7 +81,8 @@ function sourceFiles(dir: string): string[] {
  * empty deps array on the busiest mappers in this file passed unnoticed.
  */
 function trailingDeps(text: string): string | null {
-  const trimmed = text.replace(/[\s,]+$/, '');
+  // The dependency guard checks the conditional, here inspect its web array.
+  const trimmed = text.replace(/[\s,]+$/, '').replace(/\s*:\s*undefined$/, '');
   if (!trimmed.endsWith(']')) return null;
   let depth = 0;
   for (let i = trimmed.length - 1; i >= 0; i -= 1) {

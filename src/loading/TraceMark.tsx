@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useEffect, useRef } from 'react';
 import Animated, {
   cancelAnimation,
@@ -60,11 +61,17 @@ function Stroke({
   color: string;
   width: number;
 }) {
-  const track = useAnimatedProps(() => ({ strokeOpacity: frame.value.track }), [frame]);
-  const ink = useAnimatedProps(() => {
-    const { start, end } = frame.value;
-    return traceSegment(start * total, end * total, offset, length);
-  }, [frame, total, offset, length]);
+  const track = useAnimatedProps(
+    () => ({ strokeOpacity: frame.value.track }),
+    IS_WEB ? [frame] : undefined,
+  );
+  const ink = useAnimatedProps(
+    () => {
+      const { start, end } = frame.value;
+      return traceSegment(start * total, end * total, offset, length);
+    },
+    IS_WEB ? [frame, total, offset, length] : undefined,
+  );
   const shape = {
     d: path,
     fill: 'none',
@@ -131,14 +138,26 @@ export function TraceMark({
     };
   }, [finish, progress, rebound, reduced, refreshing, travel]);
 
-  const frame = useDerivedValue(() => {
-    const active = travel.value >= 0;
-    const pull = active ? rebound.value : (progress?.value ?? 0);
-    return traceFrame(pull, travel.value, pull > 0 ? -1 : finish.value, reduced);
-  }, [travel, rebound, progress, finish, reduced]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: frame.value.scale }] }), [frame]);
-  const halo = useAnimatedProps(() => ({ strokeOpacity: frame.value.halo }), [frame]);
-  const mark = useAnimatedProps(() => ({ fillOpacity: frame.value.mark }), [frame]);
+  const frame = useDerivedValue(
+    () => {
+      const active = travel.value >= 0;
+      const pull = active ? rebound.value : (progress?.value ?? 0);
+      return traceFrame(pull, travel.value, pull > 0 ? -1 : finish.value, reduced);
+    },
+    IS_WEB ? [travel, rebound, progress, finish, reduced] : undefined,
+  );
+  const style = useAnimatedStyle(
+    () => ({ transform: [{ scale: frame.value.scale }] }),
+    IS_WEB ? [frame] : undefined,
+  );
+  const halo = useAnimatedProps(
+    () => ({ strokeOpacity: frame.value.halo }),
+    IS_WEB ? [frame] : undefined,
+  );
+  const mark = useAnimatedProps(
+    () => ({ fillOpacity: frame.value.mark }),
+    IS_WEB ? [frame] : undefined,
+  );
   const total = drawing.strokes.reduce((sum, stroke) => sum + stroke.length, 0);
   let offset = 0;
   return (

@@ -112,7 +112,10 @@ function FrostedChip({ shown, radius, dark }: { shown: boolean; radius: number; 
   }, [shown, reducedMotion, opacity]);
   // The paint fades through its presence on the web, never an opacity above it
   // (a backdrop root would cut off the very blur the chip exists for).
-  const fade = useAnimatedStyle(() => (IS_WEB ? {} : { opacity: opacity.value }), [opacity]);
+  const fade = useAnimatedStyle(
+    () => (IS_WEB ? {} : { opacity: opacity.value }),
+    IS_WEB ? [opacity] : undefined,
+  );
   const [settledShown, setSettledShown] = useState(shown);
   if (!shown && settledShown) setSettledShown(false);
   const entered = useEnteredPresence(shown, mounted);
@@ -139,7 +142,7 @@ function TurningChevron({ degrees, color }: { degrees: number; color: string }) 
   }, [degrees, reducedMotion, rotation]);
   const style = useAnimatedStyle(
     () => ({ transform: [{ rotate: `${rotation.value}deg` }] }),
-    [rotation],
+    IS_WEB ? [rotation] : undefined,
   );
   return (
     <Animated.View style={[{ width: 18, height: 18, flexShrink: 0 }, style]}>
@@ -169,7 +172,7 @@ function EffortValue({ value, color }: { value: string; color: string }) {
         ? { filter: progress.value >= 1 ? 'none' : `blur(${4 * (1 - progress.value)}px)` }
         : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   return (
     <Animated.View style={style}>

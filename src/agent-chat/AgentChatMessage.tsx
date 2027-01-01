@@ -73,7 +73,7 @@ const Line = memo(function Line({
       // A settled line keeps `blur(0px)` rather than dropping the filter.
       ...(IS_WEB ? { filter: `blur(${5 * (1 - progress.value)}px)` } : null),
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   return (
     <Animated.View style={animatedStyle}>

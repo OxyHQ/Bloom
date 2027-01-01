@@ -470,7 +470,7 @@ function PresenceTile({
       ...(IS_WEB ? null : { opacity: progress.value }),
       transform: [{ scale: 0.8 + 0.2 * progress.value }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
   const [node, setNode] = useState<React.ComponentRef<typeof View> | null>(null);
   const entered = useEnteredPresence(true);

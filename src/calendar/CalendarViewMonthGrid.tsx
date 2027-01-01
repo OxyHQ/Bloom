@@ -147,7 +147,7 @@ function HighlightRing({
 
   const animated = useAnimatedStyle(
     () => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }),
-    [opacity, scale],
+    IS_WEB ? [opacity, scale] : undefined,
   );
 
   return (

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import {
   createContext,
@@ -431,11 +432,11 @@ export const DialogNavHeader = memo(function DialogNavHeader({
         : heroTitle
           ? 96
           : (largeTitleHeight.value || 44) * 0.35,
-    [largeTitleHeight, largeTitleBottom, heroTitle, afterTitle],
+    IS_WEB ? [largeTitleHeight, largeTitleBottom, heroTitle, afterTitle] : undefined,
   );
   const revealDistance = useDerivedValue(
     () => (afterTitle ? 1 : (largeTitleHeight.value || 44) * 0.55),
-    [largeTitleHeight, afterTitle],
+    IS_WEB ? [largeTitleHeight, afterTitle] : undefined,
   );
   const onImage = config.tone === 'onImage';
   const actions: HeaderAction[] = (config.actions ?? []).map((action, index) => ({

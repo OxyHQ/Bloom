@@ -1,3 +1,4 @@
+import { IS_WEB } from '../../styles/platform';
 import { MOTION_RECIPES } from '../../motion/recipes';
 /**
  * Ported from expo-glass-tabs v0.1.1 — src/fading-tab-slot.tsx
@@ -56,7 +57,7 @@ function FadeIn({ focused, children }: PropsWithChildren<{ focused: boolean }>) 
       opacity: progress.value,
       transform: [{ scale: interpolate(progress.value, [0, 1], [ENTER_SCALE, 1]) }],
     }),
-    [progress],
+    IS_WEB ? [progress] : undefined,
   );
 
   return <Animated.View style={[styles.fade, style]}>{children}</Animated.View>;

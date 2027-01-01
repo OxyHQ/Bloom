@@ -158,7 +158,7 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
         ...(IS_WEB ? null : { opacity: opacity.value }),
         transform: [{ translateX: x.value }, { translateY: y.value }],
       }),
-      [x, y, width, height, opacity],
+      IS_WEB ? [x, y, width, height, opacity] : undefined,
     );
     const selectionPresence = useEnteredPresence(!!layout, !!layout || initialized.current) ? 1 : 0;
     const selectionPalette = recipe.paint.selection;

@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { type LayoutChangeEvent, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -47,26 +48,29 @@ export function GenieSurface({
     const timer = setTimeout(() => setEntered(true), reduced ? 0 : 480);
     return () => clearTimeout(timer);
   }, [isClosing, corner, reduced]);
-  const style = useAnimatedStyle(() => {
-    const p = reduced ? 0 : progress.value;
-    const measured = height.value;
-    const extension = 64 * phase(0, 0.42, p);
-    const swallow = phase(0.32, 1, p);
-    const stretch = Math.max(0.001, ((measured + extension) * (1 - swallow)) / measured);
-    return {
-      opacity: 1 - phase(0.94, 1, p),
-      transform: [
-        {
-          translateY: corner
-            ? viewportHeight * swallow * 0.5
-            : extension + (measured * (1 - stretch)) / 2,
-        },
-        { translateX: corner ? 24 * phase(0, 0.72, p) : 0 },
-        { scaleX: corner ? 1 - 0.88 * swallow : 1 },
-        { scaleY: stretch },
-      ],
-    };
-  }, [progress, reduced, corner, height, viewportHeight]);
+  const style = useAnimatedStyle(
+    () => {
+      const p = reduced ? 0 : progress.value;
+      const measured = height.value;
+      const extension = 64 * phase(0, 0.42, p);
+      const swallow = phase(0.32, 1, p);
+      const stretch = Math.max(0.001, ((measured + extension) * (1 - swallow)) / measured);
+      return {
+        opacity: 1 - phase(0.94, 1, p),
+        transform: [
+          {
+            translateY: corner
+              ? viewportHeight * swallow * 0.5
+              : extension + (measured * (1 - stretch)) / 2,
+          },
+          { translateX: corner ? 24 * phase(0, 0.72, p) : 0 },
+          { scaleX: corner ? 1 - 0.88 * swallow : 1 },
+          { scaleY: stretch },
+        ],
+      };
+    },
+    IS_WEB ? [progress, reduced, corner, height, viewportHeight] : undefined,
+  );
   return (
     <DetailDialogEnteredContext.Provider value={entered}>
       <AnimatedView onLayout={onLayout} style={[corner ? { flex: 1, minHeight: 0 } : {}, style]}>
