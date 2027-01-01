@@ -3,6 +3,7 @@ import type { AppColorName } from '../theme/color-presets';
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle, ViewProps } from 'react-native';
 
+import type { DialogProps } from '../dialog/types';
 import type { PanelErrorBoundaryOptions } from '../error-boundary/types';
 import type { ContentPanelChrome, ContentPanelProps } from '../content-panel/types';
 import type { NotificationCenterItem, NotificationCenterTab } from '../notification-center/types';
@@ -599,6 +600,8 @@ export interface AppShellPanelProps {
   floating?: {
     /** Compact presentation; end is the default for existing side panels. */
     placement?: 'bottom' | 'end' | 'center';
+    /** Limit the bottom sheet to a fraction of the viewport. Leaves split panels unchanged. */
+    maxHeightRatio?: DialogProps['maxHeightRatio'];
     /** Also present as a sheet when the group's explicit split minimums cannot fit. */
     whenConstrained?: boolean;
     below: AppShellBreakpoint;

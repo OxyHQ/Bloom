@@ -222,6 +222,9 @@ export function createPanelLayoutView(
         control={control}
         label={panel.floating!.label}
         placement={panel.floating?.placement ?? 'end'}
+        maxHeightRatio={
+          panel.floating?.placement === 'bottom' ? panel.floating.maxHeightRatio : undefined
+        }
         width={panel.floating!.width ?? panel.width ?? 410}
         inset={{ top: 12, bottom: 12, left: 12, right: 12 }}
         scrollable={false}
