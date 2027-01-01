@@ -7,6 +7,11 @@ import { resolvedStyle } from './support/rendered-style';
 import { Screen, useScreen, useScreenEntered } from '../screen';
 
 let mockFocused = true;
+type StackState = { index: number; routes: { key: string }[] };
+let mockStackState: StackState;
+jest.mock('expo-router/react-navigation', () => ({
+  useNavigationState: (selector: (state: StackState) => unknown) => selector(mockStackState),
+}));
 jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }));
 
 it("paints the panel's fill and hides every scene but the top one from screen readers", () => {
@@ -83,11 +88,15 @@ it('makes the screens of a covered scene inactive', () => {
 });
 
 describe('a pushed scene', () => {
+  function stack(routes: string[]): StackState {
+    return { index: routes.length - 1, routes: routes.map((key) => ({ key })) };
+  }
   function sceneNavigation(routes: string[]) {
+    mockStackState = stack(routes);
     const listeners = new Set<(event: { data?: { closing?: boolean } }) => void>();
     return {
       navigation: {
-        getState: () => ({ index: routes.length - 1, routes: routes.map((key) => ({ key })) }),
+        getState: jest.fn(() => stack(routes)),
         addListener: (
           _type: 'transitionEnd',
           listener: (event: { data?: { closing?: boolean } }) => void,
@@ -96,14 +105,17 @@ describe('a pushed scene', () => {
           return () => listeners.delete(listener);
         },
       },
+      listeners,
       emit: (closing: boolean) => {
         for (const listener of listeners) listener({ data: { closing } });
       },
     };
   }
   let entered: boolean | undefined;
+  const rendered: boolean[] = [];
   function Probe() {
     entered = useScreenEntered();
+    rendered.push(entered);
     return null;
   }
   const ui = (navigation: ReturnType<typeof sceneNavigation>['navigation'], key: string) => (
@@ -113,7 +125,41 @@ describe('a pushed scene', () => {
   );
 
   beforeEach(() => {
+    rendered.length = 0;
     mockFocused = true;
+  });
+
+  it('opens a deep link with no history on the first render with no imperative state read', () => {
+    const { navigation, listeners } = sceneNavigation(['tabs', 'post']);
+    // The stack in the current render replaced its old, committed history.
+    mockStackState = stack(['post']);
+    render(ui(navigation, 'post'));
+    expect(rendered[0]).toBe(true);
+    expect(navigation.getState).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('waits on a deep link with a route underneath and removes its listener on unmount', () => {
+    const { navigation, listeners } = sceneNavigation(['post']);
+    mockStackState = stack(['tabs', 'post']);
+    const tree = render(ui(navigation, 'post'));
+    expect(rendered[0]).toBe(false);
+    expect(navigation.getState).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(1);
+    tree.unmount();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('does not restart its entry when covered or returned to', () => {
+    const { navigation, listeners, emit } = sceneNavigation(['tabs', 'post']);
+    const tree = render(ui(navigation, 'post'));
+    act(() => emit(false));
+    mockStackState = stack(['tabs', 'post', 'photo']);
+    tree.rerender(ui(navigation, 'post'));
+    mockStackState = stack(['tabs', 'post']);
+    tree.rerender(ui(navigation, 'post'));
+    expect(entered).toBe(true);
+    expect(listeners.size).toBe(0);
   });
 
   it('has entered once its push transition ends, not before', () => {
@@ -126,11 +172,11 @@ describe('a pushed scene', () => {
     expect(entered).toBe(true);
   });
 
-  it('has not entered when the pushing render reads the state from before the push', () => {
-    // The navigator's committed state, as the pushed scene's first render reads it.
+  it('waits for a preloaded route to enter the stack', () => {
     const { navigation, emit } = sceneNavigation(['tabs']);
     render(ui(navigation, 'post'));
     expect(entered).toBe(false);
+    mockStackState = stack(['tabs', 'post']);
     act(() => emit(false));
     expect(entered).toBe(true);
   });

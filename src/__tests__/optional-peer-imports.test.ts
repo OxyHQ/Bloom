@@ -125,6 +125,7 @@ const DYNAMIC_BOUNDARIES: { peer: string; file: string }[] = [
   { peer: 'expo-sharing', file: 'hooks/sharing-module.ts' },
   { peer: 'expo-web-browser', file: 'hooks/web-browser-module.ts' },
   { peer: 'expo-router', file: 'theme/adaptive-colors.native.ts' },
+  { peer: 'expo-router', file: 'panel-routing/expo-router/StackScene.tsx' },
   { peer: 'react-native-keyboard-controller', file: 'bottom-sheet/BottomSheet.tsx' },
   { peer: 'react-native-keyboard-controller', file: 'screen/keyboard-components.ts' },
   { peer: 'expo-video', file: 'media-flight/expo-video-module.ts' },

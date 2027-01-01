@@ -50,7 +50,6 @@ export interface StackSceneProps {
 export function StackScene({ children, navigation, routeKey }: StackSceneProps) {
   const fill = useSurfaceFill();
   const focused = useIsFocused();
-  const entered = useSceneEntered(navigation, routeKey);
   return (
     <View
       // Always its own native parent. Fabric mounts the children of a view that
@@ -68,37 +67,70 @@ export function StackScene({ children, navigation, routeKey }: StackSceneProps) 
     >
       <ScreenActivity active={focused}>
         <LensCover covered={!focused} fill={fill}>
-          <ScreenEnteredContext.Provider value={entered}>{children}</ScreenEnteredContext.Provider>
+          {navigation && routeKey ? (
+            <SceneEntry key={routeKey} navigation={navigation} routeKey={routeKey}>
+              {children}
+            </SceneEntry>
+          ) : (
+            <ScreenEnteredContext.Provider value={true}>{children}</ScreenEnteredContext.Provider>
+          )}
         </LensCover>
       </ScreenActivity>
     </View>
   );
 }
 
+type StackState = ReturnType<SceneNavigation['getState']>;
+type SceneStateHook = (selector: (state: StackState) => StackState) => StackState | undefined;
+
+declare const require: (name: string) => unknown;
+
+// Earlier Expo Router versions have no React Navigation entry point. Keep the
+// dependency optional for Metro and use the committed state at layout on them.
+function sceneStateHook(): SceneStateHook {
+  if (typeof require !== 'undefined') {
+    try {
+      const router = require('expo-router/react-navigation') as {
+        useNavigationState?: SceneStateHook;
+      };
+      if (router.useNavigationState) return router.useNavigationState;
+    } catch {
+      // The older router only exposes navigation.getState() after commit.
+    }
+  }
+  return () => undefined;
+}
+
+const useStackState = sceneStateHook();
+
+function startsEntered(state: StackState, routeKey: string) {
+  // Preloaded scenes can mount before the route joins a nonempty stack.
+  if (!state.routes.some((route) => route.key === routeKey)) return state.routes.length === 0;
+  return state.routes.length < 2 || state.routes[state.index]?.key !== routeKey;
+}
+
 /**
- * False from the render that pushes the scene until the stack reports its
- * transition over (`transitionEnd`, from the native screen's appearance);
- * true for a scene the stack started with or that a push did not bring in.
- *
- * The pushing render reads the navigator's last committed state, which does
- * not hold the pushed route yet: a route missing from a stack that has routes
- * is the one being pushed.
+ * Sample the enclosing stack once, in the render that mounts this route.
+ * The committed state can still describe the previous screen. A cold link
+ * without history needs its content immediately, while a screen pushed on
+ * top of another keeps deferred work off the native transition's frames.
  */
-function useSceneEntered(navigation: SceneNavigation | undefined, routeKey: string | undefined) {
-  const [entered, setEntered] = useState(() => {
-    if (!navigation || !routeKey) return true;
-    const state = navigation.getState();
-    if (!state.routes.some((route) => route.key === routeKey)) return state.routes.length === 0;
-    return state.routes.length < 2 || state.routes[state.index]?.key !== routeKey;
-  });
-  // Subscribed in the commit that mounts the native screen, before it can appear.
+function SceneEntry({ children, navigation, routeKey }: Required<StackSceneProps>) {
+  const state = useStackState((stack) => stack);
+  const [entered, setEntered] = useState(() => !!state && startsEntered(state, routeKey));
+  const legacy = state === undefined;
+  // Listen in the commit that mounts the native screen, before it can appear.
   useLayoutEffect(() => {
-    if (entered || !navigation) return;
+    if (entered) return;
+    if (legacy && startsEntered(navigation.getState(), routeKey)) {
+      setEntered(true);
+      return;
+    }
     return navigation.addListener('transitionEnd', (event) => {
       if (!event.data?.closing) setEntered(true);
     });
-  }, [entered, navigation]);
-  return entered;
+  }, [entered, legacy, navigation, routeKey]);
+  return <ScreenEnteredContext.Provider value={entered}>{children}</ScreenEnteredContext.Provider>;
 }
 
 export function stackSceneLayout({
