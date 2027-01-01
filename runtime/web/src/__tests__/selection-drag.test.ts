@@ -65,6 +65,28 @@ test('the host holds the range as rows recycle, then suppresses only the synthet
   }
 });
 
+test('the original touch target can leave the row when a hold reveals selection controls', () => {
+  const { a, list, dispose } = grid();
+  const body = document.createElement('span');
+  a.append(body);
+  const move = () => {
+    const event = new Event('touchmove', { bubbles: true, cancelable: true });
+    body.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  try {
+    pointer(body, 'pointerdown');
+    expect(move()).toBe(false);
+    jest.advanceTimersByTime(450);
+    body.remove();
+    expect(move()).toBe(true);
+    pointer(list, 'pointerup');
+    expect(move()).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
 test('scroll, swipe, short tap and another finger before the hold do not start selection', () => {
   const { a, handler, dispose } = grid();
   for (const options of [{ clientX: 14 }, { clientY: 86 }]) {

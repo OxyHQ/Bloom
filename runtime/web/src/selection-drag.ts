@@ -53,15 +53,16 @@ export function m$onSelectionDrag(node: Node, action: Value<Change>): BloomEleme
     if (!start.isPrimary || start.button !== 0 || start.defaultPrevented) return;
     cancel?.();
     suppressClick = false;
-    const anchor = find(start.target);
+    const target = start.target;
+    if (!(target instanceof Element)) return;
+    const anchor = find(target);
     const id = anchor?.dataset.selectionItem;
     if (
       !anchor ||
       !id ||
-      (start.target instanceof Element &&
-        start.target.closest(
-          'input,textarea,select,a[href],[contenteditable=true],[aria-haspopup=menu],[aria-disabled=true]',
-        ))
+      target.closest(
+        'input,textarea,select,a[href],[contenteditable=true],[aria-haspopup=menu],[aria-disabled=true]',
+      )
     )
       return;
     if (start.shiftKey && start.pointerType === 'mouse') {
@@ -245,9 +246,10 @@ export function m$onSelectionDrag(node: Node, action: Value<Change>): BloomEleme
     );
     // A row transferring focus to the selection bar is not a window blur.
     win.addEventListener('blur', abort, { signal: controller.signal });
-    // Keep normal panning and row swipes native until recognition. iOS and
-    // Chrome only honour a touch cancellation from a non-passive listener.
-    root.addEventListener(
+    // Pointer capture moves pointer events to the list, but Touch Events
+    // still follow the original node, even if selection replaced that node.
+    // Keep native scrolling until the hold wins, then guard this touch only.
+    target.addEventListener(
       'touchmove',
       (event) => {
         if (held && event.cancelable) event.preventDefault();
