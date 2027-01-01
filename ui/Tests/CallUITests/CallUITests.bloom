@@ -44,6 +44,11 @@ test("a call's timer is m:ss under an hour and h:mm:ss from one") {
 test("the pill's press is named for the call it returns to") {
   #expect(callReturnLabel("Alia") == "Return to call with Alia")
   #expect(callReturnLabel("") == "Return to call")
+  let label = "Volver a la llamada con {name}"
+  #expect(callReturnLabel("París", returnToCall: "Volver", named: label) == "Volver a la llamada con París")
+  #expect(callReturnLabel("美", named: "{name} との通話に戻る") == "美 との通話に戻る")
+  #expect(callReturnLabel("", returnToCall: "Volver", named: label) == "Volver")
+  #expect(callReturnLabel("Luz", returnToCall: "Volver", named: "Volver") == "Volver, Luz")
 }
 
 test("the halo grows with the voice, from none in silence to a fifth, clamped") {

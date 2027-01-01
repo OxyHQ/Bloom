@@ -155,7 +155,11 @@ localise the pill.
 For a custom placement, `CallMinimisedPill` accepts `name`, `duration`, `statusText`,
 `muted`, `onMutedChange`, `onExpand`, `onEndCall` and `labels`. A nonempty `statusText`
 replaces the timer. With `onExpand`, pressing the name or timer returns to the call.
-`callReturnLabel(_:returnToCall:)` includes the caller's name when available.
+`callReturnLabel(_:returnToCall:named:)` includes the caller's name when available.
+Pass a complete sentence to `CallControlLabels.returnToNamedCall`, such as
+`"Volver a la llamada con {name}"`. The pill inserts the name at the placeholder
+and uses `returnToCall` alone for unnamed calls. If the placeholder is missing,
+it announces the plain action and the name separately.
 
 ## CallNotification
 

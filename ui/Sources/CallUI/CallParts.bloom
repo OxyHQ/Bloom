@@ -43,6 +43,8 @@ public struct CallControlLabels: Equatable {
   public var endCall: String = "End call"
   public var minimise: String = "Minimise call"
   public var returnToCall: String = "Return to call"
+  /// A complete localized phrase, with `{name}` wherever the caller belongs.
+  public var returnToNamedCall: String? = none
 }
 
 /// The one line under the name, by precedence: the app's own `statusText`; `ended` and `reconnecting` (never a timer: a call that is over
@@ -88,9 +90,15 @@ public func callDuration(_ seconds: Int) -> String {
   return "\(hours):\(mm):\(ss)"
 }
 
-/// The name a press on the pill gives back to the call: "Return to call with <name>", or "Return to call" without one.
-public func callReturnLabel(_ name: String, returnToCall: String = "Return to call") -> String {
-  name.isEmpty ? returnToCall : "\(returnToCall) with \(name)"
+/// Format the entire action in the host language. The unnamed action also
+/// serves as a fallback if a translation drops its placeholder.
+public func callReturnLabel(
+  _ name: String, returnToCall: String = "Return to call", named: String? = none,
+) -> String {
+  if name.isEmpty { return returnToCall }
+  guard let named else { return "\(returnToCall) with \(name)" }
+  if !named.contains("{name}") { return "\(returnToCall), \(name)" }
+  return named.replacingOccurrences(of: "{name}", with: name)
 }
 
 /// How much a voice level (0 to 1) grows the halo behind the avatar: none in silence, a fifth at full voice.
