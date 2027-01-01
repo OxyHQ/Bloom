@@ -439,7 +439,7 @@ internal class GlassMenuOverlay private constructor(
   @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
   private inner class PredictiveBack : OnBackAnimationCallback {
     override fun onBackStarted(backEvent: BackEvent) {
-      session?.backGestureStart()
+      session?.backGestureStart(backEvent.swipeEdge == BackEvent.EDGE_RIGHT)
     }
 
     override fun onBackProgressed(backEvent: BackEvent) {
