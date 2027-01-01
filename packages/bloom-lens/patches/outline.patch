@@ -1,0 +1,220 @@
+--- a/render/GlassShaders.kt
++++ b/render/GlassShaders.kt
+@@ -122,11 +122,6 @@
+ }
+ """
+ private const val EdgeFunctions = """
+-float nativeGaussianTail(float value) {
+-    float x = clamp(value, -2.0, 2.0);
+-    float q = x * x;
+-    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
+-}
+ float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
+     float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
+     float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
+@@ -136,18 +131,11 @@
+ float nativeHighlightAngular(float alignment, float threshold) {
+     return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
+ }
+-float nativeHighlightBias(float coverage, float bias) {
+-    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
+-}
+ float nativeGlassShapeCoverage(float3 field) {
+     float aa = max(abs(field.y) + abs(field.z), 0.0001);
+     return clamp(.5 - field.x / aa, 0.0, 1.0);
+ }
+-float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density) {
+-    float a = shiftedDistance / (5.0 * density) * .7071067811865476;
+-    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * .7071067811865476;
+-    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0) * .06 * coverage;
+-}
++// Keep the directional light inside the one-dp outline.
+ float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
+     float height, float angle, float curvature) {
+     float depth = -signedDistance;
+@@ -156,15 +144,8 @@
+     float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
+     float alignment = dot(normal, float2(sin(angle), -cos(angle)));
+     float direct = nativeHighlightStrip(depth, height, curvature, aa);
+-    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
+     float spread = cos(1.3962634015954636);
+-    float diffuseSpread = cos(1.3962634015954636 * 0.65);
+-    float key = direct * nativeHighlightAngular(alignment, spread);
+-    float fill = direct * nativeHighlightAngular(-alignment, spread);
+-    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
+-    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
+-    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
+-        + nativeHighlightBias(diffuseFill, 11.333333333333334);
++    return direct * (nativeHighlightAngular(alignment, spread) + nativeHighlightAngular(-alignment, spread));
+ }
+ """
+ internal const val GlassMaterialShader = """
+@@ -220,14 +201,6 @@
+     float3 field = liquidFieldGradient(p);
+     float depth = -field.x;
+     float coverage = nativeGlassShapeCoverage(field);
+-    float ring = 0.0;
+-    if (depth < 22.0 * density) {
+-        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
+-        ring = nativeGlassRingCoverage(shifted, coverage, density);
+-    }
+-    // Bloom: no stroke outside the shape. The key and fill strokes drew a line just outside the top and
+-    // bottom edges (where the normal faces up or down), ending in a blob where the edge turns; the
+-    // glass's edge is its rim and light, inside the shape.
+     if (coverage <= 0.0) return half4(0.0);
+
+     float3 original = glassSample(coord + magOffset);
+@@ -245,9 +218,6 @@
+     }
+
+     float4 covered = float4(glassFace(filtered), 1.0) * coverage;
+-    covered.rgb *= 1.0 - ring;
+-    covered.a = covered.a * (1.0 - ring) + ring;
+-
+     float pool = 0.0;
+     if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {
+         float2 v = p - press.xy;
+@@ -258,7 +228,7 @@
+     float mask = 0.0;
+     float aa = max(abs(field.y) + abs(field.z), .0001);
+     float strip = 0.0;
+-    if (depth < 9.0 * density) {
++    if (depth < density) {
+         strip = nativeHighlightStrip(depth, density, .75, aa);
+         float directional = nativeCasdfHighlightCoverage(field.x, field.yz, density, 0.0, .75) * highlightAlpha;
+         mask = clamp(max(directional, strip * rimAlpha), 0.0, 1.0);
+@@ -291,14 +261,3 @@
+     return content.eval(coord + amount * field.yz * (1.0 - profile) * innerAA) * half(coverage);
+ }
+ """
+-
+-internal const val GlassShadowShader = """
+-uniform float4 shadowParams;
+-uniform float surfaceOpacity;
+-""" + FieldFunctions + EdgeFunctions + """
+-half4 main(float2 p) {
+-    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
+-    float shadow = nativeGaussianTail(distance / shadowParams.x) * shadowParams.y * shadowParams.w * surfaceOpacity;
+-    return half4(0.0, 0.0, 0.0, shadow);
+-}
+-"""
+--- a/render/GlassRenderer.kt
++++ b/render/GlassRenderer.kt
+@@ -26,13 +26,10 @@
+ @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+ internal class GlassRenderer(private val density: Float, private val minimumFieldStep: Float) {
+   private val material = RuntimeShader(GlassMaterialShader)
+-  private val shadow = RuntimeShader(GlassShadowShader)
+-  private val shadowPaint = Paint().apply { shader = shadow }
+-  private val shadowRect = RectF()
++  private val glassRect = RectF()
+   private val foregroundRect = Rect()
+-  // Where the last glass drew anything (its shadow's rect: the glass and its rim lie inside it, the material and the
+-  // portal draw nothing outside the shape), and where its foreground was drawn, in window px.
+-  val shadowBounds: RectF get() = shadowRect
++  // Include the moving field's smoothing and antialiasing when invalidating a frame.
++  val glassBounds: RectF get() = glassRect
+   val foregroundBounds: Rect get() = foregroundRect
+   private val warmPaint = Paint().apply { color = Color.WHITE }
+   private val windowLimits = Rect()
+@@ -82,10 +79,7 @@
+     texture.preallocate()
+     texture.bindPrepared(material)
+     texture.bindPrepared(portal)
+-    texture.bindPrepared(shadow)
+     material.setFloatUniform("surfaceOpacity", 0f)
+-    shadow.setFloatUniform("surfaceOpacity", 0f)
+-    canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
+     val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
+     val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
+     warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
+@@ -117,7 +111,6 @@
+     texture.update(if (active) field else null)
+     bindField(material, state)
+     bindField(portal, state)
+-    bindField(shadow, state)
+   }
+
+   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
+@@ -174,12 +167,8 @@
+     val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
+     val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
+
+-    val shadowRadius = (4f + 20f * t) * density
+-    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
+-    shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
+-    shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
+-    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+-    canvas.drawRect(shadowRect, shadowPaint)
++    val reach = 9f * density + state.smoothing
++    glassRect.set(union.left - reach, union.top - reach, union.right + reach, union.bottom + reach)
+
+     val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
+     windowLimits.set(limits)
+--- a/overlay/GlassMenuSession.kt
++++ b/overlay/GlassMenuSession.kt
+@@ -302,18 +302,16 @@
+     child?.draw(canvas, backdrop, limits)
+   }
+
+-  // Where the last draw drew anything, in window px, within [limits]: the glass's shadow rect, which holds the glass
+-  // (its material draws nothing outside the shape) and, while it animates, its foreground (the portal draws nothing
+-  // outside the shape either). At rest the foreground's whole node; a trigger drawn without glass, or a submenu, is
+-  // the whole window.
++  // During motion the material and portal share the shape. At rest include the
++  // entire foreground, and conservatively redraw the window for submenus.
+   fun drawnBounds(out: Rect, limits: Rect) {
+     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || child != null || !anchor.morphs) {
+       out.set(limits)
+       return
+     }
+     val renderer = anchor.renderer(density)
+-    val shadow = renderer.shadowBounds
+-    out.set(floor(shadow.left).toInt(), floor(shadow.top).toInt(), ceil(shadow.right).toInt(), ceil(shadow.bottom).toInt())
++    val glass = renderer.glassBounds
++    out.set(floor(glass.left).toInt(), floor(glass.top).toInt(), ceil(glass.right).toInt(), ceil(glass.bottom).toInt())
+     if (!animating) out.union(renderer.foregroundBounds)
+     out.inset(-BoundsSlack, -BoundsSlack)
+     if (!out.intersect(limits)) out.setEmpty()
+@@ -751,7 +749,7 @@
+
+   private companion object {
+     const val CornerRadius = 34f
+-    // Whole pixels around the drawn bounds: antialiasing, and a shadow rect at fractional pixels.
++    // Whole pixels around the drawn bounds: antialiasing, and a material at fractional pixels.
+     const val BoundsSlack = 2
+     const val ParentScaleDrop = .05f
+     const val ParentRowsDim = .65f
+--- a/chrome/GlassChromeView.kt
++++ b/chrome/GlassChromeView.kt
+@@ -237,7 +237,7 @@
+     // The static glass (bar container and create circle) comes from a hardware texture while the pill is dragged; the
+     // texture covers the strip from the top of the static glass down, and is rendered again only when its key changes.
+     val stripTopDp = max(0f, min(rest.first { it.id == "tabs" }.y0, rest.first { it.id == "fab" }.y0) - ChromeGeometry.LAYER_PAD)
+-    // Whole device pixels: a fractional offset makes drawBitmap resample the texture, which blurs the rim and the shadow edges.
++    // Whole device pixels: a fractional offset makes drawBitmap resample the texture, which blurs the outline.
+     val stripPx = Math.round(stripTopDp * d).toFloat()
+     val stripWidthPx = Math.round(w * d)
+     val stripHeightPx = Math.round(h * d) - stripPx.toInt()
+--- a/chrome/ChromeMaterial.kt
++++ b/chrome/ChromeMaterial.kt
+@@ -9,7 +9,7 @@
+
+ // The ONE material configuration of the chrome (Android twin of chrome-material.web.ts). Every chrome surface
+ // (tab bar, search circle, create circle, headers, toolbars, circular buttons) goes through apply(): the menu's
+-// material (same records, same recipes, same shadow and rim) with refraction zeroed. The menu is not changed.
++// material (same records, same recipes, same outline) with refraction zeroed. The menu is not changed.
+ internal object ChromeMaterial {
+   // Multiplies the menu's refraction in GlassRenderer.drawGlass. 0 = no lens, no outer displacement (option B).
+   const val REFRACTION_SCALE = 0f
+--- a/overlay/GlassSubmenuLayer.kt
++++ b/overlay/GlassSubmenuLayer.kt
+@@ -135,7 +135,7 @@
+     state.lensAmount = 0f
+     // The glass fades out before it reaches the row (and in while opening): no thin residual shape at the row.
+     state.materialProgress = ((p - GlassFadeStart) / (GlassFadeEnd - GlassFadeStart)).coerceIn(0f, 1f)
+-    // The shadow follows the material: once the glass has faded out, no shadow (or edge) is left at the row.
++    // The outline fades with the material, leaving the row clear.
+     state.surfaceOpacity = state.materialProgress
+     state.dark = content.dark
+     state.config = anchor.config

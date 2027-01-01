@@ -122,11 +122,6 @@ float3 liquidFieldGradient(float2 point) {
 }
 """
 private const val EdgeFunctions = """
-float nativeGaussianTail(float value) {
-    float x = clamp(value, -2.0, 2.0);
-    float q = x * x;
-    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
-}
 float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
     float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
     float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
@@ -136,18 +131,11 @@ float nativeHighlightStrip(float depth, float height, float curvature, float aa)
 float nativeHighlightAngular(float alignment, float threshold) {
     return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
 }
-float nativeHighlightBias(float coverage, float bias) {
-    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
-}
 float nativeGlassShapeCoverage(float3 field) {
     float aa = max(abs(field.y) + abs(field.z), 0.0001);
     return clamp(.5 - field.x / aa, 0.0, 1.0);
 }
-float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density) {
-    float a = shiftedDistance / (5.0 * density) * .7071067811865476;
-    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * .7071067811865476;
-    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0) * .06 * coverage;
-}
+// Keep the directional light inside the one-dp outline.
 float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     float height, float angle, float curvature) {
     float depth = -signedDistance;
@@ -156,15 +144,8 @@ float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
     float alignment = dot(normal, float2(sin(angle), -cos(angle)));
     float direct = nativeHighlightStrip(depth, height, curvature, aa);
-    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
     float spread = cos(1.3962634015954636);
-    float diffuseSpread = cos(1.3962634015954636 * 0.65);
-    float key = direct * nativeHighlightAngular(alignment, spread);
-    float fill = direct * nativeHighlightAngular(-alignment, spread);
-    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
-    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
-    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
-        + nativeHighlightBias(diffuseFill, 11.333333333333334);
+    return direct * (nativeHighlightAngular(alignment, spread) + nativeHighlightAngular(-alignment, spread));
 }
 """
 const val GlassMaterialShader = """
@@ -220,14 +201,6 @@ half4 main(float2 coord) {
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
-    float ring = 0.0;
-    if (depth < 22.0 * density) {
-        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
-        ring = nativeGlassRingCoverage(shifted, coverage, density);
-    }
-    // Bloom: no stroke outside the shape. The key and fill strokes drew a line just outside the top and
-    // bottom edges (where the normal faces up or down), ending in a blob where the edge turns; the
-    // glass's edge is its rim and light, inside the shape.
     if (coverage <= 0.0) return half4(0.0);
 
     float3 original = glassSample(coord + magOffset);
@@ -245,9 +218,6 @@ half4 main(float2 coord) {
     }
 
     float4 covered = float4(glassFace(filtered), 1.0) * coverage;
-    covered.rgb *= 1.0 - ring;
-    covered.a = covered.a * (1.0 - ring) + ring;
-
     float pool = 0.0;
     if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {
         float2 v = p - press.xy;
@@ -258,7 +228,7 @@ half4 main(float2 coord) {
     float mask = 0.0;
     float aa = max(abs(field.y) + abs(field.z), .0001);
     float strip = 0.0;
-    if (depth < 9.0 * density) {
+    if (depth < density) {
         strip = nativeHighlightStrip(depth, density, .75, aa);
         float directional = nativeCasdfHighlightCoverage(field.x, field.yz, density, 0.0, .75) * highlightAlpha;
         mask = clamp(max(directional, strip * rimAlpha), 0.0, 1.0);
@@ -289,16 +259,5 @@ half4 main(float2 coord) {
     float profile = sqrt(max(1.0 - (1.0 - t) * (1.0 - t), 0.0));
     float innerAA = clamp((height - inside) / aa + 0.5, 0.0, 1.0);
     return content.eval(coord + amount * field.yz * (1.0 - profile) * innerAA) * half(coverage);
-}
-"""
-
-const val GlassShadowShader = """
-uniform float4 shadowParams;
-uniform float surfaceOpacity;
-""" + FieldFunctions + EdgeFunctions + """
-half4 main(float2 p) {
-    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
-    float shadow = nativeGaussianTail(distance / shadowParams.x) * shadowParams.y * shadowParams.w * surfaceOpacity;
-    return half4(0.0, 0.0, 0.0, shadow);
 }
 """
