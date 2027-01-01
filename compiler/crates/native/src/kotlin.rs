@@ -8913,6 +8913,26 @@ impl<'a> Emitter<'a> {
         if layout.iter().any(|m| m.starts_with(".bloomOnPress(")) {
             layout.retain(|m| m != ".bloomFocusable()" && m != ".bloomFocusable(true)");
         }
+        // The press is then the view's focus target, and what reads or asks for the view's own focus (`.onFocusChange`, `.focused($x)`,
+        // `.defaultFocus()`) goes outside it, in the order written: Compose's focus observer and requester reach only the targets inside
+        // them, so one the chain put inside the press (written before `.onPress`, or beside the `.focusable()` it replaced) never heard
+        // of the view's focus, nor could move it there.
+        if let Some(press) = layout.iter().rposition(|m| m.starts_with(".bloomOnPress(")) {
+            let own_focus = |m: &str| {
+                m.starts_with(".bloomOnFocusChange(")
+                    || m.starts_with(".bloomFocused(")
+                    || m.starts_with(".bloomDefaultFocus(")
+            };
+            let inside: Vec<String> = layout[..press].iter().filter(|m| own_focus(m)).cloned().collect();
+            if !inside.is_empty() {
+                let rest = layout.split_off(press);
+                layout.retain(|m| !own_focus(m));
+                let mut rest = rest.into_iter();
+                layout.extend(rest.next());
+                layout.extend(inside);
+                layout.extend(rest);
+            }
+        }
         if focus_target {
             let look = match layout.iter().find_map(|m| {
                 m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
