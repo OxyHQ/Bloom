@@ -971,7 +971,6 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
             Platform.OS === 'web' &&
             typeof document !== 'undefined' &&
             incoming &&
-            incoming.shareUrl !== undefined &&
             shareUri(incoming) === undefined &&
             document.activeElement === (shareButtonRef.current as unknown as Element)
           ) {
@@ -1275,11 +1274,18 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         return () => document.removeEventListener('keydown', handler);
       }, [adaptive, handleDismiss, isOpen, pageTo]);
 
-      const shareAction = canShare && settled && activeItem && (
+      // Reserve the toolbar slot from the first frame so the caption never
+      // moves on landing. Mixed galleries keep it when paging to a private
+      // item. An entirely private gallery needs only the close action.
+      const toolbarHasShare = useMemo(
+        () => adaptive && canShare && items.some(shareUri),
+        [adaptive, canShare, items],
+      );
+      const shareAction = (adaptive ? toolbarHasShare : canShare && settled) && activeItem && (
         <Button
           ref={shareButtonRef}
           onPress={handleShare}
-          disabled={activeItem.shareUrl !== undefined && shareUri(activeItem) === undefined}
+          disabled={!settled || shareUri(activeItem) === undefined}
           appearance="outline"
           tone="neutral"
           iconOnly
