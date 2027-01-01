@@ -1,5 +1,25 @@
-// Bloom (views): `PerAccount`, what a screen is, drawn for the account in front (`AccountScope`, AccountScope.bloom). A file of its
-// own, so the view-free modules that read the account in front (HTTP's scoped clients) reach no view.
+// A view's lifetime, by key or by account. Keep views out of the modules that only need scoped clients.
+
+/// Recreate a subtree when its identity changes. The old subtree's tasks
+/// end with it. While the identity stays the same, updates preserve the
+/// child's local state and focus. Use a stable content key, never a size
+/// or list position. The parent and its navigation stay mounted.
+///
+///     Keyed(identity: draft.id) { DraftEditor(draft: draft) }
+public struct Keyed: View {
+  public let identity: String
+  public let content: View
+
+  public var body: some View {
+    // A single keyed row gives the subtree the same lifetime on the DOM
+    // and Compose. An id on a standalone DOM node only identifies it.
+    Group {
+      for key in [identity] {
+        Group { content }.id(key)
+      }
+    }
+  }
+}
 
 /// What `content` is, drawn for the account in front (`AccountScope.shared.key`): another account in front makes it again, its
 /// `@State` fresh and its tasks cancelled, so nothing a screen read or held as one account is drawn for another. The stack it is in
@@ -10,12 +30,6 @@ public struct PerAccount: View {
   public let content: View
 
   public var body: some View {
-    // One row keyed by the account: a new key is a new row, made from nothing (`$each` on the web, Compose's `key` on Android, which
-    // `.id` is on a node).
-    Group {
-      for account in [AccountScope.shared.key] {
-        Group { content }.id(account)
-      }
-    }
+    Keyed(identity: AccountScope.shared.key) { Group { content } }
   }
 }

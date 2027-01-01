@@ -1508,13 +1508,7 @@ impl Emitter<'_> {
             }
             observe(self, *local, fields);
         }
-        // The body: its `let`s (computations), then its one view.
-        let root = v
-            .body
-            .stmts
-            .iter()
-            .rev()
-            .find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None });
+        // The body: its `let`s (computations), then its root views.
         let mut drawn = Frag::of("null");
         let mut kids = self.dom_children(&v.body.stmts);
         let left: Vec<LocalId> = {
@@ -1541,15 +1535,7 @@ impl Emitter<'_> {
             drawn = drawn.wrap(&format!("{nodes}("), ")");
         }
         self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
-        // Effects, once the body is built: in the order they are written.
-        if let Some(root) = root {
-            for (call, watched) in self.effects(root) {
-                match watched {
-                    Some(ty) => self.dom_change_effect(call, &ty),
-                    None => self.dom_task_effect(call),
-                }
-            }
-        }
+        self.dom_root_effects(&v.body.stmts);
         self.push_stmt(Frag::of("return $view;"));
         let lines = self.bufs.pop().expect("the view");
         self.dom = None;
@@ -2122,7 +2108,7 @@ impl Emitter<'_> {
         self.conditional += 1;
         self.bufs.push(Vec::new());
         let children = self.dom_children(stmts);
-        self.dom_arm_effects(stmts);
+        self.dom_root_effects(stmts);
         let prelude = self.bufs.pop().expect("the branch");
         self.conditional -= 1;
         let value = match children.len() {
@@ -2133,18 +2119,17 @@ impl Emitter<'_> {
         Self::dom_thunk(prelude, value)
     }
 
-    /// The `.task`s and `.onChange`s of an arm's view (`if on { Row().task { … } }`, a body's branch, where the checker takes them):
-    /// started in the arm's builder, so they run while the arm is drawn and stop with it. They were dropped from the web's code.
-    fn dom_arm_effects(&mut self, stmts: &[Stmt]) {
-        let Some(root) =
-            stmts.iter().rev().find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None })
-        else {
-            return;
-        };
-        for (call, watched) in self.effects(root) {
-            match watched {
-                Some(ty) => self.dom_change_effect(call, &ty),
-                None => self.dom_task_effect(call),
+    /// Every root chain can own effects. Keep sibling effects in source
+    /// order, scoped to this body or to the branch that built them. Never
+    /// descend through a child or an inactive branch here.
+    fn dom_root_effects(&mut self, stmts: &[Stmt]) {
+        for stmt in stmts {
+            let StmtKind::Expr(root) = &stmt.kind else { continue };
+            for (call, watched) in self.effects(root) {
+                match watched {
+                    Some(ty) => self.dom_change_effect(call, &ty),
+                    None => self.dom_task_effect(call),
+                }
             }
         }
     }
@@ -2167,7 +2152,7 @@ impl Emitter<'_> {
             self.dom.as_mut().expect("the view").getters.insert(local);
         }
         let children = self.dom_children(stmts);
-        self.dom_arm_effects(stmts);
+        self.dom_root_effects(stmts);
         let prelude = self.bufs.pop().expect("the arm");
         self.conditional -= 1;
         let value = match children.len() {

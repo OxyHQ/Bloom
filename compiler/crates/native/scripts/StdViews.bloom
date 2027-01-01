@@ -21,6 +21,7 @@ struct StdViews: View {
         QRCodeView(code: code, moduleSize: 9, style: .dots, fill: .raisedFill)
       }
       PerAccount { Text("per account") }
+      Keyed(identity: "draft") { Text("draft") }
       CameraPreview(camera: camera).frame(width: "120", height: "160")
       FileDrop(onDrop: { files in let _ = files.count }) { Text("drop") }
       FileDrop(onDrop: { files in let _ = files.count }, onPaste: { files in let _ = files.count }) { Text("paste") }
