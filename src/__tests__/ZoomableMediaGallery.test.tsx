@@ -69,6 +69,43 @@ function renderGallery(props: ZoomableMediaGalleryProps = {}, mode: 'light' | 'd
 }
 
 describe('ZoomableMediaGallery', () => {
+  it('omits sharing throughout an adaptive gallery without any share targets', () => {
+    jest.useFakeTimers();
+    const flights = holdAnimations();
+    try {
+      const api = renderGallery({ appearance: 'adaptive' });
+      act(() =>
+        api.ref.current?.open([{ uri: 'https://private.invalid/avatar', shareUrl: null }], 0),
+      );
+      expect(api.getByLabelText('Close media viewer')).toBeTruthy();
+      expect(api.queryByLabelText('Share media')).toBeNull();
+      expect(flights.held()).toBeGreaterThan(0);
+      act(() => flights.land());
+      expect(api.queryByLabelText('Share media')).toBeNull();
+    } finally {
+      flights.restore();
+      jest.useRealTimers();
+    }
+  });
+
+  it('mounts the adaptive share action with the header and enables it on landing', () => {
+    jest.useFakeTimers();
+    const flights = holdAnimations();
+    try {
+      const api = renderGallery({ appearance: 'adaptive' });
+      act(() => api.ref.current?.open(IMAGES, 0, { x: 6, y: 8, width: 40, height: 40 }));
+      const action = api.getByLabelText('Share media');
+      expect(action).toBeDisabled();
+      expect(flights.held()).toBeGreaterThan(0);
+      act(() => flights.land());
+      expect(api.getByLabelText('Share media')).toBe(action);
+      expect(action).toBeEnabled();
+    } finally {
+      flights.restore();
+      jest.useRealTimers();
+    }
+  });
+
   it('toggles the adaptive toolbar without closing and updates controls for the active photo', async () => {
     jest.useFakeTimers();
     const onOpenChange = jest.fn();
@@ -215,6 +252,7 @@ describe('ZoomableMediaGallery', () => {
         ),
       );
       act(() => jest.advanceTimersByTime(1000));
+      expect(api.getByLabelText('Share media')).toBeDisabled();
       await act(async () => fireEvent.press(api.getByLabelText('Share media')));
       expect(share).not.toHaveBeenCalled();
       const pager = api.UNSAFE_getAllByType(ScrollView).find((node) => node.props.pagingEnabled);

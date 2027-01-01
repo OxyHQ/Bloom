@@ -51,8 +51,7 @@ export interface GalleryVideo extends MediaSurfaceVideo {
   aspectRatio?: number;
   /**
    * URL handed to the share sheet. The poster is not what a user means by
-   * "share this video", so the two are separate; with neither, the share button
-   * is inert for that page.
+   * "share this video". Without a link the share action is disabled for that page.
    */
   shareUrl?: string;
 }
@@ -106,6 +105,7 @@ export interface ZoomableMediaGalleryLabels {
 export interface ZoomableMediaGalleryProps {
   /**
    * A dimmed overlay (default), an opaque themed page, or an adaptive viewer.
+   * The adaptive toolbar omits sharing when no item can be shared.
    * Adaptive photos toggle the controls on tap. Close remains a dedicated
    * action and the backdrop becomes opaque when transparency is reduced.
    */
