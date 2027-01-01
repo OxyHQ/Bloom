@@ -22,6 +22,7 @@ import { TextFieldInput } from '../text-field';
 import { useMessages } from '../locale/messages';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
+import { StorySwipeTarget } from './story-gestures';
 import { StoryProgressBars } from './StoryProgressBars';
 import { STORY_DURATION_MS, resolveChatPeoplePaint } from './shared';
 import type { StoryViewerProps } from './types';
@@ -255,28 +256,30 @@ function StoryViewerComponent({
 
         {/* Tap zones sit UNDER the chrome, so a press on the close button is not
           also a press on "next". */}
-        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          <View style={{ flex: 1, flexDirection: 'row' }} pointerEvents="box-none">
-            <Pressable
-              {...hold}
-              role="button"
-              accessibilityLabel={l.previous}
-              onPress={onPrevious}
-              disabled={onPrevious === undefined}
-              style={{ flex: 1 }}
-              testID={testID ? `${testID}-previous` : undefined}
-            />
-            <Pressable
-              {...hold}
-              role="button"
-              accessibilityLabel={l.next}
-              onPress={onNext}
-              disabled={onNext === undefined}
-              style={{ flex: 2 }}
-              testID={testID ? `${testID}-next` : undefined}
-            />
+        <StorySwipeTarget>
+          <View collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            <View style={{ flex: 1, flexDirection: 'row' }} pointerEvents="box-none">
+              <Pressable
+                {...hold}
+                role="button"
+                accessibilityLabel={l.previous}
+                onPress={onPrevious}
+                disabled={onPrevious === undefined}
+                style={{ flex: 1 }}
+                testID={testID ? `${testID}-previous` : undefined}
+              />
+              <Pressable
+                {...hold}
+                role="button"
+                accessibilityLabel={l.next}
+                onPress={onNext}
+                disabled={onNext === undefined}
+                style={{ flex: 2 }}
+                testID={testID ? `${testID}-next` : undefined}
+              />
+            </View>
           </View>
-        </View>
+        </StorySwipeTarget>
 
         {overlay != null && (
           <View

@@ -1,7 +1,18 @@
-import React, { memo, useId, useMemo } from 'react';
+import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
+import { IS_WEB } from '../styles/platform';
+import { useStorySession } from './StoryCollection';
 import { useTheme } from '../theme/use-theme';
 import { resolveChatIndicatorPaint } from './shared';
 import type { StoryRingProps } from './types';
@@ -32,6 +43,7 @@ import type { StoryRingProps } from './types';
 
 function StoryRingComponent({
   state = 'unseen',
+  storyId,
   size,
   thickness = 2,
   gap = 2,
@@ -44,6 +56,14 @@ function StoryRingComponent({
   testID,
 }: StoryRingProps) {
   const theme = useTheme();
+  const source = useRef<React.ComponentRef<typeof View>>(null);
+  const session = useStorySession();
+  const attach = session?.attach;
+  useLayoutEffect(() => {
+    if (storyId && attach && source.current) return attach({ id: storyId, view: source.current });
+  }, [attach, storyId]);
+  const opening = !!storyId && session?.awaiting === storyId;
+
   const paint = useMemo(() => resolveChatIndicatorPaint(theme), [theme]);
   const gradientId = `bloom-story-ring-${useId().replace(/:/g, '')}`;
 
@@ -55,30 +75,24 @@ function StoryRingComponent({
   }, [colors, state, paint]);
   const gradient = ringColors.length >= 2;
 
+  const stroke =
+    opening || gradient ? (
+      <RingStroke
+        colors={gradient ? ringColors : paint.ringUnseen}
+        outer={outer}
+        thickness={opening ? Math.max(2, thickness) : thickness}
+        gradientId={gradientId}
+        opening={opening}
+      />
+    ) : null;
   const ring =
-    state === 'none' ? null : gradient ? (
+    state === 'none' ? null : opening ? (
+      <OpeningRing outer={outer} testID={testID ? `${testID}-loading` : undefined}>
+        {stroke}
+      </OpeningRing>
+    ) : gradient ? (
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0 }}>
-        <Svg width={outer} height={outer} viewBox={`0 0 ${outer} ${outer}`}>
-          <Defs>
-            <LinearGradient id={gradientId} x1="0%" y1="100%" x2="100%" y2="0%">
-              {ringColors.map((color, index) => (
-                <Stop
-                  key={`${gradientId}-${index}`}
-                  offset={index / (ringColors.length - 1)}
-                  stopColor={color}
-                />
-              ))}
-            </LinearGradient>
-          </Defs>
-          <Circle
-            cx={outer / 2}
-            cy={outer / 2}
-            r={(outer - thickness) / 2}
-            fill="none"
-            stroke={`url(#${gradientId})`}
-            strokeWidth={thickness}
-          />
-        </Svg>
+        {stroke}
       </View>
     ) : (
       <View
@@ -98,6 +112,8 @@ function StoryRingComponent({
 
   const body = (
     <View
+      ref={source}
+      collapsable={storyId ? false : undefined}
       style={[
         { width: outer, height: outer, alignItems: 'center', justifyContent: 'center' },
         style,
@@ -117,6 +133,7 @@ function StoryRingComponent({
   return (
     <Pressable
       role="button"
+      accessibilityState={opening ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       testID={testID}
@@ -124,6 +141,83 @@ function StoryRingComponent({
     >
       {body}
     </Pressable>
+  );
+}
+
+/** Mount a clock only for the ring the reader selected. Rotate the stroke,
+ * never the portrait, badge, caption or the hit target. */
+function OpeningRing({
+  outer,
+  children,
+  testID,
+}: {
+  outer: number;
+  children: React.ReactNode;
+  testID?: string;
+}) {
+  const reduced = usePrefersReducedMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.value = 0;
+    if (!reduced)
+      turn.value = withRepeat(withTiming(360, { duration: 900, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(turn);
+  }, [turn, reduced]);
+  const motion = useAnimatedStyle(
+    () => ({
+      transform: [{ rotate: `${turn.value}deg` }],
+    }),
+    IS_WEB ? [turn] : undefined,
+  );
+  return (
+    <Animated.View
+      pointerEvents="none"
+      testID={testID}
+      style={[{ position: 'absolute', top: 0, left: 0, width: outer, height: outer }, motion]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+function RingStroke({
+  outer,
+  thickness,
+  colors,
+  gradientId,
+  opening,
+}: {
+  outer: number;
+  thickness: number;
+  colors: readonly string[];
+  gradientId: string;
+  opening: boolean;
+}) {
+  const diameter = outer - thickness;
+  const length = Math.PI * diameter;
+  return (
+    <Svg width={outer} height={outer} viewBox={`0 0 ${outer} ${outer}`}>
+      <Defs>
+        <LinearGradient id={gradientId} x1="0%" y1="100%" x2="100%" y2="0%">
+          {colors.map((color, index) => (
+            <Stop
+              key={`${gradientId}-${index}`}
+              offset={index / (colors.length - 1)}
+              stopColor={color}
+            />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Circle
+        cx={outer / 2}
+        cy={outer / 2}
+        r={diameter / 2}
+        fill="none"
+        stroke={`url(#${gradientId})`}
+        strokeWidth={thickness}
+        strokeLinecap="round"
+        strokeDasharray={opening ? [length * 0.4, length * 0.1] : undefined}
+      />
+    </Svg>
   );
 }
 

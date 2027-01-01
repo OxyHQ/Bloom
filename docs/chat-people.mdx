@@ -10,6 +10,7 @@ order: 65
 import {
   SelectedChipsRow,
   NewGroupForm,
+  StoryPresentation,
   StoryViewer,
   StoryProgressBars,
 } from '@oxy.so/bloom/chat-people';
@@ -125,6 +126,55 @@ Render members with `List` / `ListItem`. Use `leading` for an avatar, `title` an
 words in the accessible `label`. Supply only permitted `actions`; omitted
 commands are not offered. Data filtering and pagination stay with the consumer.
 
+
+## `StoryPresentation`
+
+Keep one reader mounted across people and highlights. Pass the same stable
+group ID to the collection and to the presentation. Use an item key on the
+player or page when its playback state must reset.
+
+```tsx
+import { StoryCollection } from '@oxy.so/bloom/chat-indicators';
+import { StoriesRow } from '@oxy.so/bloom/chat-list';
+import { StoryPresentation, StoryViewer } from '@oxy.so/bloom/chat-people';
+
+<StoryCollection activeId={activeId}>
+  <StoriesRow stories={entries} onStoryPress={chooseGroup} />
+  {current && (
+    <StoryPresentation
+      groupId={current.id}
+      label={labels.reader}
+      previous={before && <Cover group={before} />}
+      next={after && <Cover group={after} />}
+      onTurn={chooseAdjacentGroup}
+      onClose={dismiss}
+    >
+      {({ paused, turn, close }) => (
+        <StoryViewer
+          key={current.itemId}
+          {...current.viewer}
+          paused={paused || playbackPaused}
+          onPrevious={canStepBack ? previousItem : before ? () => turn(-1) : undefined}
+          onNext={canStepForward ? nextItem : after ? () => turn(1) : close}
+          onClose={close}
+        />
+      )}
+    </StoryPresentation>
+  )}
+</StoryCollection>
+```
+
+Use passive, authorized covers for the two neighbors. Omit a missing neighbor.
+The current page owns audio, video, read receipts and interactions. Pause these
+during transfer. Changing the item inside a group is immediate. A horizontal
+swipe previews the next person or highlight. `onTurn` runs once on a committed
+turn and the reader holds that face until its owner changes `groupId`.
+If a request fails, close the reader or choose another valid group.
+
+The presentation owns safe areas, a compact stage or a centered desktop card,
+arrow controls, the downward dismissal and the return to the visible ring.
+Reduced motion preserves navigation without a spatial turn. Stickers, the
+header and text entry keep their own input handling.
 
 ## `StoryViewer`
 

@@ -11,6 +11,7 @@ import {
   AvatarPresence,
   MessageStatus,
   PresenceDot,
+  StoryCollection,
   StoryRing,
   TypingDots,
   UnreadBadge,
@@ -145,6 +146,19 @@ staggered 150ms. Under reduced motion they stand still and fully opaque — the
 row still says "typing", it just stops moving. Without a `label` the component is decorative
 and hidden from assistive tech: three bouncing dots have nothing to announce.
 
+## `StoryCollection`
+
+Wrap the tray and its [reader](./chat-people#storypresentation) in the same
+collection. Set `activeId` when a ring is pressed, before requesting the story
+or loading the reader. Reset it to `null` on dismissal, failure or revocation.
+Only the selected ring animates while the reader is pending. With reduced
+motion it uses a stationary segmented stroke. The surrounding row keeps its
+size and the user's picture stays still.
+
+A collection can own one ring, several highlight covers or a whole
+[StoriesRow](./chat-list#storiesrow). Mounted sources stay local to the
+collection, even when another tray shows the same person.
+
 ## `StoryRing`
 
 ```tsx
@@ -158,6 +172,7 @@ and hidden from assistive tech: three bouncing dots have nothing to announce.
 | `state`              | `'unseen'` accent gradient · `'closeFriends'` success gradient · `'seen'` neutral hairline · `'none'` no ring, same footprint |
 | `size`               | the AVATAR's diameter                                                   |
 | `thickness`          | ring stroke, default `2`                                                |
+| `storyId`            | optional stable source key inside a `StoryCollection`                       |
 | `gap`                | avatar edge to ring, default `2`                                        |
 | `colors`             | one string for a solid ring, 2+ for a gradient — overrides the state's own |
 | `badge`              | a node pinned bottom-right: an "Add" affordance, a `+ N` pill           |

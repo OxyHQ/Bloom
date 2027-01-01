@@ -249,6 +249,8 @@ export interface StoriesRowProps {
    * caption is `labels.own`. With neither, the avatar is the placeholder.
    */
   own?: Omit<StoryEntry, 'id' | 'name'> & {
+    /** Match the reader's own opening ring in a StoryCollection. */
+    id?: string;
     name?: string;
     /** Set to false for read-only trays. The add badge and its spoken label disappear together. */
     canAdd?: boolean;

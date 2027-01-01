@@ -57,6 +57,9 @@ const DECISIONS: Record<string, readonly string[]> = {
   // Bubbles tile a vertically scrolling transcript. Web never mounts the
   // detector today; pan-y keeps enabling it from freezing the transcript.
   'message-bubble/SwipeToReply.tsx': ['pan-y'],
+  // A full-screen story owns horizontal turns and the downward dismissal.
+  // Only the two media tap targets are inside this gesture detector.
+  'chat-people/story-gestures.tsx': ['none'],
   // Horizontal strip inside screen content.
   'segmented-control/SegmentedControl.tsx': ['pan-y'],
   // Horizontal tab swipe over a vertically scrolling page.
