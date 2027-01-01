@@ -185,6 +185,12 @@ can keep using `ConversationBar(floating: true)`.
 follow the panel's palette. The tail and the lifted preview use the same colours.
 A `MessageReaction` also follows the panel's primary colour by default.
 
+For a shared conversation, `reaction` is the badge on the message. Give
+`selectedReaction` the current person's choice, or `""` if they haven't reacted.
+Opening the menu then highlights only their choice, even if a different
+person left the badge. Omit `selectedReaction` when the badge always belongs
+to the viewer.
+
 Use [`MessageContextMenu`](bloom-language-nodes.mdx#messagecontextmenu) on the bubble or
 photo. Give each message a stable identity and its own presentation binding. The renderer
 lifts a non-interactive preview to a modal layer while keeping the message in the list.
