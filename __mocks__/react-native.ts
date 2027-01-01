@@ -83,9 +83,17 @@ export const PanResponder = {
     _config: config,
   }),
 };
-export const ScrollView = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
-  return React.createElement('ScrollView', { ref, ...props }, props.children as React.ReactNode);
-});
+const ScrollViewContext = React.createContext<{ horizontal: boolean } | null>(null);
+export const ScrollView = Object.assign(
+  React.forwardRef((props: Record<string, unknown>, ref: unknown) =>
+    React.createElement(
+      ScrollViewContext.Provider,
+      { value: { horizontal: Boolean(props.horizontal) } },
+      React.createElement('ScrollView', { ref, ...props }),
+    ),
+  ),
+  { Context: ScrollViewContext },
+);
 
 export const FlatList = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
   const data = Array.isArray(props.data) ? (props.data as unknown[]) : [];

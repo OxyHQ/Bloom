@@ -13,7 +13,7 @@ import React, {
   type ComponentType,
   type ComponentRef,
 } from 'react';
-import { Platform, View, type View as NativeView, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, View, type View as NativeView, type ViewStyle } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { NO_SAFE_AREA_INSETS } from '../hooks/use-css-safe-area-insets';
 import Animated, {
@@ -243,10 +243,32 @@ export function createPanelLayoutView(
     useScrollRestoration('window', { enabled });
     return null;
   }
+  // Retain one host through split/deck changes. A fixed split is bounded and
+  // cannot scroll. Its lists inherit the real outer owner instead of treating
+  // the disabled host as a vertical scroller. Inactive decks retain ownership.
+  function NativePanelViewport({
+    ownsScroll,
+    children,
+    ...props
+  }: ScrollAreaProps & { ownsScroll: boolean }) {
+    const inherited = useContext(ScrollView.Context);
+    return (
+      <ScrollArea {...props}>
+        <ScrollView.Context.Consumer>
+          {(local) => (
+            <ScrollView.Context.Provider value={ownsScroll ? local : inherited}>
+              {children}
+            </ScrollView.Context.Provider>
+          )}
+        </ScrollView.Context.Consumer>
+      </ScrollArea>
+    );
+  }
   function Viewport({
     children,
     horizontal = false,
     enabled,
+    active = true,
     document = false,
     testID,
     scrollRef,
@@ -256,6 +278,7 @@ export function createPanelLayoutView(
     children: React.ReactNode;
     horizontal?: boolean;
     enabled: boolean;
+    active?: boolean;
     document?: boolean;
     testID?: string;
     scrollRef?: React.MutableRefObject<unknown>;
@@ -287,32 +310,27 @@ export function createPanelLayoutView(
           {enabled ? <ScrollBar target={handle} horizontal={horizontal} /> : null}
         </View>
       );
-    // Horizontal only while it scrolls (a horizontal deck). On Android a
-    // horizontal ScrollView is another native component, so a split that flips
-    // its axis would remount every route inside it: Mention's main panel lost
-    // its tabs, Home's place and the reel's prepared video the first time its
-    // inspector turned the group horizontal. A split that does not scroll stays
-    // one vertical, non-scrolling host whatever its axis; its content is the
-    // viewport's width either way, so its tracks fit by shrinking from their
-    // preferred widths (`resolvePanelFlex`).
+    // Keep the vertical host when the split changes axis. Android mounts a
+    // different native component for a horizontal ScrollView.
     return (
-      <ScrollArea
+      <NativePanelViewport
+        ownsScroll={enabled}
         ref={(value) => {
           node.current = value;
         }}
         horizontal={enabled && horizontal}
-        scrollEnabled={enabled}
+        scrollEnabled={enabled && active}
         testID={testID}
         onScroll={onScroll}
         style={FILL}
         contentContainerStyle={{
-          flexGrow: 1,
+          ...(enabled ? { flexGrow: 1 } : FILL),
           alignItems: 'stretch',
           paddingBottom: bottomInset,
         }}
       >
         {children}
-      </ScrollArea>
+      </NativePanelViewport>
     );
   }
   function PanelScroller({
@@ -333,7 +351,8 @@ export function createPanelLayoutView(
     const underBar = !document && !!region?.underBottomBar;
     return (
       <Viewport
-        enabled={active && !document}
+        enabled={!document}
+        active={active}
         document={document}
         scrollRef={ref}
         onScroll={binding.onScroll}
