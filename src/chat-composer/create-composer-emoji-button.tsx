@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Button as PlatformButton } from '../button';
-import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
+import { OxyEmotionHappy } from '../icons/oxy/OxyEmotionHappy';
 import { useMessages } from '../locale/messages';
 import type {
   Popover as PlatformPopover,
@@ -47,7 +47,7 @@ export function createComposerEmojiButton({
             appearance="plain"
             tone="neutral"
             size="sm"
-            icon={RiEmotionLine}
+            icon={OxyEmotionHappy}
             iconSize={20}
             disabled={disabled}
           />

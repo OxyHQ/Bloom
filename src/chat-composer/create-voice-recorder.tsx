@@ -24,13 +24,13 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { Button as ButtonComponent } from '../button';
-import { RiArrowLeftSLine } from '../icons/remix/RiArrowLeftSLine';
-import { RiCloseLine } from '../icons/remix/RiCloseLine';
+import { OxyArrowLeftS } from '../icons/oxy/OxyArrowLeftS';
+import { OxyClose } from '../icons/oxy/OxyClose';
 import { RiDeleteBinLine } from '../icons/remix/RiDeleteBinLine';
-import { RiLockLine } from '../icons/remix/RiLockLine';
-import { RiPauseFill } from '../icons/remix/RiPauseFill';
-import { RiPlayFill } from '../icons/remix/RiPlayFill';
-import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
+import { OxyLock } from '../icons/oxy/OxyLock';
+import { OxyPauseFill } from '../icons/oxy/OxyPauseFill';
+import { OxyPlayFill } from '../icons/oxy/OxyPlayFill';
+import { OxySendPlane } from '../icons/oxy/OxySendPlane';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -206,7 +206,7 @@ export function createVoiceRecorder({
               />
             ) : null}
             <ComposerIconButton
-              icon={playing ? RiPauseFill : RiPlayFill}
+              icon={playing ? OxyPauseFill : OxyPlayFill}
               accessibilityLabel={playing ? labels.pause : labels.play}
               onPress={onPlayToggle}
               size={32}
@@ -262,7 +262,7 @@ export function createVoiceRecorder({
             }}
             testID={testID ? `${testID}-slide` : undefined}
           >
-            <RiArrowLeftSLine width={16} height={16} fill={palette.textSecondary} />
+            <OxyArrowLeftS width={16} height={16} fill={palette.textSecondary} />
             <Text variant="caption-1-regular" style={{ color: palette.textSecondary }}>
               {labels.slideToCancel}
             </Text>
@@ -271,7 +271,7 @@ export function createVoiceRecorder({
 
         {state === 'recording' && !slideToCancel && onCancel ? (
           <ComposerIconButton
-            icon={RiCloseLine}
+            icon={OxyClose}
             accessibilityLabel={labels.cancel}
             onPress={onCancel}
             size={32}
@@ -282,7 +282,7 @@ export function createVoiceRecorder({
 
         {state === 'recording' && onLock ? (
           <ComposerIconButton
-            icon={RiLockLine}
+            icon={OxyLock}
             accessibilityLabel={labels.lock}
             onPress={onLock}
             size={32}
@@ -294,7 +294,7 @@ export function createVoiceRecorder({
 
         {state !== 'recording' && onCancel ? (
           <ComposerIconButton
-            icon={RiCloseLine}
+            icon={OxyClose}
             accessibilityLabel={labels.cancel}
             onPress={onCancel}
             size={32}
@@ -305,7 +305,7 @@ export function createVoiceRecorder({
 
         {onSend && state !== 'recording' ? (
           <ComposerIconButton
-            icon={RiSendPlaneLine}
+            icon={OxySendPlane}
             tone="accent"
             accessibilityLabel={labels.send}
             onPress={onSend}

@@ -1,9 +1,10 @@
-import React, { memo } from 'react';
+import type React from 'react';
+import { memo } from 'react';
 import type { ViewStyle } from 'react-native';
 
 import { Button } from '../button';
-import { RiCloseLine } from '../icons/remix/RiCloseLine';
-import { RiMenuLine } from '../icons/remix/RiMenuLine';
+import { OxyClose } from '../icons/oxy/OxyClose';
+import { OxyMenu } from '../icons/oxy/OxyMenu';
 import { useMessages } from '../locale/messages';
 import { useAppShell, useAppShellDrawerDisplay } from './context';
 import { APP_SHELL_MESSAGES } from './messages';
@@ -29,7 +30,7 @@ const AppShellMenuButtonComponent: React.FC<AppShellMenuButtonProps> = ({
     <Button
       size="md"
       iconOnly
-      leadingIcon={shell.drawerOpen ? RiCloseLine : RiMenuLine}
+      leadingIcon={shell.drawerOpen ? OxyClose : OxyMenu}
       accessibilityLabel={accessibilityLabel}
       aria-expanded={shell.drawerOpen}
       onPress={shell.toggleDrawer}

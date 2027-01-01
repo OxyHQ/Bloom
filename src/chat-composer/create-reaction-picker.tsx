@@ -19,7 +19,7 @@ import { useTouchInput } from '../styles/pointer';
 import { useControllableState } from '../hooks/use-controllable-state';
 
 import type { Button as ButtonComponent } from '../button';
-import { RiAddLine } from '../icons/remix/RiAddLine';
+import { OxyAdd } from '../icons/oxy/OxyAdd';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -180,7 +180,7 @@ export function createReactionPicker({
             onKeyDown={IS_WEB ? moveAround : undefined}
             onPress={onMorePress}
             iconOnly
-            icon={RiAddLine}
+            icon={OxyAdd}
             iconSize={18}
             style={cell}
             testID={testID ? `${testID}-more` : undefined}

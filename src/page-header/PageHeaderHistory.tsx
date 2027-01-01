@@ -2,8 +2,8 @@ import { memo } from 'react';
 
 import { Button } from '../button';
 import { useIsRtl } from '../hooks/use-is-rtl';
-import { RiArrowLeftSLine } from '../icons/remix/RiArrowLeftSLine';
-import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
+import { OxyArrowLeftS } from '../icons/oxy/OxyArrowLeftS';
+import { OxyArrowRightS } from '../icons/oxy/OxyArrowRightS';
 import { matchesChord, parseChord, type Chord } from '../kbd/chord';
 import { useWindowKeys } from '../kbd/use-window-keys';
 import { useCommonMessages } from '../locale/common-messages';
@@ -56,7 +56,7 @@ export const PageHeaderHistory = memo(function PageHeaderHistory({
     <Button.Group accessibilityLabel={common.backAndForward} testID={testID}>
       <Button
         iconOnly
-        leadingIcon={rtl ? RiArrowRightSLine : RiArrowLeftSLine}
+        leadingIcon={rtl ? OxyArrowRightS : OxyArrowLeftS}
         accessibilityLabel={backLabel}
         disabled={!navigation.canGoBack}
         onPress={navigation.back}
@@ -64,7 +64,7 @@ export const PageHeaderHistory = memo(function PageHeaderHistory({
       />
       <Button
         iconOnly
-        leadingIcon={rtl ? RiArrowLeftSLine : RiArrowRightSLine}
+        leadingIcon={rtl ? OxyArrowLeftS : OxyArrowRightS}
         accessibilityLabel={common.forward}
         disabled={!navigation.canGoForward}
         onPress={navigation.forward}

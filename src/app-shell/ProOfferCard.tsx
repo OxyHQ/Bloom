@@ -1,4 +1,4 @@
-import { RiCloseLine as DismissActionIcon } from '../icons/remix/RiCloseLine';
+import { OxyClose as DismissActionIcon } from '../icons/oxy/OxyClose';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { useSurfaceLayer } from '../surface/use-surface-layer';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
@@ -8,7 +8,8 @@ import {
   useEnteredPresence,
   useSurfacePresenceContent,
 } from '../surface/use-surface-presence';
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -207,7 +208,7 @@ const ProOfferCardComponent: React.FC<ProOfferCardProps> = ({
     parentFill: surfaceLayer.parentFill,
     parentLevel: surfaceLayer.parentLevel,
   });
-  const { paintFill: paintFill, publishedFill: surfaceFill } = material;
+  const { paintFill, publishedFill: surfaceFill } = material;
   const enter = useSharedValue(reducedMotion ? 1 : 0);
   useEffect(() => {
     enter.value = reducedMotion

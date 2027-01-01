@@ -6,7 +6,7 @@ import { BloomScope } from '../appearance';
 import { useSurfaceFill } from '../styles/surface-levels';
 import type { Surface as SurfaceComponent } from '../surface';
 import type { Loading as LoadingComponent } from '../loading';
-import { RiHashtag } from '../icons/remix/RiHashtag';
+import { OxyHashtag } from '../icons/oxy/OxyHashtag';
 import { RiVerifiedBadgeFill } from '../icons/remix/RiVerifiedBadgeFill';
 import { useImageResolver } from '../image-resolver/context';
 import { useMessages } from '../locale/messages';
@@ -109,7 +109,7 @@ export function createSuggestionList({
           justifyContent: 'center',
         }}
       >
-        <RiHashtag width={16} height={16} fill={palette.iconSecondary} />
+        <OxyHashtag width={16} height={16} fill={palette.iconSecondary} />
       </View>
     );
   }

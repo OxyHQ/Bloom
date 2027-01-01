@@ -6,8 +6,8 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '../button';
 import type * as DropdownMenuModule from '../dropdown-menu';
 import { useControllableState } from '../hooks/use-controllable-state';
-import { RiAddLine } from '../icons/remix/RiAddLine';
-import { RiPushpinLine } from '../icons/remix/RiPushpinLine';
+import { OxyAdd } from '../icons/oxy/OxyAdd';
+import { OxyPushpin } from '../icons/oxy/OxyPushpin';
 import { RiStore2Line } from '../icons/remix/RiStore2Line';
 import { useMessages } from '../locale/messages';
 import { MULTI_AGENT_CHAT_MESSAGES } from '../multi-agent-chat/messages';
@@ -150,12 +150,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       createOptions?.length ? (
         <D.DropdownMenu key="create">
           <D.DropdownMenuTrigger asChild style={{ width: '100%' }}>
-            <Button
-              iconOnly
-              leadingIcon={RiAddLine}
-              accessibilityLabel={l.create}
-              {...createPaint}
-            />
+            <Button iconOnly leadingIcon={OxyAdd} accessibilityLabel={l.create} {...createPaint} />
           </D.DropdownMenuTrigger>
           <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>
             {createOptions.map((option) => (
@@ -180,7 +175,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
         <Button
           key="create"
           iconOnly
-          leadingIcon={RiAddLine}
+          leadingIcon={OxyAdd}
           accessibilityLabel={l.create}
           {...createPaint}
           onPress={onCreate}
@@ -248,7 +243,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
                   ),
                   trailing: conversation.pinned ? (
                     <View pointerEvents="none" aria-hidden>
-                      <RiPushpinLine width={14} height={14} />
+                      <OxyPushpin width={14} height={14} />
                     </View>
                   ) : undefined,
                   active: activeId === conversation.id,

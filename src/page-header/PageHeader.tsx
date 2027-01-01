@@ -48,8 +48,8 @@ import {
 } from '../button/shared';
 import { BloomScope } from '../appearance';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
-import { RiArrowLeftLine } from '../icons/remix/RiArrowLeftLine';
-import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
+import { OxyArrowLeft } from '../icons/oxy/OxyArrowLeft';
+import { OxyArrowRightS } from '../icons/oxy/OxyArrowRightS';
 import { useScrollMetricsValue } from '../layout/scroll-metrics';
 import { useClaimTopEdge, useScrollOffset } from '../layout';
 import { BREAKPOINTS } from '../styles/breakpoints';
@@ -769,7 +769,7 @@ function PageHeaderComponent({
             importantForAccessibility="no-hide-descendants"
             style={{ flexShrink: 0 }}
           >
-            <RiArrowRightSLine width={14} height={14} fill={paint.textSecondary} />
+            <OxyArrowRightS width={14} height={14} fill={paint.textSecondary} />
           </View>
         </View>
       ) : (
@@ -925,8 +925,8 @@ function PageHeaderComponent({
     <Button
       appearance={navigationPresentation ? 'plain' : 'outline'}
       tone="neutral"
-      icon={backCount == null ? RiArrowLeftLine : undefined}
-      leadingIcon={backCount != null ? RiArrowLeftLine : undefined}
+      icon={backCount == null ? OxyArrowLeft : undefined}
+      leadingIcon={backCount != null ? OxyArrowLeft : undefined}
       accessibilityLabel={
         backLabelProp ?? (backCount == null ? backLabel : `${backLabel}, ${backCount}`)
       }

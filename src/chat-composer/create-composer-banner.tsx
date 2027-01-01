@@ -11,7 +11,7 @@
 import React, { useContext } from 'react';
 import { View } from 'react-native';
 
-import { RiCloseLine } from '../icons/remix/RiCloseLine';
+import { OxyClose } from '../icons/oxy/OxyClose';
 import { useImageResolver } from '../image-resolver/context';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -111,7 +111,7 @@ export function createComposerBanner({
           {trailing}
           {onClose ? (
             <ComposerIconButton
-              icon={RiCloseLine}
+              icon={OxyClose}
               accessibilityLabel={closeLabel}
               onPress={onClose}
               size={24}
@@ -186,7 +186,7 @@ export function createComposerBanner({
         {trailing}
         {onClose ? (
           <ComposerIconButton
-            icon={RiCloseLine}
+            icon={OxyClose}
             accessibilityLabel={closeLabel}
             onPress={onClose}
             size={inset ? 36 : 28}

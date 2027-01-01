@@ -1,4 +1,4 @@
-import { RiCloseLine as DismissActionIcon } from '../icons/remix/RiCloseLine';
+import { OxyClose as DismissActionIcon } from '../icons/oxy/OxyClose';
 import { resolveSidebarArrangement } from './arrangement';
 import { resolvePaintMode } from '../theme/paint';
 import {
@@ -49,7 +49,7 @@ import { useInteractionState } from '../hooks/use-interaction-state';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
-import { RiSideBarFill } from '../icons/remix/RiSideBarFill';
+import { OxyPanelLeading } from '../icons/oxy/OxyPanelLeading';
 import { Kbd } from '../kbd';
 import { PageHeader } from '../page-header/PageHeader';
 import { EmbeddedPageHeaderLayout } from '../page-header/context';
@@ -754,7 +754,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
       iconOnly
       renderLeadingIcon={({ size, color }) => (
         <Animated.View style={sideBarIconStyle}>
-          <RiSideBarFill width={size} height={size} fill={color} />
+          <OxyPanelLeading width={size} height={size} fill={color} />
         </Animated.View>
       )}
       accessibilityLabel={collapsed ? expandLabel : collapseLabel}

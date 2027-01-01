@@ -2,7 +2,10 @@ import TestRenderer, { act } from 'react-test-renderer';
 import { BloomThemeProvider } from '../../theme';
 import { RiHeart3Line } from '../remix/RiHeart3Line';
 import { LikeIcon } from '../social/LikeIcon';
-import { MenuIcon } from '../social/MenuIcon';
+import { LikeFillIcon } from '../social/LikeFillIcon';
+import { OxyLike } from '../oxy/OxyLike';
+import { OxyLikeFill } from '../oxy/OxyLikeFill';
+import { createMultiPathSVG, createSinglePathSVG } from '../TEMPLATE';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,14 +53,33 @@ describe('a Bloom icon on native, with the icon view in the binary', () => {
   });
 
   it('strokes a stroked glyph in its fill, on its own viewBox', () => {
-    const [view] = hosts(<LikeIcon fill="#00ff00" />);
+    const Outline = createSinglePathSVG({
+      path: 'M3 3L15 15',
+      viewBox: '0 0 18 18',
+      strokeWidth: 1.8,
+    });
+    const [view] = hosts(<Outline fill="#00ff00" />);
     expect(view?.props).toMatchObject({ viewBox: '0 0 18 18', strokeWidth: 1.8, fill: '#00ff00' });
   });
 
   it('keeps every path of a multi-path glyph, filled', () => {
-    const [view] = hosts(<MenuIcon fill="#000000" />);
+    const Bars = createMultiPathSVG({ paths: ['M2 6H22V8H2Z', 'M2 16H16V18H2Z'] });
+    const [view] = hosts(<Bars fill="#000000" />);
     expect(view?.props.paths.length).toBeGreaterThan(1);
     expect(view?.props.strokeWidth).toBe(0);
+  });
+
+  it('shares product glyphs with social actions and changes only the drawing on selection', () => {
+    expect(LikeIcon).toBe(OxyLike);
+    expect(LikeFillIcon).toBe(OxyLikeFill);
+    const [normal] = hosts(<OxyLike size="lg" fill="#234567" />);
+    const [selected] = hosts(<OxyLikeFill size="lg" fill="#234567" />);
+    expect(selected?.props.paths).not.toEqual(normal?.props.paths);
+    for (const view of [normal, selected]) {
+      expect(view?.props).toMatchObject({ viewBox: '0 0 24 24', strokeWidth: 0, fill: '#234567' });
+      expect(view?.props.paths).toHaveLength(1);
+    }
+    expect(flat(selected?.props.style)).toEqual(flat(normal?.props.style));
   });
 
   it('paints a gradient token instead of the fill, as react-native-svg stops', () => {

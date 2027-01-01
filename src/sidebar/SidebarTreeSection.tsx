@@ -19,7 +19,7 @@ import { Collapsible } from '../collapsible';
 import { DropZone } from '../drop-zone';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useIsRtl } from '../hooks/use-is-rtl';
-import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
+import { OxyArrowRightS } from '../icons/oxy/OxyArrowRightS';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { borderRadius } from '../styles/tokens';
@@ -223,7 +223,7 @@ function Chevron({ open, size, color }: { open: boolean; size: number; color: st
   );
   return (
     <Animated.View style={style}>
-      <RiArrowRightSLine width={size} height={size} fill={color} />
+      <OxyArrowRightS width={size} height={size} fill={color} />
     </Animated.View>
   );
 }

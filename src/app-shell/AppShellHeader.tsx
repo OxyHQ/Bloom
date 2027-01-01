@@ -1,9 +1,10 @@
-import React, { memo } from 'react';
+import type React from 'react';
+import { memo } from 'react';
 import { useWindowWidthClass } from '../hooks/use-width-class';
 
 import { Button } from '../button';
-import { RiCloseLine } from '../icons/remix/RiCloseLine';
-import { RiMenuLine } from '../icons/remix/RiMenuLine';
+import { OxyClose } from '../icons/oxy/OxyClose';
+import { OxyMenu } from '../icons/oxy/OxyMenu';
 import { BREAKPOINTS } from '../styles/breakpoints';
 import { PageHeader } from '../page-header';
 import { useMessages } from '../locale/messages';
@@ -40,7 +41,7 @@ const AppShellHeaderComponent: React.FC<AppShellHeaderProps> = ({
       leading={
         showMenu ? (
           <Button
-            icon={menuOpen ? RiCloseLine : RiMenuLine}
+            icon={menuOpen ? OxyClose : OxyMenu}
             accessibilityLabel={menuLabel}
             aria-expanded={menuOpen}
             onPress={onMenuPress}
