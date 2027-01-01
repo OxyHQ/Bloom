@@ -168,3 +168,31 @@ it('restores the last caption track with C and drops unavailable choices', () =>
   key(by('Video controls'), 'c');
   expect(onChange).toHaveBeenLastCalledWith('en');
 });
+
+it('advertises player shortcuts without changing the accessible name', () => {
+  mount();
+  const play = by('Play');
+  expect(play?.getAttribute('aria-keyshortcuts')).toBe('K');
+  expect(play?.title).toBe('Play (K)');
+  expect(by('Mute')?.getAttribute('aria-keyshortcuts')).toBe('M');
+  expect(host.querySelector('[aria-keyshortcuts="F"]')).not.toBeNull();
+  expect(key(play, 'ArrowRight')).toBe(true);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(33);
+  expect(key(play, ' ')).toBe(false);
+  expect(onPlayingChange).not.toHaveBeenCalled();
+});
+
+it('uses the same zero-volume recovery for the M key and compact speaker button', () => {
+  const onVolumeChange = jest.fn();
+  mount({ volume: 0, muted: true, onVolumeChange });
+  key(by('Video controls'), 'm');
+  expect(onVolumeChange).toHaveBeenCalledWith(1);
+  expect(onMutedChange).toHaveBeenCalledWith(false);
+  act(() => by('Unmute')?.click());
+  expect(onVolumeChange).toHaveBeenCalledTimes(2);
+  mount({ volume: 0.25, muted: true, onVolumeChange });
+  key(by('Video controls'), 'm');
+  expect(onVolumeChange).toHaveBeenCalledTimes(2);
+  expect(onMutedChange).toHaveBeenCalledTimes(3);
+});

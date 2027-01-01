@@ -27,7 +27,7 @@ import { pointerEventsStyles } from '../styles/pointer-events';
 import { Switch } from '../switch';
 import { Text } from '../typography';
 import { useTheme } from '../theme/use-theme';
-import { formatDuration } from '../media-controls/shared';
+import { formatDuration, mediaShortcut } from '../media-controls/shared';
 import type { PlacedChapter, VideoLabels } from './video-model';
 import type { VideoControlsProps, VideoTrackSelection } from './video-types';
 
@@ -155,7 +155,7 @@ export function VideoFullscreenButton({
       iconOnly
       icon={fullscreen ? RiCollapseDiagonalLine : RiExpandDiagonalSLine}
       accessibilityLabel={label}
-      title={label}
+      {...mediaShortcut(label, 'F')}
       onPress={() => onChange(!fullscreen)}
     />
   );
@@ -209,7 +209,7 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
             icon={cc.selected !== null ? RiClosedCaptioningFill : RiClosedCaptioningLine}
             pressed={cc.selected !== null}
             accessibilityLabel={w.captions}
-            title={w.captions}
+            {...mediaShortcut(w.captions, 'C')}
             onPress={props.onToggleCaptions}
           />
         )}
@@ -305,7 +305,7 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
             iconOnly
             icon={RiWindowLine}
             accessibilityLabel={pip}
-            title={pip}
+            {...mediaShortcut(pip, 'I')}
             onPress={() => onPictureInPictureChange(!pictureInPicture)}
           />
         )}

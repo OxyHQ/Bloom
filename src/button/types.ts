@@ -314,6 +314,8 @@ export interface ButtonProps {
    * an explicit pressed toggle state remains authoritative on native.
    */
   'aria-current'?: AriaAttributes['aria-current'];
+  /** Web shortcuts implemented by the owning surface. Keeps them separate from the accessible name. */
+  'aria-keyshortcuts'?: AriaAttributes['aria-keyshortcuts'];
   /**
    * Whether the surface this button controls is open.
    *

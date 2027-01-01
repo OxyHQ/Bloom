@@ -27,7 +27,7 @@ import { surfaceFillVars, SurfaceLevelProvider } from '../styles/surface-levels'
 import { BloomColorScope } from '../theme/color-scope';
 import { Text } from '../typography';
 import { MEDIA_CONTROLS_MESSAGES } from '../media-controls/messages';
-import { formatDuration } from '../media-controls/shared';
+import { formatDuration, mediaShortcut } from '../media-controls/shared';
 import {
   chapterIndexAt,
   CHAPTER_PILL_WIDTH,
@@ -47,7 +47,7 @@ import {
 } from './VideoOptions';
 import { useVideoCountdown, VideoEnd } from './VideoEnd';
 import { VideoTimeline } from './VideoTimeline';
-import { VolumeControl, volumeIconFor } from '../media-controls/VolumeControl';
+import { VolumeControl, volumeIconFor, toggleMediaMute } from '../media-controls/VolumeControl';
 
 const HIDE_MS = 3000;
 const DOUBLE_TAP_MS = 300;
@@ -185,6 +185,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const skip = skipRangeAt(props.skipRanges, time, duration);
   const pausedLabel = playing ? words.pause : words.play;
   const muteLabel = muted ? words.unmute : words.mute;
+  const toggleSound = () => toggleMediaMute(muted, volume, onMutedChange, onVolumeChange);
   const play = useRef(onPlayingChange);
   play.current = onPlayingChange;
 
@@ -285,9 +286,16 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const key = event.key.toLowerCase();
     if (failed && !(key === 'f' && exitFullscreen)) return;
     if (menu && !failed) return;
-    if ((key === ' ' || key.startsWith('arrow')) && event.target !== event.currentTarget) return;
+    // Space activates a focused button. Sliders own their arrows, while a
+    // focused playback button should still allow the viewer to seek.
+    if (event.target !== event.currentTarget) {
+      if (key === ' ' || !(event.target instanceof Element)) return;
+      if (event.target.closest('input, textarea, [contenteditable="true"], [role="textbox"]'))
+        return;
+      if (key.startsWith('arrow') && !event.target.closest('button, [role="button"]')) return;
+    }
     if (key === ' ' || key === 'k') toggle();
-    else if (key === 'm') onMutedChange(!muted);
+    else if (key === 'm') toggleSound();
     else if (key === 'arrowleft' || key === 'j') jumpBy(-1);
     else if (key === 'arrowright' || key === 'l') jumpBy(1);
     else if (key === 'f' && props.onFullscreenChange) props.onFullscreenChange(!props.fullscreen);
@@ -386,7 +394,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         iconOnly
                         icon={playing ? OxyPauseFill : OxyPlayFill}
                         style={styles.fixed}
-                        title={pausedLabel}
+                        {...mediaShortcut(pausedLabel, 'K')}
                         accessibilityLabel={pausedLabel}
                         onPress={toggle}
                       />
@@ -397,9 +405,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                           iconOnly
                           icon={volumeIconFor(volume, muted)}
                           style={styles.fixed}
-                          title={muteLabel}
+                          {...mediaShortcut(muteLabel, 'M')}
                           accessibilityLabel={muteLabel}
-                          onPress={() => onMutedChange(!muted)}
+                          onPress={toggleSound}
                         />
                       ) : (
                         <Surface
@@ -413,6 +421,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                             onVolumeChange={onVolumeChange}
                             onMutedChange={onMutedChange}
                             muteLabel={words.mute}
+                            muteShortcut="M"
                             unmuteLabel={words.unmute}
                             accessibilityLabel={words.volume}
                             sliderWidth={64}
