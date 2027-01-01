@@ -1,4 +1,11 @@
-import React, { type ComponentRef, useCallback, useEffect, useRef } from 'react';
+import React, {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { Z_INDEX } from '../styles/z-index';
@@ -23,7 +30,15 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
   const marker = useRef<ComponentRef<typeof View>>(null);
   const section = useRef<ComponentRef<typeof View>>(null);
   const owner = useRef({});
-  const collapsed = useRef(false);
+  // A virtualized list can mount a sticky clone alongside the original. Keep
+  // one claim per owner so either can disappear without moving the overlay.
+  const claimId = useId();
+  const height = useRef<number | undefined>(undefined);
+  const sectionSize = dock?.sectionSize;
+  useLayoutEffect(() => {
+    sectionSize?.claim(claimId, height.current ?? 0);
+    return () => sectionSize?.release(claimId);
+  }, [sectionSize, claimId]);
   const release = useCallback(() => {
     if (!dock?.targets.current.delete(owner.current)) return;
     // A virtualized list can have a sticky clone and an original. Keep the
@@ -35,7 +50,7 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
   const measure = useCallback(() => {
     if (!dock) return;
     if (Platform.OS !== 'web') {
-      if (collapsed.current || offset === undefined) {
+      if (height.current === 0 || offset === undefined) {
         release();
         return;
       }
@@ -48,7 +63,9 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
     if (!anchor?.getBoundingClientRect || !sticky) return;
     // A collapsed section may stay mounted to animate its height. Its marker
     // still has a position, but there is no strip to join to the header.
-    if (sticky.getBoundingClientRect().height === 0) {
+    height.current = sticky.getBoundingClientRect().height;
+    dock.sectionSize.claim(claimId, height.current);
+    if (!height.current) {
       release();
       return;
     }
@@ -66,7 +83,7 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
       anchor.getBoundingClientRect().top - viewportTop + dock.scrollY.value - stickyTop + top;
     dock.targets.current.set(owner.current, measuredOffset);
     dock.sectionOffset.value = measuredOffset;
-  }, [dock, offset, top, release]);
+  }, [dock, offset, top, release, claimId]);
   useEffect(() => {
     measure();
     if (Platform.OS !== 'web') return;
@@ -95,7 +112,10 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
         {...props}
         ref={section}
         onLayout={(event) => {
-          collapsed.current = event.nativeEvent.layout.height === 0;
+          if (Platform.OS !== 'web') {
+            height.current = event.nativeEvent.layout.height;
+            sectionSize?.claim(claimId, height.current);
+          }
           measure();
           onLayout?.(event);
         }}

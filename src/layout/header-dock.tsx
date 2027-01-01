@@ -12,6 +12,7 @@ import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-
 import { ScreenHostContext, ScreenViewportContext } from '../screen/context';
 import { useScreenContext } from '../screen/context';
 import { useScrollOffset } from './scroll-offset';
+import { createEdgeStore, type EdgeStore } from './edge-store';
 import { TopEdgeProvider, useTopEdgeInset } from './top-edge';
 
 interface HeaderDockState {
@@ -22,6 +23,7 @@ interface HeaderDockState {
   setOverlaps: React.Dispatch<React.SetStateAction<boolean>>;
   sectionOffset: SharedValue<number>;
   progress: SharedValue<number>;
+  sectionSize: EdgeStore;
   targets: React.MutableRefObject<Map<object, number>>;
 }
 export const HeaderDockContext = createContext<HeaderDockState | null>(null);
@@ -57,6 +59,7 @@ export function HeaderDockProvider({
   const overlay = useSharedValue(false);
   const [overlaps, setOverlaps] = useState(false);
   const sectionOffset = useSharedValue(Number.POSITIVE_INFINITY);
+  const [sectionSize] = useState(createEdgeStore);
   const targets = useRef(new Map<object, number>());
   const progress = useDerivedValue(
     () =>
@@ -79,12 +82,13 @@ export function HeaderDockProvider({
       headerHeight,
       sectionOffset,
       progress,
+      sectionSize,
       targets,
       overlay,
       overlaps,
       setOverlaps,
     }),
-    [scrollY, headerHeight, sectionOffset, progress, overlay, overlaps],
+    [scrollY, headerHeight, sectionOffset, progress, overlay, overlaps, sectionSize],
   );
   return (
     <TopEdgeProvider>

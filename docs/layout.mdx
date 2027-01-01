@@ -315,6 +315,13 @@ on a real layout pass.
 
 ### Header and sticky section docking
 
+For a floating action such as “2 new posts”, place `FloatingSection` just
+before the web list or beside the native list in the same `HeaderDockProvider`.
+It clears the measured header and the docked strip without moving the rows.
+Pass the list's existing top content inset as `inset` when the native scroll
+owner already reserves one. The higher clearance wins. The gap defaults to 8.
+Only the overlay subscribes to changes in strip height.
+
 `HeaderDockProvider` pairs one `PageHeader` with one `StickySection`. Give it the
 existing scroll owner's `SharedValue`, or place it inside `Screen`; it adds no
 scroll listener. The provider scopes measured top-edge claims to this screen.

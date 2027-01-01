@@ -260,9 +260,11 @@ export {
   ScreenScope,
   HeaderDockProvider,
   useHeaderDockInset,
+  FloatingSection,
   StickySection,
 } from './layout';
 export type {
+  FloatingSectionProps,
   StickySectionProps,
   ScrollMetricsBindingOptions,
   AnimatedScrollMetricsBindingOptions,

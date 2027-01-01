@@ -16,6 +16,8 @@ export { ScrollOffsetProvider, useScrollOffset } from './scroll-offset';
 export { ScreenScope } from './screen-scope';
 
 export { HeaderDockProvider, useHeaderDockInset } from './header-dock';
+export { FloatingSection } from './FloatingSection';
+export type { FloatingSectionProps } from './FloatingSection';
 export { StickySection } from './StickySection';
 export type { StickySectionProps } from './StickySection';
 
