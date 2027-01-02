@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { ClipPath, G, Rect } from 'react-native-svg';
 import { PriceChart, type PriceChartProps, type PricePoint } from '../chart-cards/price';
 import {
   priceAt,
@@ -210,8 +211,19 @@ describe('PriceChart', () => {
     reduced.mockReturnValue(false);
     try {
       const view = mount({ activeIndex: 1 });
+      expect(view.UNSAFE_getByType(Rect).props.width).toBe(300);
+      now.mockReturnValue(96);
+      act(() => frames[0]?.(96));
+      const groups = view.UNSAFE_getAllByType(G);
+      const remaining = groups[1]?.props.translateX;
+      expect(remaining).toBeGreaterThan(0);
+      expect(remaining).toBeLessThan(300);
+      expect(groups[0]?.props.translateX).toBe(-remaining);
+      expect(view.UNSAFE_getByType(Rect).props.width).toBe(300);
       now.mockReturnValue(650);
-      act(() => frames[0]?.(650));
+      act(() => frames[1]?.(650));
+      expect(view.UNSAFE_queryByType(ClipPath)).toBeNull();
+      expect(view.UNSAFE_getAllByType(G)[0]?.props.clipPath).toBeUndefined();
       const before = view.getByTestId('p-plot-dot', drawn).props.cy;
       const points = [
         { label: 'a', value: 3 },
@@ -219,7 +231,7 @@ describe('PriceChart', () => {
       ];
       view.rerender(chart({ points, activeIndex: 1 }));
       now.mockReturnValue(730);
-      act(() => frames[1]?.(730));
+      act(() => frames[2]?.(730));
       const mid = view.getByTestId('p-plot-dot', drawn).props.cy;
       expect(mid).toBeGreaterThan(before);
       expect(mid).toBeLessThan(168 * 0.94);
@@ -228,7 +240,7 @@ describe('PriceChart', () => {
       reduced.mockReturnValue(true);
       view.rerender(chart({ points, activeIndex: 1 }));
       expect(view.getByTestId('p-plot-dot', drawn).props.cy).toBeCloseTo(168 * 0.94);
-      expect(cancel).toHaveBeenCalledWith(3);
+      expect(cancel).toHaveBeenCalledWith(4);
       view.unmount();
     } finally {
       reduced.mockReturnValue(true);

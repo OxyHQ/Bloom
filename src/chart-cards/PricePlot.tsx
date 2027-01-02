@@ -1,16 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Easing, View } from 'react-native';
-import Svg, {
-  Circle,
-  ClipPath,
-  Defs,
-  G,
-  Line,
-  LinearGradient,
-  Path,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
+import { SeriesReveal } from './primitives/SeriesReveal';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { useSameItems } from '../motion/same-items';
@@ -124,9 +115,6 @@ function PriceTrace({
           <Stop offset="0" stopColor={stroke} stopOpacity={0.32} />
           <Stop offset="1" stopColor={stroke} stopOpacity={0} />
         </LinearGradient>
-        <ClipPath id={`${id}reveal`}>
-          <Rect x={0} y={0} width={width * reveal} height={height} />
-        </ClipPath>
       </Defs>
       <Line
         x1={0}
@@ -138,7 +126,7 @@ function PriceTrace({
         strokeWidth={1}
         testID={testID ? `${testID}-reference` : undefined}
       />
-      <G clipPath={`url(#${id}reveal)`}>
+      <SeriesReveal width={width} height={height} visibleWidth={width * reveal}>
         {line.length > 1 ? (
           <>
             <Path
@@ -168,7 +156,7 @@ function PriceTrace({
             testID={testID ? `${testID}-volume` : undefined}
           />
         ) : null}
-      </G>
+      </SeriesReveal>
       {x !== null ? (
         <>
           <Line

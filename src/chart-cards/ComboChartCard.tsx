@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { SeriesReveal } from './primitives/SeriesReveal';
 
 import { monotoneXPath, niceTicks, type Point } from './geometry';
 import { resolveTone } from './palette';
@@ -18,7 +19,6 @@ import { roundedBarPath, singleBarSlot } from './rounded-bar-geometry';
 import { lerp, useChartProgress } from './use-chart-progress';
 import { CHART_CARDS_MESSAGES } from './messages';
 import { useMessages } from '../locale/messages';
-import { useSvgIdPrefix } from '../styles/svg-id';
 
 /**
  * `ComboChartCard`: a bar series on the left axis and a line series on its
@@ -204,8 +204,6 @@ export function ComboChartCard({
 
   const barEase = useWebTransition('fill, opacity', 200);
 
-  const id = useSvgIdPrefix('bloom-combo');
-
   return (
     <ChartCardSurface height={tiles ? 'auto' : undefined} style={style} testID={testID}>
       <ChartHeader
@@ -257,7 +255,9 @@ export function ComboChartCard({
             const slot = singleBarSlot(band, BAR_CATEGORY_GAP, MAX_BAR_SIZE);
             const bars = barValues.map((v, i) => {
               const from =
-                barAnim.from && barAnim.from.length === barValues.length ? barAnim.from[i]! : null;
+                barAnim.from && barAnim.from.length === barValues.length
+                  ? (barAnim.from[i] ?? null)
+                  : null;
               // Mount: grow from the base; data change: morph from the previous value.
               const value = from !== null ? lerp(from, v, barAnim.progress) : v;
               const top = y(value);
@@ -274,7 +274,7 @@ export function ComboChartCard({
               x: x(i),
               y: yRight(
                 lineAnim.from && lineAnim.from.length === lineValues.length
-                  ? lerp(lineAnim.from[i]!, v, lineAnim.progress)
+                  ? lerp(lineAnim.from[i] ?? v, v, lineAnim.progress)
                   : v,
               ),
             }));
@@ -286,11 +286,6 @@ export function ComboChartCard({
             const active = activeIndex !== null ? points[activeIndex] : undefined;
             return (
               <Svg width={size.width} height={size.height} pointerEvents="none">
-                <Defs>
-                  <ClipPath id={`${id}reveal`}>
-                    <Rect x={0} y={0} width={revealWidth} height={size.height} />
-                  </ClipPath>
-                </Defs>
                 {[box.top, box.bottom].map((gy) => (
                   <Line
                     key={`grid-${gy}`}
@@ -313,7 +308,7 @@ export function ComboChartCard({
                     {...(barEase ? { style: barEase } : null)}
                   />
                 ))}
-                <G clipPath={`url(#${id}reveal)`}>
+                <SeriesReveal width={size.width} height={size.height} visibleWidth={revealWidth}>
                   <Path
                     d={d}
                     fill="none"
@@ -330,7 +325,7 @@ export function ComboChartCard({
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                </G>
+                </SeriesReveal>
                 {settled
                   ? points.map((p, i) => (
                       <Circle
