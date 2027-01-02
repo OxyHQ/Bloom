@@ -32,6 +32,22 @@ function code(file: string): string {
     .join('\n');
 }
 
+it.each(['triggerConfig', 'config', 'cornerRadius', 'colorScheme', 'restBackdrop'])(
+  'refreshes the local lens as well as the overlay when %s changes',
+  (property) => {
+    const view = code('GlassMenuAndroidView.kt');
+    const declaration = view
+      .split(`internal var ${property}`)[1]
+      ?.split('set(value)')[1]
+      ?.split('}')[0];
+    expect(declaration).toContain('refreshDrawing()');
+    const refresh = body(view, 'refreshDrawing');
+    expect(refresh).toContain('restRecorded = false');
+    expect(refresh).toMatch(/\s+invalidate\(\)/);
+    expect(refresh).toContain('overlay?.invalidate()');
+  },
+);
+
 // The body of `fun <name>(`, braces matched; throws when the function is missing, so a rename fails the gate.
 function body(source: string, name: string): string {
   const start = source.search(new RegExp(`fun ${name}\\(`));
