@@ -18,6 +18,10 @@ import type { TextInput } from 'react-native';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-gesture-handler', () => {
+  const handler = jest.requireActual('../../__mocks__/react-native-gesture-handler');
+  return { ...handler, useRotationGesture: handler.usePinchGesture };
+});
 
 interface MotionState {
   reduced: boolean;
@@ -47,6 +51,7 @@ import {
   SelectedChipsRow,
   StoryProgressBars,
   StorySticker,
+  StoryStickerEditor,
   StoryViewer,
   CONTACT_ALPHABET,
   contactSectionIndex,
@@ -894,6 +899,31 @@ describe('Story sticker keyboard interaction', () => {
       }
     });
   };
+  it('anchors the canvas at the RTL edge and moves left from it with ArrowLeft', () => {
+    const previous = document.documentElement.dir;
+    const change = jest.fn();
+    try {
+      document.documentElement.dir = 'rtl';
+      mount(
+        <StoryStickerEditor
+          testID="rtl-layer"
+          frame={{ width: 360, height: 640 }}
+          layer={{ x: 0.5, y: 0.5, rotation: 0 }}
+          accessibilityLabel="@Ada"
+          onPress={jest.fn()}
+          onChange={change}
+        >
+          <StorySticker layer={{ kind: 'mention', text: '@Ada' }} />
+        </StoryStickerEditor>,
+      );
+      const tag = byTestId('rtl-layer');
+      expect(tag.parentElement?.getAttribute('dir')).toBe('rtl');
+      key(tag, 'ArrowLeft');
+      expect(change).toHaveBeenCalledWith({ x: 0.55, y: 0.5, rotation: 0, scale: 1 });
+    } finally {
+      document.documentElement.dir = previous;
+    }
+  });
   it('opens a callback-only mention once with Enter and ignores composition and repetition', () => {
     const open = jest.fn();
     mount(

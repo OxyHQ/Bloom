@@ -9,7 +9,7 @@ import {
 } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
-import { useIsRtl } from '../hooks/use-is-rtl';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { useHapticFeedback, useHaptics } from '../hooks/use-haptics';
 import { COMMON_MESSAGES } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
@@ -139,6 +139,7 @@ export function StoryStickerEditor(props: StoryStickerEditorProps) {
   const enabled = !disabled && width > 0 && height > 0;
   const removable = !!onRemove;
   const rtl = useIsRtl();
+  const direction = useDirectionProps();
   const sign = rtl ? -1 : 1;
   const fit = width / STORY_CANVAS_WIDTH;
   const haptics = useHapticFeedback();
@@ -343,6 +344,7 @@ export function StoryStickerEditor(props: StoryStickerEditorProps) {
   return (
     <GestureDetector gesture={gesture} touchAction="none" userSelect="none">
       <Animated.View
+        {...direction}
         collapsable={false}
         onLayout={({ nativeEvent: { layout } }) => {
           size.value = { width: layout.width, height: layout.height };
