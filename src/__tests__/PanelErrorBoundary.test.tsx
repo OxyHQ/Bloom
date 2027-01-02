@@ -275,7 +275,7 @@ it.each(['dark', 'light'] as const)(
     expect(view.queryByText('private detail')).toBeNull();
     expect(report).toHaveBeenCalledTimes(1);
     view.rerender(tree(false, 'top'));
-    fireEvent.press(view.getByText('Try Again'));
+    pressHost(view.getByLabelText('Try Again'));
     expect(view.getByText('private detail')).toBeTruthy();
     view.rerender(tree(true, 'top'));
     view.rerender(tree(false, 'latest'));

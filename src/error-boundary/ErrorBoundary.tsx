@@ -42,13 +42,14 @@ function DefaultFallback({
       />
     );
   }
+  const label = retryLabel ?? messages.retry;
   return (
     <EmptyState
       variant="compact"
       title={title ?? messages.title}
       description={message ?? messages.message}
       style={{ paddingHorizontal: space.md }}
-      action={{ label: retryLabel ?? messages.retry, onPress: retry }}
+      action={{ label, accessibilityLabel: label, onPress: retry }}
     />
   );
 }
