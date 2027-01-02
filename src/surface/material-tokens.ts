@@ -7,7 +7,9 @@ export const MATERIAL_BLUR_DP = { control: 5, panel: 10 } as const;
 export const SURFACE_TINT_OPACITY = 0.72;
 
 export function controlTint(theme: Theme, tint?: string, opaque = false) {
-  if (tint) {
+  // A plain control supplies no tint. The native lens reads RGB and opacity
+  // separately, so passing 'transparent' at the default opacity paints black.
+  if (tint && tint !== 'transparent') {
     const alpha = parseRgba(tint)?.a ?? 1;
     return {
       tintColor: tint,
