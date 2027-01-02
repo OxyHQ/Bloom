@@ -153,6 +153,45 @@ describe('ConnectionStatusToasts netinfo loading', () => {
     expect(addEventListener).toHaveBeenCalledTimes(1);
   });
 
+  it('lets a reader uncover controls until the next outage, even before escalation', () => {
+    jest.useFakeTimers();
+    try {
+      const addEventListener = jest.fn().mockReturnValue(jest.fn());
+      const { ConnectionStatusToasts, toast } = loadWithNetInfo(() => ({ addEventListener }));
+      const view = render(<ConnectionStatusToasts />);
+      const emit = addEventListener.mock.calls[0][0] as (s: ReturnType<typeof state>) => void;
+      const visible = expect.objectContaining({
+        id: 'bloom-connection-status',
+        duration: Infinity,
+        dismissible: true,
+        closeButton: true,
+        onDismiss: expect.any(Function),
+      });
+
+      act(() => emit(state(false)));
+      expect(toast.error).toHaveBeenCalledWith('No internet connection', visible);
+      const first = toast.error.mock.calls[0][1] as { onDismiss: () => void };
+      act(() => first.onDismiss());
+      act(() => jest.advanceTimersByTime(3000));
+      expect(toast.warning).not.toHaveBeenCalled();
+      act(() => emit(state(true)));
+      expect(toast.success).not.toHaveBeenCalled();
+
+      act(() => emit(state(false)));
+      expect(toast.error).toHaveBeenCalledTimes(2);
+      // A finishing animation from the previous outage cannot hide this one.
+      act(() => first.onDismiss());
+      act(() => jest.advanceTimersByTime(3000));
+      expect(toast.warning).toHaveBeenCalledWith('Reconnecting…', visible);
+      const second = toast.warning.mock.calls[0][1] as { onDismiss: () => void };
+      act(() => second.onDismiss());
+      view.unmount();
+      expect(toast.dismiss).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('clears the persistent reconnecting toast when its owner unmounts', () => {
     jest.useFakeTimers();
     try {
