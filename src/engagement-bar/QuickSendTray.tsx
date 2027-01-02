@@ -27,12 +27,18 @@ import { Portal } from '../portal';
 import { Circle } from '../skeleton/Skeleton';
 import { IS_WEB } from '../styles/platform';
 import { Surface } from '../surface/Surface';
+import {
+  surfacePresenceVars,
+  useEnteredPresence,
+  useSurfacePresenceContent,
+} from '../surface/use-surface-presence';
 import { useTheme } from '../theme';
 import { contains, LIMIT, type Box, type QuickHold } from './quick-hold';
 import { FACE, GAP, recipientLayout } from './recipient-layout';
 import type { QuickRecipient } from './types';
 
-const reveal = FadeIn.duration(145);
+const REVEAL_MS = 145;
+const reveal = FadeIn.duration(REVEAL_MS);
 const slots = ['first', 'second', 'third', 'fourth'];
 
 export function QuickSendTray({ hold }: { hold: QuickHold }) {
@@ -143,6 +149,28 @@ function TrayPreview({
   );
 }
 
+// Reanimated hides entering web nodes at mount. Fading the material and
+// content separately keeps the first button focusable from the first frame.
+function WebTrayEntrance({ children }: { children: ReactNode }) {
+  const host = useRef<ComponentRef<typeof View>>(null);
+  const reduced = usePrefersReducedMotion();
+  const presence = useEnteredPresence(true, !reduced) || reduced ? 1 : 0;
+  const duration = reduced ? 0 : REVEAL_MS;
+  useSurfacePresenceContent(host, { presence, duration });
+  return (
+    <View ref={host} style={surfacePresenceVars(presence, duration)}>
+      {children}
+    </View>
+  );
+}
+
+function NativeTrayEntrance({ children }: { children: ReactNode }) {
+  const reduced = usePrefersReducedMotion();
+  return <Animated.View entering={reduced ? undefined : reveal}>{children}</Animated.View>;
+}
+
+const TrayEntrance = IS_WEB ? WebTrayEntrance : NativeTrayEntrance;
+
 function Recipients({
   hold,
   people,
@@ -155,7 +183,6 @@ function Recipients({
   rtl: boolean;
 }) {
   const theme = useTheme();
-  const reduced = usePrefersReducedMotion();
   const panel = useRef<ComponentRef<typeof View>>(null);
   const first = useAccessibilityFocus<ComponentRef<typeof View>>(people !== null);
   const [aimed, setAimed] = useState<QuickRecipient | null>(null);
@@ -249,7 +276,7 @@ function Recipients({
   }, [first, options]);
 
   return (
-    <Animated.View entering={reduced ? undefined : reveal}>
+    <TrayEntrance>
       <Surface radius={FACE / 2 + GAP} style={styles.row}>
         <View
           collapsable={false}
@@ -294,7 +321,7 @@ function Recipients({
               ))}
         </View>
       </Surface>
-    </Animated.View>
+    </TrayEntrance>
   );
 }
 

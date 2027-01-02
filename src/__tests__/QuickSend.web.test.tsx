@@ -222,6 +222,22 @@ it.each([true, false])(
   },
 );
 
+it('focuses the first recipient during the material fade so the first arrow selects the next person', async () => {
+  const menu = withShareMenu();
+  key('F10', true);
+  await tick();
+  await tick();
+  const frame = panel()?.closest<HTMLElement>('[style*="--bloom-surface-presence-ms"]');
+  expect(frame?.style.getPropertyValue('--bloom-surface-presence-ms')).toBe('145ms');
+  expect(focus()).toBe('Alex');
+  key('ArrowRight');
+  await tick(180);
+  expect(focus()).toBe('Bea');
+  act(() => (document.activeElement as HTMLElement).click());
+  expect(send.mock.calls).toEqual([['Bea']]);
+  expect(menu).not.toHaveBeenCalled();
+});
+
 it.each([
   ['ltr', 'ArrowRight'],
   ['rtl', 'ArrowLeft'],
