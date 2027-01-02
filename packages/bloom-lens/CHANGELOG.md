@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+
+### Fixed
+
+- Preview the parent menu during Android predictive Back from a scrollable submenu and keep the reader’s place when the gesture is cancelled.
+
 ## 1.3.1
 
 ### Changed
