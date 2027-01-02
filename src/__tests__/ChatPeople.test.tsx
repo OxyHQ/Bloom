@@ -46,6 +46,7 @@ import {
   NewGroupForm,
   SelectedChipsRow,
   StoryProgressBars,
+  StorySticker,
   StoryViewer,
   CONTACT_ALPHABET,
   contactSectionIndex,
@@ -878,6 +879,61 @@ describe('StoryProgressBars', () => {
   });
 });
 
+describe('Story sticker keyboard interaction', () => {
+  const key = (element: HTMLElement, value: string, options: KeyboardEventInit = {}) => {
+    act(() => {
+      for (const type of ['keydown', 'keyup']) {
+        element.dispatchEvent(
+          new KeyboardEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            key: value,
+            ...options,
+          }),
+        );
+      }
+    });
+  };
+  it('opens a callback-only mention once with Enter and ignores composition and repetition', () => {
+    const open = jest.fn();
+    mount(
+      <StorySticker
+        interactive
+        testID="tag"
+        layer={{ kind: 'mention', text: '@Ada' }}
+        onOpen={open}
+      />,
+    );
+    const tag = byTestId('tag');
+    expect(tag.getAttribute('role')).toBe('link');
+    expect(tag.getAttribute('aria-label')).toBe('@Ada');
+    key(tag, 'Enter', { repeat: true });
+    key(tag, 'Enter', { isComposing: true });
+    expect(open).not.toHaveBeenCalled();
+    key(tag, 'Enter');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+  it('moves focus around a poll before voting explicitly with Space', () => {
+    const vote = jest.fn();
+    mount(
+      <StorySticker
+        interactive
+        layer={{ kind: 'poll', text: 'Pick', poll: { options: ['Red', 'Blue'] } }}
+        onVote={vote}
+      />,
+    );
+    const first = byTestId('story-poll-option-0');
+    const second = byTestId('story-poll-option-1');
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
+    key(first, 'ArrowDown');
+    expect(document.activeElement).toBe(second);
+    expect(vote).not.toHaveBeenCalled();
+    key(second, ' ');
+    expect(vote.mock.calls).toEqual([[1]]);
+  });
+});
+
 describe('StoryViewer', () => {
   const stories = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
@@ -1021,7 +1077,7 @@ describe('StoryViewer', () => {
   });
 
   it('lets a prompt focus the private reply without sending or keeping a stale target', () => {
-    const reply = createRef<TextInput>();
+    const reply = createRef<React.ComponentRef<typeof TextInput>>();
     const send = jest.fn();
     const focus = jest.fn();
     const render = (enabled: boolean) =>
