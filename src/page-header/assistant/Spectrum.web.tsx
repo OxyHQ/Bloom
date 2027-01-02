@@ -31,7 +31,7 @@ const day = field(false);
 const night = field(true);
 const samples = 120;
 
-/** The field turns as a square texture underneath the stationary glass rim.
+/** The field turns as a square texture underneath the stationary capsule rim.
  * Only the texture rotates, with no JS frame loop or animated gradient stops. */
 export const Spectrum = memo(function Spectrum({ width, height, dark, animate }: SpectrumProps) {
   const rotor = useRef<HTMLDivElement>(null);

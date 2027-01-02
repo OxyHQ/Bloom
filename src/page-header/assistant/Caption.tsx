@@ -8,6 +8,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { IS_WEB } from '../../styles/platform';
 import { Text } from '../../typography/Typography';
 import { FADE, FOCUS } from './motion';
 import type { CaptionProps } from './types';
@@ -56,14 +57,23 @@ export function Caption({
         withTiming(-from, { duration: travel, easing: Easing.linear }),
       );
   }, [focus, position, reveal, from, travel]);
-  const layer = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateX: position.value }],
-  }));
-  const soft = useAnimatedStyle(() => ({
-    opacity: interpolate(focus.value, [0, 0.17, 0.68, 1], [0, 0.55, 0.22, 0]),
-  }));
-  const clip = useAnimatedStyle(() => ({ width: (natural + 2) * focus.value }));
+  const layer = useAnimatedStyle(
+    () => ({
+      opacity: opacity.value,
+      transform: [{ translateX: position.value }],
+    }),
+    IS_WEB ? [opacity, position] : undefined,
+  );
+  const soft = useAnimatedStyle(
+    () => ({
+      opacity: interpolate(focus.value, [0, 0.17, 0.68, 1], [0, 0.55, 0.22, 0]),
+    }),
+    IS_WEB ? [focus] : undefined,
+  );
+  const clip = useAnimatedStyle(
+    () => ({ width: (natural + 2) * focus.value }),
+    IS_WEB ? [natural, focus] : undefined,
+  );
   const line = { width: natural + 2, color };
   const props = { numberOfLines: 1, variant, maxFontSizeMultiplier: maxScale };
   return (

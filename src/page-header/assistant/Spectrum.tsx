@@ -17,6 +17,7 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
+import { IS_WEB } from '../../styles/platform';
 import { pointerEventsStyle } from '../../styles/pointer-events';
 import {
   CAP,
@@ -55,7 +56,10 @@ export const Spectrum = memo(function Spectrum({ width, height, dark, animate }:
     if (animate) phase.value = withTiming(REST + 1, { duration: ORBIT, easing: Easing.linear });
     return () => cancelAnimation(phase);
   }, [animate, phase]);
-  const transform = useAnimatedProps(() => ({ matrix: rotorMatrix(phase.value, width, height) }));
+  const transform = useAnimatedProps(
+    () => ({ matrix: rotorMatrix(phase.value, width, height) }),
+    IS_WEB ? [phase, width, height] : undefined,
+  );
   const color = dark ? 2 : 1;
   return (
     <View
