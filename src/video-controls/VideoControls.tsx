@@ -130,7 +130,6 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     playing,
     muted,
     onMutedChange,
-    ended,
     failed,
     waiting,
     labels,
@@ -139,6 +138,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     onSeek,
     onPlayingChange,
   } = props;
+  // A decoder can report that playback resumed before it clears its end event.
+  const ended = !!props.ended && !playing;
   const toggleCaptions = useCaptionToggle(props.captions);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   const { messages: m, locale } = useMessages(MEDIA_CONTROLS_MESSAGES);
@@ -188,7 +189,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const clockWidth = duration >= 3600 ? 384 : touch ? 312 : 288;
   // Count the space above the toolbar (button, timeline, gap and bottom inset).
   // A pair of 16:9 posters, two text lines and the replay action need 248pt.
-  const toolbar = controlSize + 42;
+  // In the shortest docks the two rows of controls fit without a timeline.
+  const endOnly = ended && drag === null && height > 0 && height < controlSize + 42 + 44;
+  const toolbar = controlSize + (endOnly ? 12 : 42);
   const short = height - toolbar < 248;
   const sideInset = short && !props.fullscreen ? controlSize + 24 : 12;
   // A cue hugs the bottom and can run under the toolbar once it fades. Only
@@ -257,11 +260,16 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const duration = action === 'back' || action === 'forward' ? 520 : 450;
     feedbackTimer.current = setTimeout(() => setFeedback(null), duration);
   }
+  // Do not wait for the decoder to confirm a replay or a seek. It may
+  // still be buffering when the next video's countdown finishes.
+  const { cancel: cancelCountdown } = countdown;
   const seek = useCallback(
     (seconds: number) => {
-      if (duration && Number.isFinite(seconds)) onSeek(clamp(seconds, 0, duration));
+      if (!duration || !Number.isFinite(seconds)) return;
+      if (ended && seconds < duration) cancelCountdown();
+      onSeek(clamp(seconds, 0, duration));
     },
-    [duration, onSeek],
+    [duration, onSeek, ended, cancelCountdown],
   );
   const jumpBy = (dir: number) => {
     if (!duration) return;
@@ -270,6 +278,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     reveal();
   };
   const replay = () => {
+    cancelCountdown();
     if (sleep === 'end') setSleep('off');
     onSeek(0);
     onPlayingChange(true);
@@ -287,6 +296,14 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   function focusPicture() {
     (root.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
     setFocusing(false);
+  }
+  // Both actions remove the focused button. Keep subsequent shortcuts in
+  // the picture without stealing focus when the timer expires on its own.
+  function endAction(action: () => void) {
+    return () => {
+      if (IS_WEB) focusPicture();
+      action();
+    };
   }
   // After a mouse action Space controls playback. A menu trigger keeps
   // focus so the menu can restore it. Tab still reaches every control.
@@ -435,16 +452,18 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                     onPointerLeave={() => setOverToolbar(false)}
                     onPointerUp={IS_WEB ? restoreToolbarFocus : undefined}
                   >
-                    <VideoTimeline
-                      chapters={chapters}
-                      duration={duration}
-                      currentTime={time}
-                      buffered={props.buffered ?? 0}
-                      label={words.seek}
-                      valueText={m.seekValue}
-                      onSeek={seek}
-                      onDragChange={setDrag}
-                    />
+                    {!endOnly && (
+                      <VideoTimeline
+                        chapters={chapters}
+                        duration={duration}
+                        currentTime={time}
+                        buffered={props.buffered ?? 0}
+                        label={words.seek}
+                        valueText={m.seekValue}
+                        onSeek={seek}
+                        onDragChange={setDrag}
+                      />
+                    )}
                     <View style={[styles.row, pointerEventsStyles['box-none']]}>
                       <Button
                         material="lens"
@@ -618,11 +637,13 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   <VideoEnd
                     compact={compact}
                     shallow={short}
-                    sideInset={sideInset}
-                    narrow={width < 352}
-                    onReplay={replay}
+                    sideInset={Math.min(sideInset, Math.max(0, (width - 96) / 2))}
+                    narrow={width > 0 && width - 2 * sideInset < 176}
+                    tight={height - toolbar < 72}
+                    testID={props.testID}
+                    onReplay={endAction(replay)}
                     words={words}
-                    countdown={countdown}
+                    countdown={{ ...countdown, cancel: endAction(cancelCountdown) }}
                     suggestions={props.suggestions}
                     onSuggestionPress={props.onSuggestionPress}
                   />

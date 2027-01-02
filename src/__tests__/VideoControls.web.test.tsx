@@ -109,6 +109,27 @@ it('keeps time going left to right under RTL and keeps focusable controls off th
   expect(by('Seek')).not.toBeNull();
 });
 
+it('returns focus to the player when cancelling the countdown or choosing replay', () => {
+  const next = jest.fn();
+  mount({
+    ended: true,
+    autoplay: true,
+    suggestions: [{ id: 'next', title: 'Next' }],
+    onSuggestionPress: next,
+  });
+  for (const name of ['Cancel', 'Replay']) {
+    const action = by(name);
+    act(() => action?.focus());
+    expect(document.activeElement).toBe(action);
+    mouse(action, 'click');
+    expect(document.activeElement).toBe(by('Video controls'));
+  }
+  act(() => jest.advanceTimersByTime(6000));
+  expect(next).not.toHaveBeenCalled();
+  expect(onSeek).toHaveBeenCalledWith(0);
+  expect(onPlayingChange.mock.calls).toEqual([[true]]);
+});
+
 it('gives Space back to the picture after a pointer action but preserves keyboard and menu focus', () => {
   mount({ testID: 'player' });
   const group = by('Video controls');

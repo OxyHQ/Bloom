@@ -8,6 +8,7 @@ function mount(element: ReactElement) {
 import { fireEvent, render, act } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
 import { VideoControls, type VideoControlsProps } from '../video-controls';
+import { BloomImage } from '../image';
 import {
   barSegments,
   placeChapters,
@@ -210,6 +211,87 @@ it('keeps cues and the skip action above the toolbar and clears inline header co
   expect(ui.queryByLabelText('Skip intro')).toBeNull();
   expect(ui.getByText('A longer next title')).toBeTruthy();
 });
+
+it('offers the next poster and ring only at the end and keeps the deadline through a resize', () => {
+  const next = jest.fn();
+  const suggestion = { id: '2', title: 'Finale', poster: 'https://example.invalid/cover.jpg' };
+  const props = { autoplay: true, suggestions: [suggestion], onSuggestionPress: next };
+  const { ui, update } = touchPlayer(props);
+  const resize = (width: number, height: number) =>
+    fireEvent(ui.getByTestId('player'), 'layout', { nativeEvent: { layout: { width, height } } });
+  resize(740, 440);
+  expect(ui.UNSAFE_queryByType(BloomImage)).toBeNull();
+  update({ ...props, ended: true });
+  expect(ui.UNSAFE_getByType(BloomImage).props.source).toEqual({ uri: suggestion.poster });
+  const ring = () => ui.queryByTestId('player-countdown', { includeHiddenElements: true });
+  expect(ring()?.props['aria-hidden']).toBe(true);
+  expect(ui.getByLabelText('Play now · Finale')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2900));
+  resize(320, 180);
+  expect(ui.UNSAFE_queryByType(BloomImage)).toBeNull();
+  expect(ring()).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2101));
+  expect(next.mock.calls).toEqual([[suggestion]]);
+  expect(ring()).toBeNull();
+});
+
+it('reserves space for the end actions in a short dock, bringing seek back on replay', () => {
+  const props = {
+    ended: true,
+    autoplay: true,
+    suggestions: [{ id: 'next', title: 'Finale' }],
+    onSuggestionPress: jest.fn(),
+  };
+  const { ui, update } = touchPlayer(props);
+  fireEvent(ui.getByTestId('player'), 'layout', {
+    nativeEvent: { layout: { width: 195, height: 110 } },
+  });
+  expect(ui.queryByLabelText('Seek')).toBeNull();
+  expect(ui.getByLabelText('Play now · Finale')).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Cancel'));
+  expect(ui.getByLabelText('Finale')).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Replay'));
+  expect(base.onSeek).toHaveBeenCalledWith(0);
+  update({ playing: true });
+  expect(ui.getByLabelText('Seek')).toBeTruthy();
+});
+
+it('does not auto-advance after a manual choice or while an ended event lags playback', () => {
+  const next = jest.fn();
+  const suggestion = { id: 'first', title: 'Opening' };
+  const props = { ended: true, autoplay: true, suggestions: [suggestion], onSuggestionPress: next };
+  const { ui, update } = touchPlayer({ ...props, playing: true });
+  act(() => jest.advanceTimersByTime(5100));
+  expect(next).not.toHaveBeenCalled();
+  update(props);
+  act(() => jest.advanceTimersByTime(4400));
+  fireEvent.press(ui.getByLabelText('Play now · Opening'));
+  act(() => jest.advanceTimersByTime(1000));
+  expect(next.mock.calls).toEqual([[suggestion]]);
+});
+
+it.each(['play', 'seek'])(
+  'stops autoplay at once when choosing %s before the decoder responds',
+  (choice) => {
+    const next = jest.fn();
+    const { ui } = touchPlayer({
+      ended: true,
+      currentTime: base.duration,
+      autoplay: true,
+      suggestions: [{ id: 'next', title: 'Finale' }],
+      onSuggestionPress: next,
+    });
+    act(() => jest.advanceTimersByTime(4900));
+    if (choice === 'play') fireEvent.press(ui.getByLabelText('Play'));
+    else
+      fireEvent(ui.getByLabelText('Seek'), 'accessibilityAction', {
+        nativeEvent: { actionName: 'decrement' },
+      });
+    expect(base.onSeek).toHaveBeenCalledWith(choice === 'play' ? 0 : base.duration - 10);
+    act(() => jest.advanceTimersByTime(1200));
+    expect(next).not.toHaveBeenCalled();
+  },
+);
 
 it('counts down once, supports cancellation and never advances after unmount', () => {
   const next = jest.fn();
