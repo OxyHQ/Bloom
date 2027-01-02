@@ -1,5 +1,21 @@
 # Changelog
 
+## 24.11.0
+
+### Added
+
+- Add `AssistantButton` to `@oxy.so/bloom/page-header`. A single glass control reads a round of suggestions, follows a minimised conversation and identifies the active microphone. It keeps adjacent actions in place and supports reduced motion.
+- Link web `HoverCard` triggers with `groupId`. Moving between targets keeps one preview, its actions and its data mounted, including during a change of direction.
+- Wrap deferred previews in `HoverCardPresence` to keep them through the surface exit and release their subscriptions on dismissal.
+- `UserHoverCard` supports full-width cover placeholders, rich biographies and interactive inline counts with a larger portrait and account markers beside the name.
+- Open a BottomSheet from a control with `origin`. Use `captureSheetOrigin` to keep the bounds at press time when loading the sheet on demand.
+- Open and read a stack of suggested actions with `SuggestionStack` from `@oxy.so/bloom/suggestion-stack`. Cards share the screen’s scroll area or fit inside a bounded sheet, fold on selection and support read-only browsing.
+
+### Fixed
+
+- Keep price, line and combination chart reveals aligned without passing an unsupported translateX attribute to the browser.
+- Keep centered PageHeader titles aligned when panel controls disappear. Adaptive screen actions now share the available width with visible panel controls.
+
 ## 24.10.0
 
 ### Added
