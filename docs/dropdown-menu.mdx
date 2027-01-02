@@ -320,6 +320,10 @@ Space uses the shared menu keyboard engine. Native rows open `href` through
 `Linking` when no callback is supplied. Give the row the link directly.
 
 
+## An anchor with its own gestures
+
+For a controlled menu opened by a child’s own gesture, use `activation="manual"`. The trigger measures the children in a plain view and leaves tap and keyboard handling to the child. Supply `open` and `onOpenChange` on the menu.
+
 ## Hover navigation with a primary action
 
 Set `activation="hover"` for a pointer/focus preview using the same menu engine,

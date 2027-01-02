@@ -536,7 +536,9 @@ export interface MessageMenuItem {
 }
 
 export interface MessageContextMenuProps {
-  /** The trigger. Rendered through `DropdownMenuTrigger asChild`. */
+  /** Choose `manual` with controlled `open` when the child owns tap, hold and context actions. */
+  trigger?: 'press' | 'manual';
+  /** Trigger element, or the unmodified anchor content for a manual menu. */
   children?: ReactNode;
   open?: boolean;
   defaultOpen?: boolean;

@@ -26,7 +26,7 @@ import { BloomScope } from '../appearance';
  * the trigger while it holds its grab (`trackingRef`). The trigger's own press is unchanged.
  */
 import React, { useCallback, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
-import type { PointerEvent, View } from 'react-native';
+import { type PointerEvent, View } from 'react-native';
 
 import { SheetShell } from '../dialog/SheetShell';
 import { PopupPanel } from '../floating/PopupPanel';
@@ -130,7 +130,10 @@ export function DropdownMenu({
   } = useLensMenu({
     children,
     content: DropdownMenuContent,
-    parse: (props) => parseLensMenu(props.children as ReactNode, rows),
+    // The native lens needs a touch-owning trigger. A manual anchor never
+    // intercepts input, even for a menu made up entirely of ordinary rows.
+    parse: (props) =>
+      activation === 'manual' ? null : parseLensMenu(props.children as ReactNode, rows),
     open: isOpen,
     setOpen: setMenuOpen,
   });
@@ -182,6 +185,13 @@ export function DropdownMenuTrigger({
   // A menu that opens on hover opens from the screen reader as a long press opens it, by the
   // trigger's `longpress` action ("Show menu"), as `ContextMenu`'s does.
   const { messages } = useMessages(CONTEXT_MENU_MESSAGES);
+  if (menu.activation === 'manual') {
+    return (
+      <View ref={menu.anchorRef} collapsable={false} style={style} testID={testID}>
+        {children}
+      </View>
+    );
+  }
   const showMenu =
     menu.activation === 'hover' && !disabled
       ? {

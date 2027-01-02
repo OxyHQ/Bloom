@@ -191,7 +191,7 @@ The grid is a `FlatList` on **both** platforms, over pre-chunked rows rather tha
 
 The viewer's own reaction is marked with **both** `aria-pressed` and `accessibilityState` — React Native has no concept of `aria-pressed` and react-native-web reads nothing else, so a toggle that sets one of the two is stateless on one platform.
 
-`MessageContextMenu` is a `DropdownMenu`: an anchored panel on a pointer, a bottom sheet on a phone, with Bloom's own row vocabulary (destructive colour, disabled, shortcuts). `items` is a prop and not a fixed list — which actions exist depends on who sent the message, how old it is and what the channel allows, and a menu that hid its own rows would be deciding policy the app owns. Drive it from a long-press or a right-click with the controlled `open`.
+`MessageContextMenu` is a `DropdownMenu`: an anchored panel on a pointer, a bottom sheet on a phone, with Bloom's own row vocabulary (destructive colour, disabled, shortcuts). `items` is a prop and not a fixed list — which actions exist depends on who sent the message, how old it is and what the channel allows, and a menu that hid its own rows would be deciding policy the app owns. Use `trigger="manual"` with controlled `open` and `onOpenChange` when the message handles long press or right click. The anchor then preserves the message’s layout, links, player controls and double tap.
 
 ## Accessibility
 
@@ -238,7 +238,7 @@ State colours 150ms; the mic ↔ send cross-fade 220ms; the recording dot pulses
 `AttachmentMenu` — `open`/`defaultOpen`/`onOpenChange`, `items`, `layout`, `columns`, `onSelect`, `recent`, `label`.
 `EmojiPicker` — `groups`, `onSelectEmoji`, `activeGroup`, `query`, `filter`, `frequentlyUsed`, `skinTone`, `columns` (8), `height` (288), `embedded` (false), `scrollable` (true), `tabs`, `activeTab`, `labels`.
 `ReactionPicker` — `emojis`, `selected`, `onSelectEmoji`, `onMorePress`, `moreLabel`, `size`, `surface`, `emojiLabel`.
-`MessageContextMenu` — `items`, `onSelect`, `reactions`, `selectedReaction`, `onSelectReaction`, `onMoreReactions`, `open`/`defaultOpen`/`onOpenChange`, `label`.
+`MessageContextMenu` — `trigger`, `items`, `onSelect`, `reactions`, `selectedReaction`, `onSelectReaction`, `onMoreReactions`, `open`/`defaultOpen`/`onOpenChange`, `label`.
 
 All of them take `style` and `testID`.
 
