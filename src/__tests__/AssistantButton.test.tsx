@@ -1,6 +1,7 @@
-import { Platform } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { ScrollEdgeMask } from '../layout/ScrollEdgeMask';
 import { AssistantButton } from '../page-header/AssistantButton';
 import { createHeaderActionsHost, HeaderActionsHostContext } from '../page-header/context';
 import { buildTheme } from '../theme/build-theme';
@@ -13,9 +14,13 @@ import {
   REST,
   orbitAngle,
   rotorMatrix,
+  spectrumMask,
+  OUTSET,
   readingRoute,
 } from '../page-header/assistant/motion';
 
+// Jest does not choose the .native file as Metro does.
+jest.mock('../layout/ScrollEdgeMask', () => jest.requireActual('../layout/ScrollEdgeMask.native'));
 jest.mock('../hooks/use-prefers-reduced-motion', () => ({ usePrefersReducedMotion: () => false }));
 jest.mock('../screen/use-screen-visible', () => ({ useScreenVisible: () => true }));
 
@@ -51,6 +56,11 @@ it.each(['android', 'ios'] as const)(
         );
       });
       const press = () => fireEvent.press(page.getByTestId('assistant'));
+      const idle = () => {
+        expect(page.UNSAFE_queryByType(ScrollView)).toBeNull();
+        expect(page.UNSAFE_queryByType(ScrollEdgeMask)).toBeNull();
+      };
+      idle();
       press();
       act(() => {
         jest.advanceTimersByTime(5500);
@@ -58,8 +68,46 @@ it.each(['android', 'ios'] as const)(
       act(() => {
         jest.advanceTimersByTime(150);
       });
+      const button = page.getByTestId('assistant');
+      expect(page.getAllByLabelText('Ask')).toHaveLength(1);
+      expect(button.props.accessibilityRole).toBe('button');
+      expect(button.props.accessibilityLabel).toBe('Ask');
+      expect(button.props.accessibilityHint).toBe('Help me with this idea');
+      if (platform === 'android') {
+        const viewport = () => page.UNSAFE_getByType(ScrollView).props;
+        expect(viewport()).toMatchObject({
+          horizontal: true,
+          scrollEnabled: false,
+          disableScrollViewPanResponder: true,
+          overScrollMode: 'never',
+          keyboardShouldPersistTaps: 'always',
+          showsHorizontalScrollIndicator: false,
+          accessible: false,
+          focusable: false,
+          importantForAccessibility: 'no-hide-descendants',
+          style: { pointerEvents: 'none' },
+          contentContainerStyle: { width: '100%', height: '100%', overflow: 'hidden' },
+          fadingEdgeLength: 11,
+        });
+        expect(viewport().onScroll).toBeUndefined();
+        expect(viewport().contentOffset).toBeUndefined();
+        act(() => host.setWidth(84));
+        expect(viewport().fadingEdgeLength).toBe(8);
+      } else {
+        expect(page.UNSAFE_queryByType(ScrollView)).toBeNull();
+        expect(page.UNSAFE_getByType(ScrollEdgeMask).props).toMatchObject({
+          start: true,
+          end: true,
+          edgeWidth: 11,
+        });
+      }
+      expect(page.getByTestId('assistant')).toBe(button);
       press();
+      act(() => host.setWidth(240));
+      idle();
+      act(() => host.setWidth(125));
       page.rerender(subject(true));
+      idle();
       press();
       expect(onPress.mock.calls).toEqual([[], [0], []]);
       page.unmount();
@@ -92,10 +140,17 @@ it('walks the whole perimeter at rest and in motion, including the circular and 
 it('mirrors the reading route while holding both ends and leaves short phrases centred', () => {
   const fwd = readingRoute('Long sentence', 210, 102, 36, false);
   const rtl = readingRoute('Long sentence', 210, 102, 36, true);
+  expect(fwd.edgeWidth).toBe(9);
+  expect(rtl.edgeWidth).toBe(fwd.edgeWidth);
   expect(fwd.from).toBe(59);
   expect(rtl.from).toBe(-59);
   expect(fwd.hold).toBe(1300 + 118000 / 72 + 1100);
-  expect(readingRoute('Idea', 30, 70, 36, false)).toEqual({ from: 0, travel: 0, hold: 2440 });
+  expect(readingRoute('Idea', 30, 70, 36, false)).toEqual({
+    from: 0,
+    travel: 0,
+    edgeWidth: 0,
+    hold: 2440,
+  });
 });
 
 it('uses the same voice period and resting frame in both renderers', () => {
@@ -105,6 +160,26 @@ it('uses the same voice period and resting frame in both renderers', () => {
   expect(crest(120, 44, start).cx).toBeCloseTo(crest(120, 44, full).cx, 6);
   expect(lip(120, 44, start)).not.toEqual(lip(120, 44, signal(0.5, false)));
   expect(signal(0, true)).toEqual({ breath: 0, voice: 0 });
+});
+
+it('joins both native halo caps on physical pixels without moving the field or widening a circle', () => {
+  for (const density of [1, 2, 2.625, 3]) {
+    for (const height of [36, 44]) {
+      for (const width of [height, 84, 85.333, 125, 240]) {
+        const { box, inset, cap, rail } = spectrumMask(width, height, density);
+        const pixels = (width - 2 * inset) * density;
+        expect(pixels).toBeCloseTo(Math.round(pixels), 6);
+        expect(2 * cap + rail).toBeCloseTo(box, 6);
+        for (const join of [cap, cap + rail]) {
+          const x = (join / box) * pixels;
+          expect(x).toBeCloseTo(Math.round(x), 6);
+        }
+        expect(box / 2).toBeCloseTo(rotorMatrix(REST, width, height)[4], 6);
+        expect(Math.abs(inset + height * OUTSET) * density).toBeLessThan(1);
+        if (width === height) expect(rail).toBe(0);
+      }
+    }
+  }
 });
 
 it('keeps the native SVG rotor centred and on the same orbit as web at each quarter turn', () => {

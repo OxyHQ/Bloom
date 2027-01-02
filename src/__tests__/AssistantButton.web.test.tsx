@@ -82,6 +82,23 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+it('softens only the scrolling phrase and removes both edge fades once it fits', () => {
+  host.setWidth(84);
+  mount();
+  measure('measure-2', 190);
+  const edge = () =>
+    [...ask().querySelectorAll('span')].find((span) => span.style.maskImage?.includes('9%'));
+  expect(edge()).toBeUndefined();
+  advance(5500);
+  advance(150);
+  expect(edge()?.style.maskImage).toBe(
+    'linear-gradient(to right,transparent,#000 9%,#000 91%,transparent)',
+  );
+  act(() => host.setWidth(240));
+  expect(edge()).toBeUndefined();
+  expect(visibleText()).toContain('An idea');
+});
+
 it('reads the two labels once, keeps one operable control, and only delegates a suggestion on activation', () => {
   mount();
   const button = ask();
