@@ -5,7 +5,7 @@ import { ChatSplitLayout } from '../chat-screen';
 import { splitPairSpans } from '../app-shell/panel-layout';
 import type { AppShellPanelLayout } from '../app-shell/panel-layout-types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { findHost, type HostNode } from './support/rendered-style';
+import { findHost, type HostNode, resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 import { createYogaHostRenderer } from './support/yoga-host-tree';
 
@@ -80,6 +80,15 @@ it('keeps full reading bounds for inactive chat pages through info and back', ()
       pointerEvents: pane === 'conversation' ? 'auto' : 'none',
       accessibilityElementsHidden: pane !== 'conversation',
     });
+    // The end rectangles alone miss a Fabric transition through a few pixels of width.
+    // A retained page must never read the animated flex weights of a split track.
+    for (const panel of ['chat-list', 'chat-conversation']) {
+      expect(resolvedStyle(findHost(tree, panel)?.props.style)).toMatchObject({
+        width: '100%',
+        flexGrow: 0,
+        flexShrink: 0,
+      });
+    }
     // A keyboard changes available height without changing the selected pane.
     for (const [width, height] of [
       [390, 844],
