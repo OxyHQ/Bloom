@@ -5,6 +5,15 @@ import type { ImageSourcePropType, StyleProp, TextStyle, ViewStyle } from 'react
 import type { PresenceStatus } from '../chat-indicators/types';
 
 import type { ChatIconComponent } from '../chat-indicators/types';
+export interface ChatViewportProps {
+  /** Header, flexible transcript and composer, in display order. */
+  children: ReactNode;
+  /** Turn off keyboard following when a sibling pane owns the active input. */
+  active?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}
+
 export type { ChatIconComponent };
 
 // ---------------------------------------------------------------------------

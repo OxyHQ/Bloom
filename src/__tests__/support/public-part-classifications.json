@@ -1193,6 +1193,7 @@
       "src/chat-screen/ChatHeader.tsx#ChatHeader",
       "src/chat-screen/ChatInfoPanel.tsx#ChatInfoPanel",
       "src/chat-screen/ChatSplitLayout.tsx#ChatSplitLayout",
+      "src/chat-screen/ChatViewport.tsx#ChatViewport",
       "src/chat-screen/PinnedMessageBar.tsx#PinnedMessageBar",
       "src/chat-screen/ScrollToBottomButton.tsx#JumpToMentionButton",
       "src/chat-screen/ScrollToBottomButton.tsx#ScrollToBottomButton",

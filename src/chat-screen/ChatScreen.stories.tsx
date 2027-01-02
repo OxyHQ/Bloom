@@ -39,6 +39,7 @@ import { ChatEmptyState } from './ChatEmptyState';
 import { ChatHeader } from './ChatHeader';
 import { ChatInfoPanel } from './ChatInfoPanel';
 import { ChatSplitLayout } from './ChatSplitLayout';
+import { ChatViewport } from './ChatViewport';
 import { PinnedMessageBar } from './PinnedMessageBar';
 import { JumpToMentionButton, ScrollToBottomButton } from './ScrollToBottomButton';
 import { useChatScreenPaint } from './shared';
@@ -358,7 +359,7 @@ function Conversation({
   const [pinIndex, setPinIndex] = useState(1);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   return (
-    <View style={{ flex: 1, minHeight: 0 }}>
+    <ChatViewport>
       <ChatHeader
         title={member.name}
         status={member.subtitle}
@@ -410,7 +411,7 @@ function Conversation({
           setDraft('');
         }}
       />
-    </View>
+    </ChatViewport>
   );
 }
 function ConversationWorkspace() {
