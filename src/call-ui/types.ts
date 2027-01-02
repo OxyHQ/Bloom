@@ -333,6 +333,8 @@ export interface IncomingCallScreenProps {
   name: string;
   avatar?: CallAvatarSource;
   avatarVariant?: string;
+  /** Optional caller photo URL or ImageResolver id. Falls back to the avatar if unavailable. */
+  poster?: string;
   mode?: CallMode;
   subtitle?: string;
   accentColor?: string;

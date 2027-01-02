@@ -217,8 +217,17 @@ carries `role="button"` and the accept name whichever way it is used. A release
 past 60% of the track answers (`SLIDE_ANSWER_THRESHOLD`); an unmeasured track
 never does, because `dx >= 0` is true for every stray touch.
 
-The chevrons behind the knob breathe on a 1.4s loop and stand still under
-reduced motion — the hint is the arrows, not the movement.
+The default avatar layout animates the chevrons behind the knob on a 1.4s
+loop and keeps them still under reduced motion.
+
+Set `poster` on `IncomingCallScreen` to a caller photo URL or an image ID.
+Bloom requests the large variant for IDs and keeps the usual avatar layout
+if the photo cannot be resolved or loaded. The photo fills a narrow stage.
+At 540 points of stage width and above, the full photo fits between the
+sides. The name can wrap to two lines against the shaded top edge.
+With `answerMode="slide"`, a dedicated decline button sits above the
+track. The label clears as the handle moves. The app supplies
+the photo and chooses when to display it.
 
 ## `GroupCallGrid`
 
