@@ -1,5 +1,11 @@
 # Changelog
 
+## 24.12.1
+
+### Fixed
+
+- Align the message field, microphone and send button with the other chat controls on touch browsers, including when the input device changes.
+
 ## 24.12.0
 
 ### Added
