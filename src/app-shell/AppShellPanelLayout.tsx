@@ -764,8 +764,11 @@ export function createPanelLayoutView(
         cssScope
           ? {}
           : {
-              flexGrow: grow.value,
-              flexShrink: track.shrink,
+              // A retained page already owns 100% of the viewport. Animating its
+              // flex weights makes Fabric remeasure text at near-zero width
+              // on return, even though the first and last frames both fit.
+              flexGrow: page ? 0 : grow.value,
+              flexShrink: page ? 0 : track.shrink,
               flexBasis: 'auto' as const,
               ...(page
                 ? {
