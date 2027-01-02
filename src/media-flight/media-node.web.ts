@@ -294,7 +294,13 @@ function sameRender(a: MediaNodeRender, b: MediaNodeRender): boolean {
   if (x.kind === 'video' && y.kind === 'video') {
     return x.player === y.player && x.poster === y.poster;
   }
-  return x.kind !== 'video' && y.kind !== 'video' && x.uri === y.uri;
+  return (
+    x.kind !== 'video' &&
+    y.kind !== 'video' &&
+    x.uri === y.uri &&
+    x.previewUri === y.previewUri &&
+    x.cachePolicy === y.cachePolicy
+  );
 }
 
 function publish(reg: NodeRegistry): void {

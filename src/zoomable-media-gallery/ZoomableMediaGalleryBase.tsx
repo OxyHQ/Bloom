@@ -52,6 +52,7 @@ import { RiArrowRightLine } from '../icons/remix/RiArrowRightLine';
 import { RiUpload2Line } from '../icons/remix/RiUpload2Line';
 import { WEB_POSITION_FIXED, type WebCssStyle } from '../styles/web-view-style';
 import { MediaPoster, MediaSurface } from '../media-flight/MediaSurface';
+import type { BloomImageLoadInfo } from '../image/types';
 import {
   getAspectRatio,
   getIntrinsicSize,
@@ -89,17 +90,18 @@ import type {
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 
 /**
- * The still-frame URI of an item: the image itself, or a video's poster.
- * `undefined` for a video with no poster — there is nothing to probe, size
- * against or show in the strip, and every caller below handles that.
+ * The shared size probe can load a second copy using its default disk policy
+ * and retains the URL as a cache key. Keep non-disk images out of both paths.
+ * Their full-image load reports dimensions for this opening only.
  */
-function posterUri(item: GalleryMedia): string | undefined {
-  return item.kind === 'video' ? item.poster : item.uri;
+function probeUri(item: GalleryMedia): string | undefined {
+  if (item.kind === 'video') return item.poster;
+  return item.cachePolicy === 'none' || item.cachePolicy === 'memory' ? undefined : item.uri;
 }
 
 /** The aspect ratio already known for an item, from the shared probe cache. */
 function cachedRatio(item: GalleryMedia): number | undefined {
-  const uri = posterUri(item);
+  const uri = probeUri(item);
   return uri === undefined ? undefined : getAspectRatio(uri);
 }
 
@@ -366,6 +368,7 @@ export function createZoomableMediaGallery(
       const [ratios, setRatios] = useState<{
         generation: number;
         pages: Record<number, number>;
+        widths?: Record<number, number>;
       }>({ generation: 0, pages: {} });
 
       // Native `Share` is always available; web exposes a share button only when the
@@ -499,7 +502,7 @@ export function createZoomableMediaGallery(
       // lets us look the intrinsic size up; without it (not measured yet) the fit
       // box wins and the clamp applies on the next frame.
       const fitForRatio = useCallback(
-        (ratio: number, uri?: string): FittedSize => {
+        (ratio: number, uri?: string, measuredWidth?: number): FittedSize => {
           const safeRatio = ratio > 0 && Number.isFinite(ratio) ? ratio : DEFAULT_ASPECT_RATIO;
           let width = fitBox.width;
           let height = width / safeRatio;
@@ -507,9 +510,9 @@ export function createZoomableMediaGallery(
             height = fitBox.height;
             width = height * safeRatio;
           }
-          const intrinsic = uri ? getIntrinsicSize(uri) : undefined;
-          if (intrinsic && intrinsic.width > 0 && width > intrinsic.width) {
-            width = intrinsic.width;
+          const intrinsicWidth = uri ? getIntrinsicSize(uri)?.width : measuredWidth;
+          if (intrinsicWidth && intrinsicWidth > 0 && width > intrinsicWidth) {
+            width = intrinsicWidth;
             height = width / safeRatio;
           }
           return { width, height };
@@ -525,10 +528,11 @@ export function createZoomableMediaGallery(
       const activeRatio = activeItem
         ? itemRatio(activeItem, ratios.pages[activeIndex])
         : DEFAULT_ASPECT_RATIO;
-      const activeUri = activeItem === undefined ? undefined : posterUri(activeItem);
+      const activeUri = activeItem === undefined ? undefined : probeUri(activeItem);
+      const activeWidth = ratios.widths?.[activeIndex];
       const activeFit = useMemo(
-        () => fitForRatio(activeRatio, activeUri),
-        [fitForRatio, activeRatio, activeUri],
+        () => fitForRatio(activeRatio, activeUri, activeWidth),
+        [fitForRatio, activeRatio, activeUri, activeWidth],
       );
 
       // Alt text (accessibility description) of the item currently on screen, shown
@@ -537,22 +541,42 @@ export function createZoomableMediaGallery(
       const videoOverlay =
         isOpen && activeItem?.kind === 'video' ? renderVideoOverlay?.(activeItem) : null;
 
-      // Probe and cache the ratio of the page at `index`. A video with no poster has
-      // nothing to probe — it keeps whatever ratio the consumer declared, or the
-      // gallery default — so this is a no-op rather than a guess.
       const isCurrentRatioProbe = useCallback(
-        (generation: number, index: number, item: GalleryMedia, uri: string) =>
+        (generation: number, index: number, item: GalleryMedia, uri: string | undefined) =>
           !unmountedRef.current &&
           !dismissingRef.current &&
           openRef.current &&
           openingGenerationRef.current === generation &&
           openedItemsRef.current[index] === item &&
-          posterUri(item) === uri,
+          probeUri(item) === uri,
         [],
+      );
+      const recordImageSize = useCallback(
+        ({ width, height }: BloomImageLoadInfo) => {
+          const generation = ratios.generation;
+          if (!activeItem || !isCurrentRatioProbe(generation, activeIndex, activeItem, undefined))
+            return;
+          if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height)))
+            return;
+          const ratio = activeItem.aspectRatio ?? width / height;
+          setRatios((prev) => {
+            if (
+              prev.generation !== generation ||
+              (prev.pages[activeIndex] === ratio && prev.widths?.[activeIndex] === width)
+            )
+              return prev;
+            return {
+              generation,
+              pages: { ...prev.pages, [activeIndex]: ratio },
+              widths: { ...prev.widths, [activeIndex]: width },
+            };
+          });
+        },
+        [activeIndex, activeItem, isCurrentRatioProbe, ratios.generation],
       );
       const ensureRatio = useCallback(
         (index: number, item: GalleryMedia) => {
-          const uri = posterUri(item);
+          const uri = probeUri(item);
           if (uri === undefined) return;
           const generation = openingGenerationRef.current;
           if (!isCurrentRatioProbe(generation, index, item, uri)) return;
@@ -584,6 +608,9 @@ export function createZoomableMediaGallery(
       const finalizeDismiss = useCallback(() => {
         if (unmountedRef.current) return;
         setIsOpen(false);
+        // A mounted, closed viewer must not keep the previous session's file or object URLs.
+        openedItemsRef.current = [];
+        setItems([]);
         // Keep the dismissal latch until the next open. Throttled web scroll
         // events can arrive after the pager unmounts and must not reset selection.
         flight.value = 0;
@@ -771,7 +798,7 @@ export function createZoomableMediaGallery(
           pendingShareFocus.current = null;
           openedItemsRef.current = nextItems;
           const generation = openingGenerationRef.current;
-          const targetUri = posterUri(target);
+          const targetUri = probeUri(target);
           const knownRatio = target.aspectRatio ?? cachedRatio(target);
           const ratio = knownRatio ?? DEFAULT_ASPECT_RATIO;
 
@@ -1423,9 +1450,9 @@ export function createZoomableMediaGallery(
                     style={StyleSheet.absoluteFill}
                   >
                     {items.map((item, idx) => {
-                      const uri = posterUri(item);
+                      const uri = probeUri(item);
                       const ratio = itemRatio(item, ratios.pages[idx]);
-                      const fit = fitForRatio(ratio, uri);
+                      const fit = fitForRatio(ratio, uri, ratios.widths?.[idx]);
                       // Only the active page is zoomable + gesture-wrapped (double-tap
                       // / single-tap dismiss / pinch / pan). It is also the ONLY page
                       // that mounts a real media surface: an off-screen page renders
@@ -1453,6 +1480,11 @@ export function createZoomableMediaGallery(
                                 nativeControls={videoControls}
                                 accessibilityLabel={item.alt}
                                 onPicture={startOpenFlight}
+                                onImageSize={
+                                  item.kind !== 'video' && uri === undefined
+                                    ? recordImageSize
+                                    : undefined
+                                }
                                 style={StyleSheet.absoluteFill}
                               />
                             </Animated.View>

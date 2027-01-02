@@ -13,6 +13,8 @@ import { View } from 'react-native';
 
 import { OxyClose } from '../icons/oxy/OxyClose';
 import { useImageResolver } from '../image-resolver/context';
+import { isImageUrl } from '../image-resolver/is-image-url';
+import { localPreviewPolicy } from '../image/local-preview-policy';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import type { ComposerIconButton as ComposerIconButtonComponent } from './ComposerIconButton';
@@ -34,11 +36,6 @@ export function createComposerBanner({
 }: {
   ComposerIconButton: typeof ComposerIconButtonComponent;
 }) {
-  /** A URL passes through; a bare id goes to the app's `ImageResolver`. */
-  function isUrl(value: string): boolean {
-    return /^(https?:)?\/\//.test(value) || value.startsWith('data:') || value.startsWith('file:');
-  }
-
   function ComposerBanner({
     kind,
     title,
@@ -67,7 +64,7 @@ export function createComposerBanner({
     const thumbUri =
       thumbnail === undefined
         ? undefined
-        : isUrl(thumbnail)
+        : isImageUrl(thumbnail)
           ? thumbnail
           : resolveImage?.(thumbnail, 'thumb');
 
@@ -161,6 +158,7 @@ export function createComposerBanner({
         {thumbUri ? (
           <BloomImage
             source={{ uri: thumbUri }}
+            cachePolicy={localPreviewPolicy(thumbUri)}
             accessibilityIgnoresInvertColors
             style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: palette.inset }}
           />

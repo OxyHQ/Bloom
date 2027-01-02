@@ -61,13 +61,13 @@ gallery.current?.open([
 ], 0, thumbnailRect);
 ```
 
-The viewer reuses the thumbnail from the image cache immediately and loads the
+By default the viewer reuses the thumbnail from the image cache and loads the
 full image eagerly at high priority. Expo Image replaces the preview when the
 full image is ready, with a short crossfade; a failed full image keeps its
 preview. Both images use the same `contain` fit, so the upgrade does not crop or
 resize the picture. Supply the intrinsic aspect ratio to avoid a size probe.
-Inactive pages and strip tiles use the thumbnail; opening a gallery does not
-download every full image.
+Inactive pages and strip tiles use `previewUri` when supplied. Otherwise the
+full image is their only source.
 
 For images, sharing uses the full `uri` by default for existing consumers. If
 the image URL is temporary, private or contains credentials, explicitly supply
@@ -79,9 +79,13 @@ URL. Videos share their own `shareUrl` rather than their poster.
 ```tsx
 gallery.current?.open([
   { uri: authorizedImageUrl, previewUri: thumbnailUrl, shareUrl: publicPostUrl },
-  { uri: privateImageUrl, shareUrl: null },
+  { uri: privateImageUrl, cachePolicy: 'none', shareUrl: null },
 ], 0);
 ```
+
+Set `cachePolicy` on each image. The policy follows that item through the preview, transition, full image, neighboring pages and thumbnail strip. The default is `memory-disk`. With `none` or `memory` the viewer skips the shared size probe and fits the photo from the main image’s own load. Supplying `aspectRatio` gives the viewer the intended fit before that load.
+
+The cache policy controls the image loader. Browsers handle remote responses according to HTTP headers. For local private media, pass the file or object URL directly and release it once the viewer closes. Set `shareUrl: null` separately to disable sharing.
 
 ## Exactly one video view is mounted
 

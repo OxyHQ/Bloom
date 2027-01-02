@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
+import type { BloomImageCachePolicy } from '../image/types';
 import type { VideoPlayerLike, VideoSurfaceType } from './expo-video-module';
 
 /**
@@ -36,8 +37,14 @@ export interface MediaSurfaceImage {
   /** Source URI rendered as the image. */
   uri: string;
   /**
+   * Image cache policy for the full image, its preview and all poster surfaces.
+   * Defaults to `memory-disk`. Use `none` for private content. Browser caching
+   * of remote URLs still follows the response headers.
+   */
+  cachePolicy?: BloomImageCachePolicy;
+  /**
    * Already-visible thumbnail, shown immediately while `uri` loads. Use the
-   * same URL as the origin image so its decoded memory-cache entry is reused.
+   * same URL as the origin image to reuse it when the cache policy permits.
    * It remains visible if the full image fails; sharing still uses `uri`.
    */
   previewUri?: string;

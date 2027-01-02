@@ -66,6 +66,12 @@ video on both platforms, and neither an unpainted `<video>` (expo-video sets no
 draws anything opaque — so the still shows through until the first frame lands.
 Waiting for paint would trade an invisible problem for a laggy tap.
 
+## Private images
+
+For an image flight, pass the same `{ uri, previewUri, cachePolicy: 'none' }` to the origin, the flight and the destination. The policy applies to both image layers and to `MediaPoster`. Skip any app-level prefetch for those URLs. For local files or object URLs, keep the source available until the return flight has finished.
+
+An image defaults to `memory-disk` and also accepts `disk` or `memory`. The video poster retains its existing policy. `MediaSurface.onImageSize` reports intrinsic width and height from the full image's own load. Keep using `onPicture` to time visual handoff.
+
 ## The poster must already be in the image cache
 
 `flyTo` resolves on the layer's COMMIT, not on its first painted pixel. That

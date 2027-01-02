@@ -247,6 +247,19 @@ describe('a re-parented media surface keeps one element for the whole flight', (
     unmount(layer);
   });
 
+  it('publishes changes to the image policy or preview without changing the full URI', () => {
+    const host = document.createElement('div');
+    const photo = { uri: 'blob:https://example.test/full' };
+    claimMediaNode('photo', host, HOST_RANK, { ...RENDER, content: photo });
+    const privatePhoto = { ...photo, cachePolicy: 'none' as const };
+    claimMediaNode('photo', host, HOST_RANK, { ...RENDER, content: privatePhoto });
+    expect(getMediaNodes()[0]?.render.content).toEqual(privatePhoto);
+    const withPreview = { ...privatePhoto, previewUri: 'blob:https://example.test/preview' };
+    claimMediaNode('photo', host, HOST_RANK, { ...RENDER, content: withPreview });
+    expect(getMediaNodes()[0]?.render.content).toEqual(withPreview);
+    releaseMediaNode('photo', host, HOST_RANK);
+  });
+
   it('parks a node between hosts IN the document, where it cannot be paused', () => {
     // A detached `<video>` is auto-paused by the browser, so "no host right
     // now" has to mean somewhere invisible rather than nowhere at all. This is

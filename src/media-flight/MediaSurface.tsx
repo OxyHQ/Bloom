@@ -25,6 +25,7 @@ import {
 import { Image } from 'expo-image';
 import Animated from 'react-native-reanimated';
 
+import type { BloomImageLoadInfo } from '../image/types';
 import { SLOT_IDENTITY_CHURN_LIMIT, SLOT_IDENTITY_CHURN_WINDOW_MS } from './constants';
 import { handOffFlight } from './store';
 import type { MediaSurfaceContent, MediaVideoSlot } from './types';
@@ -52,6 +53,10 @@ export type MediaPosterStyle = StyleProp<ViewStyle & ImageStyle>;
 // (`getIntersectionTypeFacts: type.types is not iterable`), and the gallery
 // already wrote it this way for the same reason.
 const webDraggableProps = Platform.OS === 'web' ? { draggable: false } : {};
+
+function imagePolicy(content: MediaSurfaceContent) {
+  return content.kind === 'video' ? 'memory-disk' : (content.cachePolicy ?? 'memory-disk');
+}
 
 export interface MediaSurfaceProps {
   /** What to paint: a still image, or a consumer-owned expo-video player. */
@@ -128,6 +133,8 @@ export interface MediaSurfaceProps {
    * missing from the screen for a frame.
    */
   onPicture?: () => void;
+  /** Dimensions from the full image's own decode, never its preview or a video poster. */
+  onImageSize?: (size: BloomImageLoadInfo) => void;
 }
 
 /**
@@ -150,6 +157,7 @@ export const MediaSurface = memo(function MediaSurface({
   flightId,
   detached = false,
   onPicture,
+  onImageSize,
 }: MediaSurfaceProps) {
   // Captured once — see `surfaceType` above. A consumer changing it later gets
   // the value the view was mounted with, which is the only value expo-video
@@ -226,6 +234,7 @@ export const MediaSurface = memo(function MediaSurface({
   }, [onPicture, reportLive]);
 
   const still = content.kind === 'video' ? content.poster : content.uri;
+  const cachePolicy = imagePolicy(content);
   const previewUri = content.kind === 'video' ? undefined : content.previewUri;
   // The already-visible thumbnail, as its OWN layer under the full image rather
   // than expo-image's `placeholder`: a placeholder reports nothing when it
@@ -241,12 +250,12 @@ export const MediaSurface = memo(function MediaSurface({
     <Animated.View style={[styles.box, style]} pointerEvents={pointerEvents}>
       {preview === undefined ? null : (
         <Image
-          key={`preview:${preview}`}
+          key={`preview:${cachePolicy}:${preview}`}
           source={{ uri: preview }}
           recyclingKey={preview}
           contentFit={contentFit}
           style={StyleSheet.absoluteFill}
-          cachePolicy="memory-disk"
+          cachePolicy={cachePolicy}
           priority="high"
           loading="eager"
           transition={0}
@@ -263,16 +272,21 @@ export const MediaSurface = memo(function MediaSurface({
         // `poster` attribute and an Android TextureView runs with the ExoPlayer
         // shutter off, so neither draws anything opaque over this.
         <Image
-          key={still}
+          key={`${cachePolicy}:${still}`}
           source={{ uri: still }}
           recyclingKey={still}
           contentFit={contentFit}
           style={StyleSheet.absoluteFill}
-          cachePolicy="memory-disk"
+          cachePolicy={cachePolicy}
           priority="high"
           loading="eager"
           transition={preview === undefined ? 0 : 120}
           accessibilityLabel={accessibilityLabel}
+          onLoad={
+            content.kind !== 'video' && onImageSize
+              ? ({ source }) => onImageSize({ width: source.width, height: source.height })
+              : undefined
+          }
           // Both arms report a picture, but only the arm that IS the picture
           // reports being live. On the video arm the poster is scenery: handing
           // off on it would release the flying surface while the destination
@@ -368,14 +382,15 @@ export function MediaPoster({
 }) {
   const uri = content.kind === 'video' ? content.poster : content.previewUri || content.uri;
   if (uri === undefined) return <EmptyMediaSurface style={style} />;
+  const cachePolicy = imagePolicy(content);
   return (
     <Image
-      key={uri}
+      key={`${cachePolicy}:${uri}`}
       source={{ uri }}
       recyclingKey={uri}
       contentFit={contentFit}
       style={style}
-      cachePolicy="memory-disk"
+      cachePolicy={cachePolicy}
       transition={0}
       accessibilityLabel={accessibilityLabel}
       {...webDraggableProps}

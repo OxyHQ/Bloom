@@ -53,6 +53,25 @@ describe('progressive media surfaces', () => {
     expect(onPicture).toHaveBeenCalledTimes(3);
   });
 
+  it('measures the full private image without handing the flight off before display', () => {
+    const onPicture = jest.fn();
+    const onImageSize = jest.fn();
+    const view = render(
+      <MediaSurface
+        content={{ ...PHOTO, cachePolicy: 'none' }}
+        onImageSize={onImageSize}
+        onPicture={onPicture}
+      />,
+    );
+    const { preview, full } = layers(view);
+    expect(preview.props.onLoad).toBeUndefined();
+    full.props.onLoad({ source: { width: 600, height: 400, url: PHOTO.uri } });
+    expect(onImageSize.mock.calls).toEqual([[{ width: 600, height: 400 }]]);
+    expect(onPicture).not.toHaveBeenCalled();
+    full.props.onDisplay();
+    expect(onPicture).toHaveBeenCalledTimes(1);
+  });
+
   it('isolates a new source from the previous image and its pending callbacks', () => {
     const view = render(<MediaSurface content={PHOTO} />);
     const previous = layers(view).full;
@@ -102,4 +121,18 @@ describe('progressive media surfaces', () => {
     const view = render(<MediaPoster content={{ uri: PHOTO.uri }} />);
     expect(view.UNSAFE_getByType(Image).props.source).toEqual({ uri: PHOTO.uri });
   });
+
+  it.each(['none', 'memory', 'disk', 'memory-disk'] as const)(
+    'uses %s for the full image, preview and thumbnail, even when the URI is unchanged',
+    (cachePolicy) => {
+      const content = { ...PHOTO, cachePolicy };
+      const view = render(<MediaSurface content={PHOTO} />);
+      view.rerender(<MediaSurface content={content} />);
+      const { preview, full } = layers(view);
+      expect(preview.props.cachePolicy).toBe(cachePolicy);
+      expect(full.props.cachePolicy).toBe(cachePolicy);
+      const poster = render(<MediaPoster content={content} />);
+      expect(poster.UNSAFE_getByType(Image).props.cachePolicy).toBe(cachePolicy);
+    },
+  );
 });
