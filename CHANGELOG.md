@@ -1,5 +1,53 @@
 # Changelog
 
+## 24.9.0
+
+`@oxy.so/bloom-lens` 1.3.2 ships beside it.
+
+### Added
+
+- Preview closing a photo or video in ZoomableMediaGallery with Android’s predictive Back gesture. Cancelling restores the same page and zoom.
+- GetTheAppQR accepts download links and commands below the enlarged code. The corner and dialog share the same foreground color and transparent background.
+- Present live rooms and loading placeholders in story rows. Keep viewing, pausing, replying and reacting in one story viewer with measured space for interactive stickers and adaptive header actions.
+- Web `Screen` accepts `scrollRestorationKey` to preserve a feed's reading position when a panel changes navigators. Changing `VirtualList` content keeps its scrolling header mounted, including focused tabs and their selection animation.
+- Android Back previews the existing movement of a bottom sheet, side panel, or dialog. A cancelled swipe restores the surface, and dialogs with an internal back step retain that step until release.
+- Coordinate hover and keyboard video previews with foreground audio. Cards wait for intent, release on exit and never interrupt playback the viewer explicitly started.
+- Connect story trays, profile rings and highlights to one adaptive reader with animated opening rings, interactive turns between people, downward dismissal and reduced motion support.
+- Use `StorySticker`, `StoryStickerChip` and `StoryStickerEditor` from `@oxy.so/bloom/chat-people` to draw and arrange story stickers, including mentions, hashtags, replies, polls, photo prints and countdowns. The editor supports touch, keyboard and assistive actions. A reveal prompt can focus the private reply field through `StoryViewer.replyInputRef`.
+
+### Changed
+
+- Page media shelves at the edges of the row, leaving the header for the collection action. Set `mediaAspectRatio` to keep controls centered on artwork when captions vary.
+
+### Fixed
+
+- Let anchored suggestions close without an `onOpenChange` handler so Android Back returns to the surrounding screen on the next press.
+- Return focus to the opener when a reader clicks or taps a modal backdrop on the web.
+- Android predictive Back follows the current page inside a dialog with a header back action. The surface stays put and cancelling keeps form entries intact.
+- `ErrorBoundary` uses the surrounding theme and compact `EmptyState` inside a page. Outside the theme provider, built-in recovery follows the system appearance. Custom fallbacks still take precedence.
+- Messages use the full reading column in narrow panes, keep dates and recipients legible and fit translated reply actions. The compose footer wraps on small screens while inline replies grow with their content.
+- Keep web menu actions from also opening the card or link that contains the trigger.
+- Android sheets and dialogs using a separate native window dismiss an open keyboard before passing the hardware Back key to the current page.
+- Fast Refresh reuses native views for Android Back, icons, avatars, and composer effects. Updating their components no longer asks React Native to register a view name twice.
+- The note editor moves formatting actions into its menu before they would be clipped, accounting for touch targets, button density and the toolbar’s own width.
+- Keep full-screen video from springing back or briefly brightening after Android predictive Back while the window returns to portrait. A second Back during rotation no longer repeats the close request.
+- Preview closing the navigation drawer with Android’s predictive Back gesture and restore it on cancellation. The foreground window, keyboard and overlays above the drawer take precedence. Existing Android builds keep their regular Back controls.
+- Android predictive Back now previews the current Settings level. A compact page returns to sections before the panel closes, and cancelling or declining a request restores its appearance.
+- Keep the share menu and quick send picker distinct on an engagement action. Arrow keys open the menu, Shift+F10 reaches recipients, and screen readers hear which surface is open. Align recipients with the trigger on right-to-left web pages and keep keyboard focus on the first recipient during the opening animation.
+- Preview Android Back on the quick send tray. Cancelling keeps the recipients available, and confirming dismisses the tray without sending.
+- Compact settings dialogs return from subpages to the section that opened them. Imperative close callbacks wait until the dialog has left the portal. Web dialogs adapt to touch and window size, keep keyboard focus inside the current step and mirror the rail and chevrons for right-to-left languages.
+- Keep side dialog titles, close buttons and footers clear of status bars, cutouts and gesture areas on native screens. Insets already covered by the panel or its surroundings are counted once.
+- Keep the sidebar primary action fully rounded as it collapses from a full-width pill to a circle.
+- Enable predictive Back in supported Expo stacks that use Bloom's screen layout, including apps without a tab pager and direct launches into a detail screen.
+- Restore swipe navigation on transparent story tap zones on Android. Cancelling system Back leaves playback and controls intact, including a manual pause.
+- Keep the tab underline visible while switching quickly, resizing a selected label or selecting a tab before its first layout.
+- Keep the full-screen button within a narrow video dock, including when the elapsed time reaches an hour, without shrinking touch targets.
+- Let a tap hide the controls over a paused picture. Keep double-tap seeking within the same presentation and ignore late second taps.
+- Keep Space on playback after using a video control with the mouse, skip the unnamed picture when tabbing and hide the toolbar sooner when the pointer leaves.
+- Keep video settings open while toggling loop and autoplay. Show the decoded resolution alongside Auto and label standard quality choices with HD or 4K when their height is available.
+- Briefly show play or pause after a picture click or keyboard shortcut, hide the idle fullscreen pointer and announce prolonged buffering to assistive technology.
+- Show the next video's cover and a progress ring at the end of playback. Keep the same countdown across resizes and stop it when the viewer cancels, resumes playback or chooses a video.
+
 ## 24.8.0
 
 ### Added
