@@ -1,5 +1,12 @@
 # Changelog
 
+## 24.12.2
+
+### Fixed
+
+- Keep chat messages and the info panel at reading width during navigation and resizing, preserving the conversation’s scroll position and draft on return.
+- Prevent sticky sections from registering a second viewport size observer during WebKit layout. Sections still follow content changes and window resizing.
+
 ## 24.12.1
 
 ### Fixed
