@@ -281,16 +281,16 @@ function ButtonContent({
   children: (style: TextStyle) => React.ReactNode;
 }) {
   const { text, layout } = useContext(ContentStyleContext);
-  // The content grows vertically only into a height the button has: its size's, or one the caller
-  // gives it. A button that is its label's line box (LinkButton) has none, and growing there lets
-  // React Native's classic Yoga stretch the content to whatever height is available to the button
-  // (a LinkButton in a column became thousands of points tall on a native host).
+  // An explicit auto height replaces the size preset. Growing inside that
+  // unbounded column makes Yoga stretch a header button to the whole screen.
+  // The outer button still owns minimum size and centers the content.
   const fills =
-    ownHeight ||
-    layout?.height !== undefined ||
-    layout?.minHeight !== undefined ||
-    layout?.flex !== undefined ||
-    layout?.flexGrow !== undefined;
+    layout?.height !== 'auto' &&
+    (ownHeight ||
+      layout?.height !== undefined ||
+      layout?.minHeight !== undefined ||
+      layout?.flex !== undefined ||
+      layout?.flexGrow !== undefined);
   const contentLayout = layout && {
     ...(layout.flexDirection !== undefined && { flexDirection: layout.flexDirection }),
     ...(layout.flexWrap !== undefined && { flexWrap: layout.flexWrap }),

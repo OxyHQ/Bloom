@@ -89,6 +89,49 @@ it('detects the old compatibility-mode measurement despite correct final pill po
   expect(boxes.get('pill11')).toEqual({ x: 249, y: 96, width: 75, height: 40 });
 });
 
+it.each([false, true])(
+  'sizes the auto-height pressable in a chat header to its contents, busy=%s',
+  (loading) => {
+    const api = render(
+      <BloomThemeProvider>
+        <View testID="root" style={{ width: 380, height: 720 }}>
+          <View style={{ width: '100%' }}>
+            <View
+              testID="bar"
+              style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center' }}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Button
+                  testID="identity"
+                  appearance="plain"
+                  material="flat"
+                  loading={loading}
+                  style={{
+                    height: 'auto',
+                    minWidth: 0,
+                    maxWidth: '100%',
+                    paddingVertical: 0,
+                    borderWidth: 0,
+                    flexShrink: 1,
+                    alignSelf: 'flex-start',
+                  }}
+                >
+                  <View style={{ width: 120, height: 44 }} />
+                </Button>
+              </View>
+            </View>
+          </View>
+          <View testID="messages" style={{ flex: 1 }} />
+        </View>
+      </BloomThemeProvider>,
+    );
+    const boxes = yoga.layout(findHost(api.toJSON(), 'root')!);
+    expect(boxes.get('identity')?.height).toBe(44);
+    expect(boxes.get('bar')?.height).toBe(52);
+    expect(boxes.get('messages')?.height).toBe(668);
+  },
+);
+
 it('keeps wrapped geometry stable while loading retains the content', () => {
   const normal = wrapped(false),
     busy = wrapped(true);
