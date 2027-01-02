@@ -1,5 +1,28 @@
 # Changelog
 
+## 24.12.0
+
+### Added
+
+- Expand the Camera row of an `AttachmentMenu` into a photo preview with a shutter, lens selection and a way back to the other attachments. Provide the camera adapter through the optional `camera` prop.
+- Group conversation balloons with a curved point, an outside sender and a single corner reaction. Use `entering` for newly arrived messages. Media without a caption now reaches the lower edge.
+- Extend fixed headers and composers into the transcript with `ChatBackground edgeFade`, using the shared top and bottom gradients.
+- ChatViewport keeps a conversation’s list and composer together above the software keyboard, including inside safe areas and nested panels. It uses the app’s keyboard provider on native and a flexible view on the web.
+- `IncomingCallScreen` accepts an optional `poster` photo with a shaded backdrop and a dedicated decline button above the answer slider. An unavailable photo falls back to the avatar.
+- Anchor controlled DropdownMenu and MessageContextMenu surfaces to interactive messages while preserving their own taps, long presses and keyboard actions.
+- Choose a cache policy per image in media flights and the zoomable gallery. Local file and blob previews in chat now bypass the image resolver and request no image caching.
+
+### Changed
+
+- `ChatInfoPanel` groups its name, handle and optional `identityAccessory` above a row of round Bloom buttons. The captions below each action have room for two lines.
+
+### Fixed
+
+- A Button with an explicit auto height now wraps its content on native, including while loading. A tappable chat title no longer pushes messages off screen.
+- Keep message actions open when you lift your finger after holding a chat bubble or its media on the web.
+- ChatComposer now keeps the solid button's theme colors together. Send remains visible in both light and dark conversations, including monochrome themes.
+- Dragging the incoming call slider now moves its handle. Releasing short of the answer threshold cancels the gesture, even if the browser also sends a click. Longer translations can wrap to two lines.
+
 ## 24.11.0
 
 ### Added
