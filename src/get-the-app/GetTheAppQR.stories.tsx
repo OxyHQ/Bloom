@@ -16,3 +16,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Desktop: Story = {};
 export const WideOnly: Story = { args: { wideOnly: true } };
+
+export const DownloadActions: Story = {
+  args: {
+    actions: [
+      { id: 'phone', label: 'For mobile', href: 'https://example.org/mobile' },
+      { id: 'desktop', label: 'For desktop', href: 'https://example.org/desktop' },
+    ],
+  },
+};

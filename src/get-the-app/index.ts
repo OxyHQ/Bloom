@@ -1,2 +1,2 @@
 export { GetTheAppQR, getTheAppRoom, useGetTheAppRoom } from './GetTheAppQR';
-export type { GetTheAppQRProps } from './types';
+export type { GetTheAppAction, GetTheAppQRProps } from './types';

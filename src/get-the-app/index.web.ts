@@ -4,4 +4,4 @@
 // changing that barrel or the set of web-forked subpaths.
 
 export { GetTheAppQR, getTheAppRoom, useGetTheAppRoom } from './GetTheAppQR.web';
-export type { GetTheAppQRProps } from './types';
+export type { GetTheAppAction, GetTheAppQRProps } from './types';

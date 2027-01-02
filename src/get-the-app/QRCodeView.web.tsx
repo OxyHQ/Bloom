@@ -58,7 +58,7 @@ export const QRCodeView = memo(function QRCodeView({
   return (
     // Keep the SVG above the card's absolutely positioned backdrop paint.
     <svg
-      style={{ position: 'relative', flexShrink: 0 }}
+      style={{ position: 'relative', flexShrink: 0, maxWidth: '100%', height: 'auto' }}
       aria-hidden="true"
       focusable="false"
       width={side}

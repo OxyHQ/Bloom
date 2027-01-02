@@ -208,3 +208,79 @@ it('draws three concentric finders and one dot per set module outside them', () 
   expect(path.match(/M/g)).toHaveLength(10);
   expect(path).toContain('M9.05 11.5a.45 .45');
 });
+
+it('keeps one title, a close button and an actual link next to a command below the code', async () => {
+  mockWidth = 1280;
+  const copy = jest.fn();
+  const draw = async (busy: boolean) => {
+    await act(async () =>
+      root.render(
+        <BloomThemeProvider fonts={false}>
+          <GetTheAppQR
+            link={link}
+            label={label}
+            title={title}
+            actions={[
+              {
+                id: 'store',
+                label: 'Download',
+                href: 'https://example.org/store',
+                target: '_blank',
+              },
+              { id: 'copy', label: 'Copy link', onPress: copy, loading: busy },
+            ]}
+          />
+        </BloomThemeProvider>,
+      ),
+    );
+  };
+  await draw(false);
+  expect(document.querySelector('a[href="https://example.org/store"]')).toBeNull();
+  act(() => trigger()?.focus());
+  act(() => trigger()?.click());
+  settle();
+  const panel = dialog();
+  const code = panel?.querySelector('svg[width="244"]');
+  expect(panel?.textContent?.split(title)).toHaveLength(2);
+  const store = panel?.querySelector('a[href="https://example.org/store"]');
+  expect(store?.textContent).toBe('Download');
+  expect(store?.getAttribute('target')).toBe('_blank');
+  expect(store?.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(store && code?.compareDocumentPosition(store)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const button = () =>
+    dialog()?.querySelector<HTMLButtonElement>('[data-testid="get-the-app-action-copy"]');
+  act(() => button()?.click());
+  expect(copy).toHaveBeenCalledTimes(1);
+  expect(dialog()).toBe(panel);
+  await draw(true);
+  act(() => button()?.click());
+  expect(copy).toHaveBeenCalledTimes(1);
+  const close = dialog()?.querySelector<HTMLElement>('button[aria-label="Close"]:enabled');
+  expect(close).toBeTruthy();
+  act(() => close?.click());
+  settle();
+  expect(dialog()).toBeNull();
+  expect(document.activeElement).toBe(trigger());
+});
+
+it.each([false, true])(
+  'uses the same theme ink and transparent QR at both sizes (dark=%s)',
+  async (dark) => {
+    mockWidth = 1200;
+    await mount(false, link, dark);
+    act(() => trigger()?.click());
+    settle();
+    const matrix = jest.requireActual('qrcode').create(link, { errorCorrectionLevel: 'M' }).modules;
+    const ink = trigger()?.querySelector('svg path')?.getAttribute('fill');
+    expect(ink).toBeTruthy();
+    for (const svg of [
+      trigger()?.querySelector('svg'),
+      dialog()?.querySelector('svg[width="244"]'),
+    ]) {
+      expect(svg?.getAttribute('viewBox')).toBe(`0 0 ${matrix.size + 2} ${matrix.size + 2}`);
+      expect(svg?.querySelector('rect')).toBeNull();
+      expect(svg?.querySelector('path')?.getAttribute('fill')).toBe(ink);
+    }
+    expect(dialog()?.querySelector('[data-testid^="get-the-app-action"]')).toBeNull();
+  },
+);
