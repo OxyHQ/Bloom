@@ -41,6 +41,8 @@ function EngagementActionComponent({
   activeIcon,
   accessibilityLabel,
   accessibilityHint,
+  'aria-haspopup': popup,
+  'aria-expanded': expanded,
   count,
   active,
   tone = 'primary',
@@ -128,6 +130,8 @@ function EngagementActionComponent({
     role: 'button',
     accessibilityLabel,
     accessibilityHint,
+    'aria-haspopup': popup,
+    'aria-expanded': expanded,
     // BOTH spellings of the toggle state: react-native-web drops
     // `accessibilityState` and React Native has no `aria-pressed`.
     ...(active === undefined ? null : { 'aria-pressed': on }),

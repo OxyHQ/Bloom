@@ -15,7 +15,7 @@ import { Avatar } from '../avatar/Avatar';
 import { pushFloatingEscape } from '../floating/escape-stack';
 import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
-import { useIsRtl } from '../hooks/use-is-rtl';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { rovingMove, rovingTarget } from '../hooks/roving-focus';
 import { OxyDotsHorizontal } from '../icons/oxy/OxyDotsHorizontal';
@@ -43,6 +43,7 @@ export function QuickSendTray({ hold }: { hold: QuickHold }) {
   const [anchor, setAnchor] = useState<(Box & { rtl: boolean; safe: typeof safe }) | null>(null);
   const [people, setPeople] = useState<QuickRecipient[] | null>(null);
   const rtl = useIsRtl();
+  const direction = useDirectionProps();
   useLayoutEffect(() => {
     let live = true;
     hold.source.measureInWindow((x, y, width, height) => {
@@ -99,7 +100,9 @@ export function QuickSendTray({ hold }: { hold: QuickHold }) {
         ) : (
           <>
             <Backdrop dimOpacity={0.2} blurIntensity={0} onPress={hold.dismiss} />
-            <View style={[styles.panel, placement]}>{recipients}</View>
+            <View {...direction} style={[styles.panel, placement]}>
+              {recipients}
+            </View>
           </>
         )}
       </OverlayRoot>
@@ -163,8 +166,8 @@ function Recipients({
         ? [
             {
               id: '',
-              name: hold.options.label,
-              onSend: hold.more ?? (() => {}),
+              name: hold.more?.label ?? hold.options.label,
+              onSend: hold.more?.onPress ?? (() => {}),
               picture: undefined,
             },
           ]

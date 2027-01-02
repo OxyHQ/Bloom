@@ -9,6 +9,7 @@ import type {
   ViewStyle,
 } from 'react-native';
 
+import type { WebAriaProps } from '../styles/aria-hosts';
 import type { BloomIconComponent } from '../icons/icon-component';
 import type { AccentTone } from '../theme/accent-colors';
 import type { BloomSize } from '../appearance/types';
@@ -74,6 +75,9 @@ export interface EngagementActionProps {
   /** Required: the action is a glyph, so nothing else names it. */
   accessibilityLabel: string;
   accessibilityHint?: string;
+  /** Forward the primary surface's disclosure when this action is its asChild trigger. */
+  'aria-haspopup'?: WebAriaProps['aria-haspopup'];
+  'aria-expanded'?: boolean;
   /** Beside the glyph, or below in a vertical bar; zero follows the bar's showZeroCounts. */
   count?: number | null;
   /**

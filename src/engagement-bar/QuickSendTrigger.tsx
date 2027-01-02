@@ -97,12 +97,16 @@ export function QuickSendTrigger(props: QuickSendProps) {
   }
 
   const handlers = {
-    'aria-haspopup': 'dialog' as const,
+    'aria-haspopup': panel ? ('dialog' as const) : (trigger['aria-haspopup'] ?? 'dialog'),
     onPointerDown: start,
     onContextMenu: (event: React.SyntheticEvent) => {
       if (pending.current || active.current) event.preventDefault();
     },
     onKeyDown: (event: KeyDownEvent) => {
+      // A composed menu trigger already handles ArrowUp on its anchor.
+      // Shift+F10 and ContextMenu still reach the recipient picker.
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.repeat)
+        return;
       const { key, shiftKey } = event.nativeEvent;
       if (key === 'Enter' || key === ' ') suppressPress(false);
       if (disabled || !(key === 'ArrowUp' || key === 'ContextMenu' || (key === 'F10' && shiftKey)))

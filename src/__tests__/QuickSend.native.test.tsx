@@ -1,8 +1,9 @@
 import React from 'react';
 import { AccessibilityInfo, BackHandler, Platform, type View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import type { MockGesture } from '../../__mocks__/react-native-gesture-handler';
+import { DropdownMenu, DropdownMenuTrigger } from '../dropdown-menu/DropdownMenu';
 import { EngagementAction, EngagementBar, type QuickSendOptions } from '../engagement-bar';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -101,6 +102,48 @@ it('keeps the same ref and normal press, with zero directory work before activat
   expect(mockHaptic).toHaveBeenCalledWith('light');
   expect(recent).not.toHaveBeenCalled();
   expect(suggestions).not.toHaveBeenCalled();
+});
+
+it('composes a native menu tap and the long-press accessibility action without opening both', async () => {
+  const menu = jest.fn();
+  const screen = render(
+    <BloomThemeProvider mode="light">
+      <PortalProvider>
+        <EngagementBar>
+          <DropdownMenu onOpenChange={menu}>
+            <DropdownMenuTrigger asChild label="Share">
+              <EngagementAction
+                accessibilityLabel="Share"
+                icon={OxySendPlaneFill}
+                quickSend={{ label: 'Quick send', recent }}
+              />
+            </DropdownMenuTrigger>
+          </DropdownMenu>
+        </EngagementBar>
+        <PortalOutlet />
+      </PortalProvider>
+    </BloomThemeProvider>,
+    {
+      createNodeMock: (element) => {
+        const { accessibilityLabel } = element.props as { accessibilityLabel?: string };
+        return accessibilityLabel === 'Share' ? source : accessibilityLabel === 'Bea' ? bea : alex;
+      },
+    },
+  );
+  const action = () => screen.getByLabelText('Share');
+  expect(action().props['aria-expanded']).toBe(false);
+  await act(async () => {
+    fireEvent(action(), 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } });
+  });
+  expect(screen.getByLabelText('Bea')).toBeTruthy();
+  expect(menu).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Bea'));
+  expect(send.mock.calls).toEqual([['b']]);
+  expect(menu).not.toHaveBeenCalled();
+  fireEvent.press(action());
+  expect(menu.mock.calls).toEqual([[true]]);
+  expect(action().props['aria-expanded']).toBe(true);
+  expect(recent).toHaveBeenCalledTimes(1);
 });
 
 it('delivers only once to the aimed recipient, even if a delayed press follows', async () => {
@@ -279,7 +322,11 @@ it('uses the regular picker when suggestions are unavailable', async () => {
   await event('onActivate');
   await event('onDeactivate');
   expect(onError).toHaveBeenCalledWith(error);
-  fireEvent.press(screen.getByRole('button', { name: 'Quick send' }));
+  // The title describes the gesture. The ellipsis performs the original Share action.
+  const fallback = within(screen.getByLabelText('Quick send')).getByRole('button', {
+    name: 'Share',
+  });
+  fireEvent.press(fallback);
   expect(normal).toHaveBeenCalledTimes(1);
   expect(send).not.toHaveBeenCalled();
 });

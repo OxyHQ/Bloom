@@ -11,13 +11,14 @@ import {
 import type { PressableProps, View } from 'react-native';
 import type { EngagementBarContextValue } from './context';
 import { QuickHold, type Point } from './quick-hold';
-import type { QuickSendOptions } from './types';
+import type { EngagementActionProps, QuickSendOptions } from './types';
 
 const loadTray = () => import('./QuickSendTray');
 type ButtonHost = ComponentRef<typeof View> | null;
 
 export interface QuickSendProps {
   button: Omit<PressableProps, 'onPress'> & {
+    'aria-haspopup'?: EngagementActionProps['aria-haspopup'];
     ref?: Ref<ComponentRef<typeof View>>;
     onPress?: () => void;
   };
@@ -56,10 +57,13 @@ export function useQuickSend({ button, options, haptic }: QuickSendProps): Quick
 
   function open(origin?: Point) {
     const node = source.current;
-    if (disabled || !node || active.current) return;
+    if (disabled || button['aria-expanded'] || !node || active.current) return;
     if (origin) suppress.current = true;
     haptic('medium');
-    const hold = new QuickHold(options, node, origin, onPress, () => {
+    const more = onPress
+      ? { label: button.accessibilityLabel ?? options.label, onPress }
+      : undefined;
+    const hold = new QuickHold(options, node, origin, more, () => {
       active.current = null;
       setPanel(null);
     });
@@ -80,7 +84,7 @@ export function useQuickSend({ button, options, haptic }: QuickSendProps): Quick
   const trigger: QuickSendProps['button'] = {
     ...button,
     ref: source,
-    'aria-expanded': !!panel,
+    'aria-expanded': !!panel || !!button['aria-expanded'],
     accessibilityActions: [
       ...(accessibilityActions ?? []).filter((item) => item.name !== 'longpress'),
       { name: 'longpress', label: options.label },
