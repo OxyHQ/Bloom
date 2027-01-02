@@ -23,15 +23,21 @@ import { ScrollView, Dimensions, Platform, Pressable, Share, Text, View } from '
 import { useTheme } from '../theme/use-theme';
 import type { Theme } from '../theme/types';
 import type { GalleryVideo, ZoomableMediaGalleryProps } from '../zoomable-media-gallery';
-import { hostNodes } from './support/rendered-style';
+import { hostNodes, resolvedStyle } from './support/rendered-style';
+import * as motion from '../hooks/use-prefers-reduced-motion';
 import { holdAnimations } from './support/held-animations';
 import { GestureDetector } from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
+import * as Reanimated from 'react-native-reanimated';
 import type { MockGesture } from '../../__mocks__/react-native-gesture-handler';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native'),
   Share: { share: jest.fn(), sharedAction: 'sharedAction' },
+  UIManager: {
+    getViewManagerConfig: (name: string) => (name === 'BloomPredictiveOverlayBack' ? {} : null),
+  },
+  requireNativeComponent: (name: string) => name,
 }));
 
 const BackdropComponent = (
@@ -67,6 +73,173 @@ function renderGallery(props: ZoomableMediaGalleryProps = {}, mode: 'light' | 'd
     updateProps: (nextProps: ZoomableMediaGalleryProps) => utils.rerender(tree(nextProps)),
   };
 }
+
+describe('gallery predictive Back', () => {
+  const originalPlatform = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    jest.useFakeTimers();
+    jest.spyOn(motion, 'usePrefersReducedMotion').mockReturnValue(false);
+  });
+  afterEach(() => {
+    Platform.OS = originalPlatform;
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  function gallery(props: ZoomableMediaGalleryProps) {
+    const api = renderGallery(props);
+    const pager = () => api.UNSAFE_getByType(ScrollView);
+    const back = (phase: 'start' | 'progress' | 'cancel' | 'commit', progress = 0) => {
+      const hosts = hostNodes(api.toJSON()).filter(
+        (node) => node.type === 'BloomPredictiveOverlayBack',
+      );
+      expect(hosts).toHaveLength(1);
+      expect(hosts[0]?.props.ownsBack).toBe(true);
+      const dispatch = hosts[0]?.props.onBloomOverlayBack;
+      if (typeof dispatch !== 'function') throw new Error('Missing predictive Back handler');
+      act(() => dispatch({ phase, progress, edge: 'left' }));
+      // The Jest Reanimated mapper reads the shared values only on a render.
+      api.updateProps(props);
+    };
+    const frame = (scale: number, dim: number) => {
+      const style = resolvedStyle(pager().parent?.props.style);
+      expect(style.transform).toContainEqual({ scale: expect.closeTo(scale) });
+      expect(api.UNSAFE_getByType(BackdropComponent).props.progress.value).toBeCloseTo(dim);
+    };
+    return { api, pager, back, frame };
+  }
+
+  it('returns to the same zoom and thumbnail after cancellation, then allows paging', () => {
+    const hidden = { value: -1 } as SharedValue<number>;
+    const onOpenChange = jest.fn();
+    const measureThumb = jest.fn(async () => null);
+    const { api, pager, back, frame } = gallery({
+      hiddenThumbIndex: hidden,
+      onOpenChange,
+      measureThumb,
+    });
+    act(() => api.ref.current?.open(IMAGES, 0));
+    const doubleTap = () => {
+      const gesture = api.UNSAFE_getAllByType(GestureDetector)[1]?.props.gesture as
+        | MockGesture
+        | undefined;
+      const tap = gesture?.__members[0]?.__members[0]?.__handlers.onEnd;
+      if (!tap) throw new Error('Missing zoom gesture');
+      act(() => tap({ x: 40, y: 45 } as never));
+    };
+    doubleTap();
+    expect(pager().props.scrollEnabled).toBe(false);
+    back('start');
+    back('progress', 0.5);
+    frame(0.9, 0.8);
+    back('progress', 1);
+    frame(0.8, 0.6);
+    back('cancel');
+    frame(1, 1);
+    expect(hidden.value).toBe(0);
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+    expect(measureThumb).not.toHaveBeenCalled();
+    expect(pager().props.scrollEnabled).toBe(false);
+    doubleTap();
+    expect(pager().props.scrollEnabled).toBe(true);
+    fireEvent(pager(), 'momentumScrollEnd', {
+      nativeEvent: { contentOffset: { x: Dimensions.get('window').width, y: 0 } },
+    });
+    expect(hidden.value).toBe(1);
+    expect(api.getByText('Second')).toBeTruthy();
+  });
+
+  it('takes over an interrupted cancellation without jumping to full size', () => {
+    const { api, back, frame } = gallery({});
+    act(() => api.ref.current?.open(IMAGES, 0));
+    back('start', 1);
+    const spring = jest.spyOn(Reanimated, 'withSpring').mockReturnValueOnce(0.86);
+    back('cancel');
+    expect(spring).toHaveBeenCalledWith(1, expect.objectContaining({ overshootClamping: true }));
+    frame(0.86, 0.72);
+    back('start');
+    frame(0.86, 0.72);
+    back('progress', 0.5);
+    frame(0.83, 0.66);
+    back('cancel');
+    frame(1, 1);
+  });
+
+  it('keeps one live video until the committed flight lands and reopens at full scale', async () => {
+    const flights = holdAnimations();
+    try {
+      const player = { playing: true, play: jest.fn(), pause: jest.fn() };
+      const video: GalleryVideo = { kind: 'video', id: 'video', player, aspectRatio: 1 };
+      const onOpenChange = jest.fn();
+      const measureThumb = jest.fn(async () => ({ x: 0, y: 0, width: 72, height: 72 }));
+      const { api, pager, back, frame } = gallery({ onOpenChange, measureThumb });
+      act(() => api.ref.current?.open([...IMAGES, video], 0));
+      act(() => flights.land());
+      const { width } = Dimensions.get('window');
+      fireEvent(pager(), 'momentumScrollEnd', {
+        nativeEvent: { contentOffset: { x: 2 * width, y: 0 } },
+      });
+      const view = () => api.UNSAFE_getByProps({ player, nativeControls: false });
+      const first = view();
+      back('start', 0.6);
+      frame(0.88, 0.76);
+      expect(view()).toBe(first);
+      expect(measureThumb).not.toHaveBeenCalled();
+      back('commit');
+      back('commit');
+      expect(measureThumb.mock.calls).toEqual([[2]]);
+      await act(async () => {});
+      expect(view()).toBe(first);
+      expect(player.pause).not.toHaveBeenCalled();
+      expect(onOpenChange.mock.calls).toEqual([[true]]);
+      expect(flights.held()).toBeGreaterThan(0);
+      act(() => flights.land());
+      expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+      act(() => api.ref.current?.open(IMAGES, 0));
+      act(() => flights.land());
+      frame(1, 1);
+    } finally {
+      flights.restore();
+    }
+  });
+
+  it('only fades the backdrop with reduced motion', () => {
+    jest.mocked(motion.usePrefersReducedMotion).mockReturnValue(true);
+    const { api, back, frame } = gallery({ appearance: 'adaptive' });
+    act(() => api.ref.current?.open(IMAGES, 0));
+    back('start', 0.5);
+    frame(1, 0.8);
+    back('cancel');
+    frame(1, 1);
+  });
+
+  it('can commit before the first picture without letting late paint start another flight', () => {
+    const hidden = { value: -1 } as SharedValue<number>;
+    const onOpenChange = jest.fn();
+    const { api, back } = gallery({ hiddenThumbIndex: hidden, onOpenChange });
+    const open = () =>
+      api.ref.current?.open([{ uri: 'full.jpg', previewUri: 'thumbnail.jpg', aspectRatio: 1 }], 0);
+    act(open);
+    const preview = () => {
+      const paint = hostNodes(api.toJSON()).find(
+        (node) =>
+          node.type === 'ExpoImage' &&
+          (node.props.source as { uri: string }).uri === 'thumbnail.jpg',
+      )?.props.onDisplay;
+      if (typeof paint !== 'function') throw new Error('Missing preview');
+      return () => paint();
+    };
+    const latePaint = preview();
+    back('commit');
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    act(open);
+    act(latePaint);
+    expect(hidden.value).toBe(-1);
+    act(preview());
+    expect(hidden.value).toBe(0);
+  });
+});
 
 describe('ZoomableMediaGallery', () => {
   it('omits sharing throughout an adaptive gallery without any share targets', () => {

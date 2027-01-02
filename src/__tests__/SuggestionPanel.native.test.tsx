@@ -1,6 +1,15 @@
 import React from 'react';
-import { Keyboard, Text, type View, type KeyboardEvent as NativeKeyboardEvent } from 'react-native';
+import {
+  BackHandler,
+  Keyboard,
+  Platform,
+  Text,
+  type View,
+  type KeyboardEvent as NativeKeyboardEvent,
+} from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { SuggestionList } from '../chat-composer/SuggestionList';
+import { hasBackOwner } from '../overlay/back-ownership';
 import { SuggestionPanel } from '../chat-composer/SuggestionPanel';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { hostNodes, resolvedStyle } from './support/rendered-style';
@@ -64,4 +73,59 @@ it('uses the same placement resolver without a modal or keyboard-blurring backdr
   act(() => listeners.get('keyboardDidHide')?.(keyboardEvent));
   expect(close).toHaveBeenCalledWith(false);
   listener.mockRestore();
+});
+
+it('releases Android Back after dismissing an anchored list without a change handler', () => {
+  const previous = Platform.OS;
+  Platform.OS = 'android';
+  const remove = jest.fn();
+  const back = jest.spyOn(BackHandler, 'addEventListener').mockReturnValue({ remove });
+  const keyboard = jest.spyOn(Keyboard, 'addListener').mockReturnValue({ remove: jest.fn() });
+  const choose = jest.fn();
+  const list = (open: boolean, onOpenChange?: (next: boolean) => void) => (
+    <SuggestionList
+      kind="command"
+      suggestions={[{ id: 'heading', label: 'Heading' }]}
+      anchor={{
+        contextRef: { current: null },
+        getRect: () => ({ top: 180, bottom: 200, left: 10, right: 10 }),
+      }}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSelectSuggestion={choose}
+      testID="panel"
+    />
+  );
+  const pressBack = () =>
+    act(() => {
+      const calls = back.mock.calls;
+      const handler = calls[calls.length - 1]?.[1];
+      expect(handler?.({ type: 'hardwareBackPress', timeStamp: Date.now() })).toBe(true);
+    });
+  try {
+    const tree = render(list(true), { wrapper });
+    expect(tree.getByTestId('panel')).toBeTruthy();
+    expect(hasBackOwner()).toBe(true);
+    pressBack();
+    expect(tree.queryByTestId('panel')).toBeNull();
+    expect(hasBackOwner()).toBe(false);
+    expect(remove).toHaveBeenCalledTimes(1);
+    tree.rerender(list(true));
+    expect(tree.queryByTestId('panel')).toBeNull();
+    tree.rerender(list(false));
+    tree.rerender(list(true));
+    expect(tree.getByTestId('panel')).toBeTruthy();
+    const close = jest.fn();
+    tree.rerender(list(true, close));
+    pressBack();
+    expect(close.mock.calls).toEqual([[false]]);
+    expect(tree.getByTestId('panel')).toBeTruthy();
+    tree.rerender(list(false, close));
+    expect(hasBackOwner()).toBe(false);
+    expect(choose).not.toHaveBeenCalled();
+  } finally {
+    back.mockRestore();
+    keyboard.mockRestore();
+    Platform.OS = previous;
+  }
 });

@@ -1,6 +1,10 @@
 import { IS_WEB } from '../styles/platform';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { WindowSafeAreaInsetsContext, NO_CONSUMED_SAFE_AREA } from '../layout/safe-area-ownership';
+import {
+  WindowSafeAreaInsetsContext,
+  SafeAreaConsumedContext,
+  NO_CONSUMED_SAFE_AREA,
+} from '../layout/safe-area-ownership';
 import { Portal } from '../portal';
 import { HeaderActions } from '../page-header/HeaderActions';
 import {
@@ -43,7 +47,6 @@ import Animated, {
   type AnimatedStyle,
   cancelAnimation,
   Easing,
-  FadeOut,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -53,11 +56,14 @@ import Animated, {
 import { BottomSheet, type BottomSheetRef } from '../bottom-sheet';
 import type { DismissAttemptReason } from '../bottom-sheet/types';
 import { ScrollArea } from '../layout/ScrollArea';
+import { SurfacePageBackEnabled } from '../overlay/context';
+import { SurfaceBackPage } from '../overlay/SurfaceBackPage';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
-import { Context } from './context';
+import { Context, RetainedFullscreenExit } from './context';
 import { DESKTOP_ALERT_WIDTH, DialogBody, hasChildren } from './DialogContent';
 import { useDesktopPlatform } from '../platform-surface/use-desktop-platform';
 import { DialogBottomSheet } from './DialogBottomSheet';
@@ -146,7 +152,7 @@ export function Dialog({ placement, frame, children, header, onDismissed, ...pro
         typography={frame?.typography}
         ColorScope={BloomColorScope}
       >
-        <DialogBottomSheet {...rest} />
+        <DialogBottomSheet {...rest} BackPage={SurfaceBackPage} />
       </DialogFrameProvider>
     );
   }
@@ -366,7 +372,7 @@ function CenteredOrSideDialog({
   // or a swipe whatever the prop said. `close()` and the header's close button
   // dismiss by ref, which the veto does not see. Back first takes the header's
   // back when it shows one.
-  const onDismissAttempt = useDismissAttempt(
+  const { onDismissAttempt, previewBackDismissal, backStep } = useDismissAttempt(
     dismissOnBackdrop,
     dismissOnBack,
     header,
@@ -418,18 +424,29 @@ function CenteredOrSideDialog({
   // collapsing title over its own scroll content. The large title + screen body
   // scroll under the bar, feeding the shared collapse controller. `contentPadding`
   // is dropped (the large title + screens own their padding).
+  const page = header ? (
+    <SurfaceBackPage
+      {...backStep}
+      style={
+        !scrollableResolved || (isSide && presentation !== 'fullscreen')
+          ? { flex: 1, minHeight: 0 }
+          : undefined
+      }
+    >
+      {bodyNode}
+    </SurfaceBackPage>
+  ) : (
+    bodyNode
+  );
   const headerBody = header ? (
-    scrollableResolved ? (
-      <>
+    <>
+      {scrollableResolved ? (
         <DialogLargeTitle controller={headerController} header={header} />
-        <DialogHeaderProvider controller={headerController}>{bodyNode}</DialogHeaderProvider>
-      </>
-    ) : (
-      <>
+      ) : (
         <DialogNavBarSpacer controller={headerController} header={header} />
-        <DialogHeaderProvider controller={headerController}>{bodyNode}</DialogHeaderProvider>
-      </>
-    )
+      )}
+      <DialogHeaderProvider controller={headerController}>{page}</DialogHeaderProvider>
+    </>
   ) : null;
 
   if (isSide) {
@@ -451,6 +468,7 @@ function CenteredOrSideDialog({
           inset={inset}
           dismissOnBackdrop={dismissOnBackdrop}
           onDismissAttempt={onDismissAttempt}
+          previewBackDismissal={previewBackDismissal}
           contentPadding={contentPadding}
           testID={testID}
           label={label}
@@ -465,7 +483,7 @@ function CenteredOrSideDialog({
           containerStyle={containerStyle}
           style={style}
         >
-          {bodyNode}
+          {page}
         </SideSheet>
       </Context.Provider>
     );
@@ -519,6 +537,7 @@ function CenteredOrSideDialog({
         open={isControlled ? controlledOpen : startOpen}
         onDismiss={handleDismiss}
         onDismissAttempt={onDismissAttempt}
+        previewBackDismissal={previewBackDismissal}
         maxWidth={maxWidth}
         maxHeightRatio={maxHeightRatio}
         scrollable={scrollableResolved}
@@ -561,6 +580,7 @@ function CenteredOrSideDialog({
       open={isControlled ? controlledOpen : startOpen}
       onDismiss={handleDismiss}
       onDismissAttempt={onDismissAttempt}
+      previewBackDismissal={previewBackDismissal}
       enablePanDownToClose
       detached
       // Nav-header mode hides the drag handle (the nav bar sits at the very top)
@@ -615,6 +635,7 @@ function SideSheet({
   inset,
   dismissOnBackdrop,
   onDismissAttempt,
+  previewBackDismissal,
   contentPadding,
   testID,
   label,
@@ -644,6 +665,7 @@ function SideSheet({
   minSideGutter?: number;
   inset?: DialogInset;
   dismissOnBackdrop: boolean;
+  previewBackDismissal: boolean;
   onDismissAttempt: (reason: DismissAttemptReason) => boolean;
   contentPadding: number;
   testID?: string;
@@ -677,17 +699,29 @@ function SideSheet({
   // the window resizes.
   const { width: viewportWidth } = useWindowSizeWhile(open || mounted);
   const progress = useSharedValue(open ? 1 : 0);
+  const customScale = useSharedValue(1);
 
   const fullscreen = presentation === 'fullscreen';
+  const retainingExit = useContext(RetainedFullscreenExit) && fullscreen;
   // When an open fullscreen panel unmounts with its presenter, the new
   // inline view can still be acquiring a native surface. Retain only the
   // outgoing pixels. An ordinary close already drives its own progress.
   const fullscreenExit = useMemo(() => {
     if (Platform.OS !== 'android' || !fullscreen || !open || motion.duration === 0) return;
-    return motion.duration === undefined
-      ? FadeOut.duration(MOTION.dismiss.duration)
-      : FadeOut.duration(motion.duration).easing(motion.easing);
-  }, [fullscreen, open, motion.duration, motion.easing]);
+    const timing =
+      motion.duration === undefined
+        ? { duration: MOTION.dismiss.duration }
+        : { duration: motion.duration, easing: motion.easing };
+    return () => {
+      'worklet';
+      // FadeOut defaults to fully opaque. Continue from the live preview
+      // instead of flashing the released picture back to full brightness.
+      return {
+        initialValues: { opacity: progress.value },
+        animations: { opacity: withTiming(0, timing) },
+      };
+    };
+  }, [fullscreen, open, motion.duration, motion.easing, progress]);
   const insetTop = fullscreen ? 0 : (inset?.top ?? 0);
   const insetBottom = fullscreen ? 0 : (inset?.bottom ?? 0);
   const insetLeft = fullscreen ? 0 : (inset?.left ?? 0);
@@ -724,6 +758,9 @@ function SideSheet({
 
   useEffect(() => {
     cancelAnimation(progress);
+    // A controlled close can retain the picture while its viewport rotates.
+    // Hold the release position until handoff, or resume on a real reopen.
+    if (retainingExit) return;
     const timing = {
       ...MOTION_RECIPES[open ? 'present' : 'dismiss'],
       duration:
@@ -732,6 +769,7 @@ function SideSheet({
     };
     if (open) {
       setMounted(true);
+      customScale.value = 1;
       progress.value = withTiming(1, timing);
       return;
     }
@@ -741,8 +779,10 @@ function SideSheet({
     });
   }, [
     open,
+    retainingExit,
     mounted,
     progress,
+    customScale,
     finishClose,
     presentation,
     exitDuration,
@@ -755,7 +795,9 @@ function SideSheet({
     if (onDismissAttempt('backdrop')) onHeaderDismiss();
   }, [onDismissAttempt, onHeaderDismiss]);
   const handleBackRequest = useCallback(() => {
-    if (onDismissAttempt('back')) onHeaderDismiss();
+    if (!onDismissAttempt('back')) return false;
+    onHeaderDismiss();
+    return true;
   }, [onDismissAttempt, onHeaderDismiss]);
 
   const hiddenSign = edge === 'left' ? -1 : 1;
@@ -766,10 +808,11 @@ function SideSheet({
         opacity: presentation === 'custom' ? 1 : progress.value,
         transform: [
           { translateX: presentation === 'custom' ? 0 : hidden * travel.value * hiddenSign },
+          { scale: presentation === 'custom' ? customScale.value : 1 },
         ],
       };
     },
-    IS_WEB ? [hiddenSign, progress, travel, presentation] : undefined,
+    IS_WEB ? [hiddenSign, progress, travel, presentation, customScale] : undefined,
   );
 
   const measurePanel = useCallback(
@@ -804,6 +847,25 @@ function SideSheet({
   const { paintFill, publishedFill: surfaceFill } = material;
   if (!mounted) return null;
 
+  // Paint to the edge. Only inset the panel's contents, including its
+  // absolutely positioned header and fixed footer. A flush body without
+  // Dialog chrome (e.g. the fullscreen player) manages its own safe area.
+  const ownsSafeArea =
+    presentation !== 'custom' && (header != null || (!fullscreen && contentPadding > 0));
+  // At the far edge, both the gutter and any spare width already clear
+  // the cutout. Explicit offsets can also clear part or all of an inset.
+  const farGap = Math.max(0, viewportWidth - sideWidth - anchorInset);
+  const left = Math.max(0, windowInsets.left - (edge === 'left' ? anchorInset : farGap));
+  const right = Math.max(0, windowInsets.right - (edge === 'right' ? anchorInset : farGap));
+  const safePadding = ownsSafeArea
+    ? {
+        paddingTop: Math.max(0, windowInsets.top - insetTop),
+        paddingBottom: Math.max(0, windowInsets.bottom - insetBottom),
+        paddingInlineStart: rtl ? right : left,
+        paddingInlineEnd: rtl ? left : right,
+      }
+    : undefined;
+
   // The drawer uses the PAGE token as its tint and nominal surface for its
   // content: anything inside it that has to be opaque in "the colour I am on"
   // gets the drawer's, not that of whatever surface it was opened from. The
@@ -828,6 +890,13 @@ function SideSheet({
           onRequestClose={handleBackRequest}
           modal
         >
+          <SurfaceBackGesture
+            kind={presentation === 'custom' ? 'custom' : 'side'}
+            open={open && !retainingExit}
+            enabled={previewBackDismissal && motion.duration !== 0}
+            onRequestClose={handleBackRequest}
+            position={presentation === 'custom' ? customScale : progress}
+          />
           <Backdrop
             {...backdrop}
             testID={testID ? `${testID}-backdrop` : DIALOG_SHEET_BACKDROP_TESTID}
@@ -858,6 +927,7 @@ function SideSheet({
               presentation === 'custom' ? { position: 'absolute' } : sideStyles.panel,
               { backgroundColor: 'transparent', pointerEvents: 'auto', ...material.vars },
               panelGeometry,
+              safePadding,
               panelAnimatedStyle,
               panelStyle,
               style,
@@ -873,41 +943,49 @@ function SideSheet({
                 radius={panelRadius}
               />
             )}
-            <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
-              {header ? (
-                // Nav-header mode on a side drawer: a static titled bar (the drawer body
-                // has no Dialog scroll offset to drive a collapse) over content inset
-                // below the bar.
-                <View
-                  style={{ flex: 1, minHeight: 0, borderRadius: panelRadius, overflow: 'hidden' }}
-                >
-                  <DialogNavHeader
-                    Actions={HeaderActions}
-                    controller={headerController}
-                    header={header}
-                    onDismiss={onHeaderDismiss}
-                    collapse={false}
-                  />
-                  <DialogNavBarSpacer controller={headerController} header={header} />
-                  <DialogHeaderProvider controller={headerController}>
+            <SafeAreaConsumedContext.Provider
+              value={ownsSafeArea ? windowInsets : NO_CONSUMED_SAFE_AREA}
+            >
+              <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
+                {header ? (
+                  // Nav-header mode on a side drawer: a static titled bar (the drawer body
+                  // has no Dialog scroll offset to drive a collapse) over content inset
+                  // below the bar.
+                  <View
+                    style={{ flex: 1, minHeight: 0, borderRadius: panelRadius, overflow: 'hidden' }}
+                  >
+                    <DialogNavHeader
+                      Actions={HeaderActions}
+                      controller={headerController}
+                      header={header}
+                      onDismiss={onHeaderDismiss}
+                      collapse={false}
+                    />
+                    <DialogNavBarSpacer controller={headerController} header={header} />
+                    <SurfacePageBackEnabled.Provider
+                      value={open && !retainingExit && motion.duration !== 0}
+                    >
+                      <DialogHeaderProvider controller={headerController}>
+                        {surfaceChildren}
+                      </DialogHeaderProvider>
+                    </SurfacePageBackEnabled.Provider>
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      padding: contentPadding,
+                      flex: presentation === 'custom' || fullscreen || !scrollable ? 1 : undefined,
+                      minHeight: 0,
+                      borderRadius: panelRadius,
+                      overflow: presentation === 'custom' ? 'visible' : 'hidden',
+                    }}
+                  >
                     {surfaceChildren}
-                  </DialogHeaderProvider>
-                </View>
-              ) : (
-                <View
-                  style={{
-                    padding: contentPadding,
-                    flex: presentation === 'custom' || fullscreen || !scrollable ? 1 : undefined,
-                    minHeight: 0,
-                    borderRadius: panelRadius,
-                    overflow: presentation === 'custom' ? 'visible' : 'hidden',
-                  }}
-                >
-                  {surfaceChildren}
-                </View>
-              )}
-              {footer != null && <View style={{ flexShrink: 0 }}>{footer}</View>}
-            </SurfaceLevelProvider>
+                  </View>
+                )}
+                {footer != null && <View style={{ flexShrink: 0 }}>{footer}</View>}
+              </SurfaceLevelProvider>
+            </SafeAreaConsumedContext.Provider>
           </AnimatedView>
         </OverlayRoot>
       </SafeAreaInsetsContext.Provider>

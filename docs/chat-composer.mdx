@@ -353,6 +353,11 @@ editing region: pointer presses within it are not outside dismissals; moving
 focus to another region closes the web list without restoring focus. The caller
 still owns query matching, keyboard commands, IME handling and permission checks.
 
+Without `onOpenChange`, the anchored list closes itself on dismissal and stays
+closed when results refresh. Toggle `open` off and on or mount the list again
+to reopen it. Pass both `open` and `onOpenChange` to let the editor decide when
+to close and reopen it.
+
 Give the field `aria-controls={listboxId}` and, only while an enabled option is
 active, `aria-activedescendant={suggestionOptionId(listboxId, item.id)}`. Option
 IDs remain stable when filtering changes their indices. Groups are contiguous

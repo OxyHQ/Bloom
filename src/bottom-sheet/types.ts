@@ -1,3 +1,4 @@
+import type { SurfaceBackGestureProps } from '../overlay/SurfaceBackGesture';
 import type { BackdropAppearance } from '../overlay/types';
 import type { SurfaceTransition } from '../motion/types';
 import type React from 'react';
@@ -72,6 +73,9 @@ export interface BottomSheetProps {
    * An imperative `dismiss()` bypasses it.
    */
   onDismissAttempt?: (reason: DismissAttemptReason) => boolean;
+  /** Android may preview a close before release. A guard can handle Back in place,
+   * so guarded sheets opt in only while Back is known to dismiss the sheet. */
+  previewBackDismissal?: boolean;
   detached?: boolean; // If true, shows with margins and rounded corners. If false, full width with rounded top only.
   /**
    * Whether to render the built-in (non-interactive) drag handle bar at the top
@@ -197,5 +201,6 @@ export interface BottomSheetShellProps {
  * bundle on web.
  */
 export interface BottomSheetBaseProps extends BottomSheetProps {
+  BackGesture?: React.ComponentType<SurfaceBackGestureProps>;
   Shell: React.ComponentType<BottomSheetShellProps>;
 }

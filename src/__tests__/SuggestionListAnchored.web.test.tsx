@@ -264,4 +264,11 @@ it('announces loading and empty answers without a selected option', () => {
   tick();
   expect(node('empty-list').getAttribute('aria-busy')).toBe('false');
   expect(node('empty-list').textContent).toContain('No contacts');
+  act(() => {
+    document.body.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, clientX: 900, clientY: 20 }),
+    );
+  });
+  tick();
+  expect(node('empty-list')).toBeNull();
 });

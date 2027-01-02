@@ -1,5 +1,6 @@
 import {
   type ComponentRef,
+  type ReactNode,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -8,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { AppState, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Avatar } from '../avatar/Avatar';
 import { pushFloatingEscape } from '../floating/escape-stack';
@@ -20,6 +21,8 @@ import { rovingMove, rovingTarget } from '../hooks/roving-focus';
 import { OxyDotsHorizontal } from '../icons/oxy/OxyDotsHorizontal';
 import { NO_CONSUMED_SAFE_AREA, WindowSafeAreaInsetsContext } from '../layout/safe-area-ownership';
 import { Backdrop, OverlayRoot } from '../overlay/Overlay';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
+import { isPredictiveOverlayBackAvailable } from '../overlay/use-predictive-overlay-back';
 import { Portal } from '../portal';
 import { Circle } from '../skeleton/Skeleton';
 import { IS_WEB } from '../styles/platform';
@@ -85,15 +88,55 @@ export function QuickSendTray({ hold }: { hold: QuickHold }) {
     anchor.safe,
     anchor.rtl,
   );
+  const recipients = <Recipients hold={hold} people={people} anchor={anchor} rtl={anchor.rtl} />;
   return (
     <Portal>
       <OverlayRoot onRequestClose={hold.dismiss} modal>
-        <Backdrop dimOpacity={0.2} blurIntensity={0} onPress={hold.dismiss} />
-        <View style={[styles.panel, placement]}>
-          <Recipients hold={hold} people={people} anchor={anchor} rtl={anchor.rtl} />
-        </View>
+        {isPredictiveOverlayBackAvailable() ? (
+          <TrayPreview dismiss={hold.dismiss} placement={placement}>
+            {recipients}
+          </TrayPreview>
+        ) : (
+          <>
+            <Backdrop dimOpacity={0.2} blurIntensity={0} onPress={hold.dismiss} />
+            <View style={[styles.panel, placement]}>{recipients}</View>
+          </>
+        )}
       </OverlayRoot>
     </Portal>
+  );
+}
+
+function TrayPreview({
+  dismiss,
+  placement,
+  children,
+}: {
+  dismiss: () => void;
+  placement: ReturnType<typeof recipientLayout>;
+  children: ReactNode;
+}) {
+  const position = useSharedValue(1);
+  const reduced = usePrefersReducedMotion();
+  const motion = useAnimatedStyle(
+    () => ({ transform: [{ scale: reduced ? 1 : position.value }] }),
+    IS_WEB ? [position, reduced] : undefined,
+  );
+  return (
+    <>
+      <SurfaceBackGesture
+        kind="custom"
+        open
+        enabled
+        position={position}
+        onRequestClose={() => {
+          dismiss();
+          return true;
+        }}
+      />
+      <Backdrop dimOpacity={0.2} blurIntensity={0} progress={position} onPress={dismiss} />
+      <Animated.View style={[styles.panel, placement, motion]}>{children}</Animated.View>
+    </>
   );
 }
 
