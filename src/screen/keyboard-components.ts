@@ -1,11 +1,19 @@
 import type { ComponentRef, ComponentType, RefAttributes } from 'react';
-import type { ScrollView, ScrollViewProps, ViewProps } from 'react-native';
+import type { LayoutRectangle, ScrollView, ScrollViewProps, View, ViewProps } from 'react-native';
 
 export interface ScreenKeyboardComponents {
   /** The controller's window coordinate space, including its native resize events. */
   useWindowDimensions?: () => { width: number; height: number };
+  /** Present on controllers with native screen-position support. */
+  KeyboardControllerNative?: { viewPositionInWindow?: (tag: number) => Promise<LayoutRectangle> };
   KeyboardAvoidingView: ComponentType<
-    ViewProps & { enabled?: boolean; automaticOffset: boolean; behavior: 'padding' }
+    ViewProps &
+      RefAttributes<ComponentRef<typeof View>> & {
+        enabled?: boolean;
+        automaticOffset: boolean;
+        keyboardVerticalOffset?: number;
+        behavior: 'padding';
+      }
   >;
   KeyboardAwareScrollView: ComponentType<
     ScrollViewProps &
