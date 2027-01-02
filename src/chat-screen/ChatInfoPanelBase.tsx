@@ -95,13 +95,15 @@ export function createChatInfoPanel({
     const Icon = action.icon;
     const negative = action.tone === 'negative';
     // One named control and a visual caption. Keep every icon on the same
-    // baseline even when a translation wraps to a second line.
+    // baseline even when a translation wraps to a second line. Set alignment
+    // on the button too, since a native lens host defaults to flex-start.
     return (
       <View style={{ minWidth: 56, flex: 1, alignItems: 'center', gap: 4 }}>
         <Button
           iconOnly
           icon={<Icon width={24} height={24} fill={negative ? paint.destructive : paint.text} />}
           size={52}
+          style={{ alignSelf: 'center' }}
           tone={negative ? 'danger' : 'neutral'}
           appearance="subtle"
           accessibilityLabel={action.accessibilityLabel ?? action.label}
