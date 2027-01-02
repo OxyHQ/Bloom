@@ -621,8 +621,9 @@ export function createSettings(
                 />
                 <CompactPageFocus
                   panelRef={panelRef}
-                  active={wanted && isCompact}
-                  page={compactPageOpen ? navigation.currentPage : undefined}
+                  active={wanted}
+                  pane={compactPageOpen ? 'page' : isCompact ? 'list' : 'rail'}
+                  page={navigation.currentPage}
                 />
               </>
             ) : null}

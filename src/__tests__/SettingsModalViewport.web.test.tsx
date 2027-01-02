@@ -14,6 +14,7 @@ jest.mock('../styles/pointer', () => ({
 }));
 
 import type { DialogControlProps, DialogControlRefProps } from '../dialog/types';
+import { pushFloatingEscape } from '../floating/escape-stack';
 import { RiSettings6Line } from '../icons/remix/RiSettings6Line';
 import { resetOverlayStack } from '../overlay/stack';
 import { SettingsModal } from '../settings-modal/SettingsModal.web';
@@ -119,10 +120,40 @@ it('hands focus to Back and then back to the row that opened the compact page', 
   expect(document.activeElement).toBe(element('dialog-nav-about'));
 });
 
+it('keeps the keyboard in the dialog when the rail replaces a compact pane', () => {
+  fixture(390, true);
+  choose('dialog-nav-about');
+  fixture(1080, true);
+  expect(document.activeElement).toBe(element('dialog-nav-about'));
+  fixture(390, true);
+  expect(document.activeElement).toBe(element('dialog-header-back'));
+
+  choose('dialog-header-back');
+  fixture(1080, true);
+  expect(document.activeElement).toBe(element('dialog-nav-about'));
+  fixture(390, true);
+  expect(document.activeElement).toBe(element('dialog-nav-about'));
+});
+
 it('leaves a page’s own initial focus alone', () => {
-  fixture(390, true, <input ref={(field) => field?.focus()} data-testid="editor" />);
+  const editor = <input ref={(field) => field?.focus()} data-testid="editor" />;
+  fixture(390, true, editor);
   choose('dialog-nav-about');
   expect(document.activeElement).toBe(element('editor'));
+  fixture(1080, true, editor);
+  expect(document.activeElement).toBe(element('editor'));
+});
+
+it('lets a floating surface claim focus during a layout change', () => {
+  fixture(390, true);
+  choose('dialog-nav-about');
+  const release = pushFloatingEscape(jest.fn());
+  try {
+    fixture(1080, true);
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    release();
+  }
 });
 
 it('mirrors the row chevrons and logical rail insets on an RTL page', () => {
