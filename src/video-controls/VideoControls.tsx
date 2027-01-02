@@ -186,11 +186,19 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const time = Number.isFinite(props.currentTime) ? Math.max(0, props.currentTime) : 0;
   const shown = drag ?? time;
   const compact = width < COMPACT_WIDTH;
-  const clockWidth = duration >= 3600 ? 384 : touch ? 312 : 288;
+  // Four controls, one group divider, three 6pt gaps and two 12pt margins.
+  // Shrink only the gaps in a small dock. A single h:mm:ss clock needs
+  // another 69pt with its own padding and gap.
+  const toolbarWidth = 4 * controlSize + 1 + 3 * 6 + 2 * 12;
+  const snug = width > 0 && width < toolbarWidth;
+  const hours = duration >= 3600 || shown >= 3600;
+  const elapsedWidth = hours ? toolbarWidth + 69 : touch ? 282 : 236;
+  const clockWidth = hours ? 384 : touch ? 312 : 288;
   // Count the space above the toolbar (button, timeline, gap and bottom inset).
   // A pair of 16:9 posters, two text lines and the replay action need 248pt.
-  // In the shortest docks the two rows of controls fit without a timeline.
-  const endOnly = ended && drag === null && height > 0 && height < controlSize + 42 + 44;
+  // Layout can round a 16:9 dock up by half a pixel. Leave the timeline
+  // out at the boundary too, so the 44pt end action never clips.
+  const endOnly = ended && drag === null && height > 0 && height <= controlSize + 42 + 44;
   const toolbar = controlSize + (endOnly ? 12 : 42);
   const short = height - toolbar < 248;
   const sideInset = short && !props.fullscreen ? controlSize + 24 : 12;
@@ -445,7 +453,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   </View>
                   {props.actions}
                   <View
-                    style={[styles.foot, pointerEventsStyles['box-none']]}
+                    style={[styles.foot, snug && styles.snugFoot, pointerEventsStyles['box-none']]}
                     onPointerEnter={(e) => {
                       if (e.nativeEvent.pointerType === 'mouse') setOverToolbar(true);
                     }}
@@ -464,7 +472,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         onDragChange={setDrag}
                       />
                     )}
-                    <View style={[styles.row, pointerEventsStyles['box-none']]}>
+                    <View
+                      style={[styles.row, snug && styles.snugRow, pointerEventsStyles['box-none']]}
+                    >
                       <Button
                         material="lens"
                         tone="neutral"
@@ -506,7 +516,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                           />
                         </Surface>
                       )}
-                      {width >= (touch ? 282 : 236) && (
+                      {width >= elapsedWidth && (
                         <Surface
                           material="lens"
                           radius={controlSize / 2}
@@ -691,6 +701,8 @@ const styles = StyleSheet.create({
     opacity: 0.56,
   },
   foot: { position: 'absolute', start: 12, end: 12, bottom: 12, gap: 6 },
+  snugFoot: { start: 4, end: 4 },
+  snugRow: { gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   space: { flexGrow: 1 },
   fixed: { flexShrink: 0 },

@@ -9,6 +9,7 @@ import { fireEvent, render, act } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
 import { VideoControls, type VideoControlsProps } from '../video-controls';
 import { BloomImage } from '../image';
+import * as pointer from '../styles/pointer';
 import {
   barSegments,
   placeChapters,
@@ -119,6 +120,26 @@ function touchPlayer(changes: Partial<VideoControlsProps> = {}) {
     fireEvent.press(ui.getByTestId('player-picture'), { nativeEvent: { locationX: x }, timeStamp });
   return { ui, tap, update: (props: Partial<VideoControlsProps>) => ui.rerender(player(props)) };
 }
+
+it.each([
+  { touch: false, width: 236 },
+  { touch: true, width: 282 },
+])('reserves the hour digits before showing a clock at width $width', ({ touch, width }) => {
+  jest.spyOn(pointer, 'useTouchInput').mockReturnValue(touch);
+  const { ui, update } = touchPlayer({ onFullscreenChange: jest.fn() });
+  const resize = (width: number) =>
+    fireEvent(ui.getByTestId('player'), 'layout', {
+      nativeEvent: { layout: { width, height: 160 } },
+    });
+  resize(width);
+  expect(ui.getByText('0:10')).toBeTruthy();
+  update({ currentTime: 6923, duration: 7662, onFullscreenChange: jest.fn() });
+  expect(ui.queryByText('1:55:23')).toBeNull();
+  expect(ui.getByLabelText('Full screen')).toBeTruthy();
+  expect(ui.getByLabelText('Seek').props['aria-valuetext']).toContain('1:55:23');
+  resize(320);
+  expect(ui.getByText('1:55:23')).toBeTruthy();
+});
 
 it('lets a touch clear a paused frame without playing and keeps the controls up when shown again', () => {
   const { ui, tap } = touchPlayer();
@@ -244,7 +265,7 @@ it('reserves space for the end actions in a short dock, bringing seek back on re
   };
   const { ui, update } = touchPlayer(props);
   fireEvent(ui.getByTestId('player'), 'layout', {
-    nativeEvent: { layout: { width: 195, height: 110 } },
+    nativeEvent: { layout: { width: 231, height: 130 } },
   });
   expect(ui.queryByLabelText('Seek')).toBeNull();
   expect(ui.getByLabelText('Play now · Finale')).toBeTruthy();
