@@ -49,7 +49,8 @@ const gestureBuilder = (): MockGesture => {
     failOffsetY: config('failOffsetY'),
     failOffsetX: config('failOffsetX'),
     // Tap tolerances — the tab bar widens both so a drifting finger still taps.
-    maxDistance: () => builder,
+    maxDistance: config('maxDistance'),
+    minDuration: config('minDuration'),
     minDistance: config('minDistance'),
     activateAfterLongPress: config('activateAfterLongPress'),
     runOnJS: () => builder,
@@ -90,6 +91,7 @@ const compose =
 
 export const Gesture = {
   Pan: gestureBuilder,
+  LongPress: gestureBuilder,
   Tap: gestureBuilder,
   Pinch: gestureBuilder,
   Native: gestureBuilder,
