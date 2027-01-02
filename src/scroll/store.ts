@@ -67,6 +67,8 @@ export type ScrollRestorationSnapshot = Readonly<Record<string, number>>;
 export interface ScrollMeasurementSnapshot {
   columns: number;
   items: VirtualItem[];
+  /** A route can present different panel content under the same list key. */
+  panelKey?: string;
 }
 
 export class ScrollOffsetStore {
@@ -100,6 +102,8 @@ export class ScrollOffsetStore {
       this.activeMeasurements.delete(key);
       const measured = snapshot();
       if (measured.items.length) this.saveMeasurements(key, measured);
+      // The route may need the same snapshot after the panel handoff expires.
+      return measured;
     };
   }
 

@@ -54,7 +54,9 @@ If the active web panel replaces its navigator, pass the same `scrollRestoration
 to both `Screen` instances. Use the identity of the content, including the viewer
 and selected tab. Within that panel, Bloom transfers the reading position and
 the measured row sizes of a `VirtualList` with a matching `restorationKey`.
-The transfer ends on blur or a change of content. Ordinary routes can omit this prop.
+The transfer ends on blur or a change of content. Returning to a route can
+still use its in-memory row measurements with the saved offset when the panel
+and list keys match. Ordinary routes can omit this prop.
 
 `headerPlacement="overlay"` lets a profile hero or media page extend under its
 header, and `bottomBarPlacement="overlay"` lets a thread scroll under its reply

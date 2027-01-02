@@ -1013,26 +1013,51 @@ describe('VirtualList retained row geometry', () => {
       save.mockRestore();
     }
   });
-  it('restores offscreen row sizes before the first range after an actual route unmount', () => {
+  it.each(['ordinary', 'panel'])('restores row sizes after a %s route unmount', (mode) => {
+    const platform = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    const scrollRef = { current: null };
     const data = Array.from({ length: 60 }, (_, index) => ({
       id: String(index),
       height: heights[index % heights.length] ?? 140,
     }));
-    const adapter = { useScreenContentId: () => '/feed', useScreenFocusEffect: () => {} };
-    const ui = (shown: boolean, identity = 'viewer-a:home') => (
-      <ScrollRestorationProvider adapter={adapter}>
-        {shown && (
-          <VirtualList
-            restorationKey={identity}
-            data={data}
-            estimatedItemSize={400}
-            overscan={1}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <div data-height={item.height}>Restored {item.id}</div>}
-          />
-        )}
-      </ScrollRestorationProvider>
-    );
+    const ui = (shown: boolean, identity = 'viewer-a:home', panel = 'viewer-a') => {
+      const adapter = {
+        useScreenContentId: () => (shown ? '/feed' : '/detail'),
+        useScreenFocusEffect: () => {},
+      };
+      const list = shown && (
+        <VirtualList
+          restorationKey={identity}
+          data={data}
+          estimatedItemSize={400}
+          overscan={1}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <div data-height={item.height}>Restored {item.id}</div>}
+        />
+      );
+      return (
+        <ScrollRestorationProvider adapter={adapter}>
+          {mode === 'ordinary' ? (
+            list
+          ) : (
+            <BloomThemeProvider fonts={false}>
+              <ScreenHostContext.Provider value={{ active: true, kind: 'document', scrollRef }}>
+                {shown ? (
+                  <Screen key="feed" scroll="auto" scrollRestorationKey={panel}>
+                    {list}
+                  </Screen>
+                ) : (
+                  <Screen key="detail" scroll="auto">
+                    <div />
+                  </Screen>
+                )}
+              </ScreenHostContext.Provider>
+            </BloomThemeProvider>
+          )}
+        </ScrollRestorationProvider>
+      );
+    };
     jest.useFakeTimers();
     try {
       mount(ui(true));
@@ -1058,8 +1083,16 @@ describe('VirtualList retained row geometry', () => {
       ).not.toBe(transform);
       mount(ui(true));
       expect(container.querySelector(`[data-index="${index}"]`)).toHaveStyle({ transform });
+      if (mode === 'panel') {
+        mount(ui(false));
+        mount(ui(true, undefined, 'viewer-b'));
+        expect(
+          container.querySelector<HTMLDivElement>(`[data-index="${index}"]`)?.style.transform,
+        ).not.toBe(transform);
+      }
     } finally {
       jest.useRealTimers();
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
       Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
     }
   });

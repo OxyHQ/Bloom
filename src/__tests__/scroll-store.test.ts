@@ -160,6 +160,15 @@ describe('in-memory list measurement lifecycle', () => {
     columns: 1,
     items: [{ key: 'post-a', index: 0, start: 0, size: 140, end: 140, lane: 0 }],
   };
+  it('reuses the panel snapshot for history without measuring a second time', () => {
+    const store = new ScrollOffsetStore();
+    const measure = jest.fn(() => snapshot);
+    const release = store.registerMeasurements('panel', measure);
+    expect(release()).toBe(snapshot);
+    expect(store.readMeasurements('panel')).toBe(snapshot);
+    expect(release()).toBeUndefined();
+    expect(measure).toHaveBeenCalledTimes(1);
+  });
   it('isolates list identities and keeps measurements out of portable offsets', () => {
     const store = new ScrollOffsetStore();
     store.save('route\0viewer-a:feed', 120);
@@ -207,11 +216,11 @@ it('only reads an active layout on demand and ignores late cleanup from the prev
   expect(old).not.toHaveBeenCalled();
   expect(store.readMeasurements(key)?.columns).toBe(1);
   const leaveNext = store.registerMeasurements(key, next);
-  leaveOld();
+  expect(leaveOld()).toBeUndefined();
   expect(old).toHaveBeenCalledTimes(1);
   expect(store.readMeasurements(key)?.columns).toBe(2);
   store.clear();
-  leaveNext();
+  expect(leaveNext()).toBeUndefined();
   expect(next).toHaveBeenCalledTimes(1);
   expect(store.readMeasurements(key)).toBeUndefined();
 });
