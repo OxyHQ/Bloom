@@ -1196,6 +1196,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'un an plus tôt',
   earningsPeriod: 'Période de gains',
   changePeriod: 'Changer de période',
+  priceChart: 'Graphique des prix',
+  noPrices: 'Aucun historique des prix disponible',
   period: 'Période',
   total: 'total',
   average: 'moyenne',

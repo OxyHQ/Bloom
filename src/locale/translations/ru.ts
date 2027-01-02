@@ -1348,6 +1348,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'годом ранее',
   earningsPeriod: 'Период заработка',
   changePeriod: 'Изменить период',
+  priceChart: 'График цен',
+  noPrices: 'История цен недоступна',
   period: 'Период',
   total: 'всего',
   average: 'среднее',

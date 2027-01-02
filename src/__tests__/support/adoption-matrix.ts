@@ -345,6 +345,11 @@ export const CLASSIFICATION: Record<string, Record<string, Classification>> = {
         'The adjustable handle changes panel detents, not a form value; its name comes from the panel accessibilityLabel.',
     },
     'agent-chat': { verdict: 'does-not-apply', reason: BARE_INPUT },
+    'chart-cards': {
+      verdict: 'does-not-apply',
+      reason:
+        'The adjustable price chart lets a reader inspect existing observations. Its name comes from the chart and each reading announces a price and date.',
+    },
     'chat-composer': { verdict: 'does-not-apply', reason: BARE_INPUT },
     'chat-list': { verdict: 'does-not-apply', reason: BARE_INPUT },
     'chat-people': {

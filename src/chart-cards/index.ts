@@ -51,6 +51,8 @@ export type {
 } from './primitives';
 
 export { LineChartCard } from './LineChartCard';
+export { PriceChart } from './PriceChart';
+export type { PriceChartProps, PricePoint } from './types';
 export { ComboChartCard } from './ComboChartCard';
 export { EarningsChartCard } from './EarningsChartCard';
 export { MultiAxisPlot } from './primitives/MultiAxisPlot';

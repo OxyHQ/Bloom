@@ -1155,6 +1155,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'एक साल पहले',
   earningsPeriod: 'कमाई की अवधि',
   changePeriod: 'अवधि बदलें',
+  priceChart: 'कीमत का चार्ट',
+  noPrices: 'कीमतों का इतिहास उपलब्ध नहीं है',
   period: 'अवधि',
   total: 'कुल',
   average: 'औसत',

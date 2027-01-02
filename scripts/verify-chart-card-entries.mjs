@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = mkdtempSync(join(tmpdir(), 'bloom-chart-consumer-'));
 const consumer = join(scratch, 'consumer');
 const modules = join(consumer, 'node_modules');
-const names = ['bar-list', 'line', 'surface', 'header', 'stat-tiles'];
+const names = ['bar-list', 'line', 'price', 'surface', 'header', 'stat-tiles'];
 const run = (command, args, options = {}) =>
   execFileSync(command, args, {
     cwd: consumer,
@@ -41,6 +41,7 @@ try {
     join(consumer, 'probe.ts'),
     `import { BarListCard, type BarListCardProps, type BarListItem, type BarListTab } from '@oxy.so/bloom/chart-cards/bar-list';
 import { LineChartCard, type LineChartCardProps, type LinePoint, type LineRange, type LineChartShape } from '@oxy.so/bloom/chart-cards/line';
+import { PriceChart, type PriceChartProps, type PricePoint, type ChartRangeOption } from '@oxy.so/bloom/chart-cards/price';
 import { ChartCardSurface, type ChartCardSurfaceProps } from '@oxy.so/bloom/chart-cards/surface';
 import { ChartHeader, ChartHeadline, type ChartHeaderProps, type ChartHeadlineProps, type ChartDelta } from '@oxy.so/bloom/chart-cards/header';
 import { ChartStatTiles, type ChartStatTile, type ChartStatTilesProps } from '@oxy.so/bloom/chart-cards/stat-tiles';
@@ -49,11 +50,12 @@ type Assert<T extends true> = T;
 type NonAny<T> = 0 extends (1 & T) ? false : true;
 type Check = [Assert<NonAny<BarListCardProps>>, Assert<NonAny<BarListItem>>, Assert<NonAny<BarListTab>>,
   Assert<NonAny<LineChartCardProps>>, Assert<NonAny<LinePoint>>, Assert<NonAny<LineRange>>, Assert<NonAny<LineChartShape>>,
+  Assert<NonAny<PriceChartProps>>, Assert<NonAny<PricePoint>>, Assert<NonAny<ChartRangeOption>>,
   Assert<NonAny<ChartCardSurfaceProps>>, Assert<NonAny<ChartHeaderProps>>, Assert<NonAny<ChartHeadlineProps>>,
   Assert<NonAny<ChartDelta>>, Assert<NonAny<ChartStatTile>>, Assert<NonAny<ChartStatTilesProps>>];
-const components: [typeof all.BarListCard, typeof all.LineChartCard, typeof all.ChartCardSurface,
+const components: [typeof all.BarListCard, typeof all.LineChartCard, typeof all.PriceChart, typeof all.ChartCardSurface,
   typeof all.ChartHeader, typeof all.ChartHeadline, typeof all.ChartStatTiles] =
-  [BarListCard, LineChartCard, ChartCardSurface, ChartHeader, ChartHeadline, ChartStatTiles];
+  [BarListCard, LineChartCard, PriceChart, ChartCardSurface, ChartHeader, ChartHeadline, ChartStatTiles];
 export type { Check }; export { components };
 `,
   );

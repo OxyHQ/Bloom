@@ -1164,6 +1164,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'setahun sebelumnya',
   earningsPeriod: 'Periode pendapatan',
   changePeriod: 'Ubah periode',
+  priceChart: 'Grafik harga',
+  noPrices: 'Riwayat harga tidak tersedia',
   period: 'Periode',
   total: 'total',
   average: 'rata-rata',

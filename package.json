@@ -986,6 +986,20 @@
         "default": "./lib/commonjs/chart-cards/line.js"
       }
     },
+    "./chart-cards/price": {
+      "react-native": {
+        "types": "./lib/typescript/module/chart-cards/price.d.ts",
+        "default": "./src/chart-cards/price.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/chart-cards/price.d.ts",
+        "default": "./lib/module/chart-cards/price.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/chart-cards/price.d.ts",
+        "default": "./lib/commonjs/chart-cards/price.js"
+      }
+    },
     "./chart-cards/surface": {
       "react-native": {
         "types": "./lib/typescript/module/chart-cards/surface.d.ts",
@@ -4675,6 +4689,9 @@
       ],
       "chart-cards/line": [
         "./lib/typescript/module/chart-cards/line.d.ts"
+      ],
+      "chart-cards/price": [
+        "./lib/typescript/module/chart-cards/price.d.ts"
       ],
       "chart-cards/surface": [
         "./lib/typescript/module/chart-cards/surface.d.ts"

@@ -1,5 +1,38 @@
 import type { StyleProp, ViewStyle } from 'react-native';
-import type { ChartRange } from './primitives/use-chart-range';
+import type { ChartRange, ChartRangeOption } from './primitives/use-chart-range';
+
+/** One observation in the chart's display currency. The caller supplies the localized time. */
+export interface PricePoint {
+  label: string;
+  value: number;
+  volume?: number | null;
+}
+
+export interface PriceChartProps {
+  /** Oldest first. All points are equally spaced. */
+  points: readonly PricePoint[];
+  /** The dashed reference line and direction baseline. Defaults to the first price. */
+  previousClose?: number;
+  /** Optional period buttons that share the available space under the plot. */
+  ranges?: readonly ChartRangeOption[];
+  range?: string;
+  onRangeChange?: (id: string) => void;
+  /** Price shown alongside a point's label. Defaults to the reader's number format. */
+  format?: (value: number) => string;
+  /** Omit to track internally, or pass the selected index (null at rest). */
+  activeIndex?: number | null;
+  /** Index in points. Called with null on release, leaving the chart or changing range. */
+  onActiveIndexChange?: (index: number | null) => void;
+  /** Plot height, excluding 24 points for the scrub label. Defaults to 168. */
+  height?: number;
+  accessibilityLabel?: string;
+  rangesLabel?: string;
+  /** Reserve space while loading. Existing points remain visible during refresh. */
+  loading?: boolean;
+  emptyLabel?: string;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}
 
 /** One category of a year-over-year chart card — normally one month. */
 export interface ChartCardPoint {

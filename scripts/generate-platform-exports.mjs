@@ -138,6 +138,7 @@ const SUBPATHS = /** @type {const} */ ([
   // Focused entries keep Metro from linking unrelated chart cards.
   ['./chart-cards/bar-list', 'chart-cards/bar-list.ts'],
   ['./chart-cards/line', 'chart-cards/line.ts'],
+  ['./chart-cards/price', 'chart-cards/price.ts'],
   ['./chart-cards/surface', 'chart-cards/surface.ts'],
   ['./chart-cards/header', 'chart-cards/header.ts'],
   ['./chart-cards/stat-tiles', 'chart-cards/stat-tiles.ts'],

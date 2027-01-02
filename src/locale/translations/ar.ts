@@ -1357,6 +1357,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'قبل عام',
   earningsPeriod: 'فترة الأرباح',
   changePeriod: 'تغيير الفترة',
+  priceChart: 'مخطط الأسعار',
+  noPrices: 'لا يتوفّر سجلّ للأسعار',
   period: 'الفترة',
   total: 'الإجمالي',
   average: 'المتوسط',
