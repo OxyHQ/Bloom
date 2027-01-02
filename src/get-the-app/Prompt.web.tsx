@@ -1,6 +1,7 @@
 import type { BitMatrix } from 'qrcode';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Button } from '../button/Button.web';
 import { Card } from '../card/Card';
 import { Dialog } from '../dialog/Dialog.web';
 import { useDialogControl } from '../dialog/context';
@@ -12,12 +13,20 @@ import type { WebCssStyle } from '../styles/web-view-style';
 import { useColorTokens } from '../theme/color-tokens';
 import { Text } from '../typography/Typography';
 import { QRCodeView } from './QRCodeView.web';
-import { dialogCode, dialogCard, type getTheAppSize } from './sizes';
+import { dialogCode, type getTheAppSize } from './sizes';
 import type { GetTheAppQRProps } from './types';
 
 type PromptProps = GetTheAppQRProps & { size: ReturnType<typeof getTheAppSize>; room: number };
 
-export function Prompt({ link, title, label, size, room, testID = 'get-the-app' }: PromptProps) {
+export function Prompt({
+  link,
+  title,
+  label,
+  size,
+  room,
+  actions,
+  testID = 'get-the-app',
+}: PromptProps) {
   const [matrix, setMatrix] = useState<BitMatrix>();
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -87,19 +96,32 @@ export function Prompt({ link, title, label, size, room, testID = 'get-the-app' 
         control={control}
         placement="center"
         maxWidth={400}
-        header={{ title: '', largeTitle: false, showClose: true }}
+        header={{ title, largeTitle: false, showClose: true }}
         label={title}
         dismissOnBackdrop
         dismissOnBack
         testID={`${testID}-dialog`}
       >
         <View style={styles.dialog}>
-          <Card radius="radius-28" border="hairline" elevation="none" style={styles.dialogCard}>
-            <QRCodeView matrix={matrix} side={dialogCode} />
-          </Card>
-          <Text variant="body-bold" style={styles.title}>
-            {title}
-          </Text>
+          <QRCodeView matrix={matrix} side={dialogCode} />
+          {actions?.length ? (
+            <View style={styles.actions}>
+              {actions.map(({ id, label, ...action }, index) => (
+                <Button
+                  key={id}
+                  testID={`${testID}-action-${id}`}
+                  {...action}
+                  size="lg"
+                  rel={action.target === '_blank' ? 'noopener noreferrer' : undefined}
+                  appearance={index === 0 ? 'solid' : 'outline'}
+                  tone={index === 0 ? 'accent' : 'neutral'}
+                  style={styles.action}
+                >
+                  {label}
+                </Button>
+              ))}
+            </View>
+          ) : null}
         </View>
       </Dialog>
     </View>
@@ -111,12 +133,18 @@ const styles = StyleSheet.create({
   // A second line uses the card's vertical padding, keeping the code and
   // the reserved corner the same size across locales.
   label: { lineHeight: space.lg, textAlign: 'center' },
-  dialog: { alignItems: 'center', gap: space.lg, paddingBottom: space.lg },
-  dialogCard: {
+  dialog: {
     alignItems: 'center',
-    justifyContent: 'center',
-    width: dialogCard,
-    height: dialogCard,
+    paddingHorizontal: space._2xl,
+    paddingTop: space._2xl,
+    gap: space.lg,
   },
-  title: { textAlign: 'center' },
+  actions: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  action: { flexGrow: 1, maxWidth: '100%' },
 });

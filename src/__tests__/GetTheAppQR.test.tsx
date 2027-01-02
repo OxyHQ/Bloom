@@ -3,7 +3,12 @@ import { GetTheAppQR, getTheAppRoom, useGetTheAppRoom } from '../get-the-app';
 
 it('keeps the download corner out of native layouts at every width', () => {
   const tree = render(
-    <GetTheAppQR link="https://example.org/app" label="Scan to download" title="Get the app" />,
+    <GetTheAppQR
+      link="https://example.org/app"
+      label="Scan to download"
+      title="Get the app"
+      actions={[{ id: 'install', label: 'Install', onPress: jest.fn() }]}
+    />,
   );
   expect(tree.toJSON()).toBeNull();
   const { result } = renderHook(() => [useGetTheAppRoom(), useGetTheAppRoom(true)]);

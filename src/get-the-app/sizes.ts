@@ -12,7 +12,6 @@ const largestWidth = 1200;
 export const widths = [BREAKPOINTS.md, mediumWidth, largeWidth, largestWidth];
 export const wideWidths = [BREAKPOINTS.lg, largeWidth, largestWidth];
 export const dialogCode = 244;
-export const dialogCard = 310;
 
 export function getTheAppSize(width: number) {
   if (width >= largestWidth) return largest;
