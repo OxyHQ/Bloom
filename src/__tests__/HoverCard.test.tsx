@@ -5,13 +5,24 @@
  * press into an `asChild` child rather than wrapping it, since a wrapping
  * `Pressable` never receives a gesture its pressable child claims.
  */
-import React from 'react';
+import { useEffect } from 'react';
 import { Pressable, Text } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { PortalOutlet, PortalProvider } from '../portal';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '../hover-card';
+import { HoverCard, HoverCardContent, HoverCardPresence, HoverCardTrigger } from '../hover-card';
+
+function Preview({ load }: { load: () => void }) {
+  useEffect(() => {
+    load();
+  }, [load]);
+  return (
+    <HoverCardContent label="User">
+      <Text>Deferred profile</Text>
+    </HoverCardContent>
+  );
+}
 
 function renderCard({ disabled = false, onPress = () => {} } = {}) {
   return render(
@@ -39,6 +50,28 @@ describe('HoverCard (native)', () => {
     expect(utils.queryByText('Profile card')).toBeNull();
     fireEvent(utils.getByText('@nate'), 'longPress');
     expect(utils.queryByText('Profile card')).not.toBeNull();
+  });
+
+  it('defers rendering a preview until the trigger is held', () => {
+    const load = jest.fn();
+    const screen = render(
+      <BloomThemeProvider mode="light" colorPreset="oxy">
+        <PortalProvider>
+          <HoverCard>
+            <HoverCardTrigger>
+              <Text>Show</Text>
+            </HoverCardTrigger>
+            <HoverCardPresence>
+              <Preview load={load} />
+            </HoverCardPresence>
+          </HoverCard>
+          <PortalOutlet />
+        </PortalProvider>
+      </BloomThemeProvider>,
+    );
+    expect(load).not.toHaveBeenCalled();
+    fireEvent(screen.getByText('Show'), 'longPress');
+    expect(screen.getByText('Deferred profile')).toBeTruthy();
   });
 
   it('leaves a plain press to the child, and does not open', () => {

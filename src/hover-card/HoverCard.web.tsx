@@ -8,10 +8,12 @@
  * the element under it (a link, an avatar) owns that. A touch device reaches the
  * card the way native does — see `HoverCard.tsx`.
  */
-import React, { useCallback, useMemo, useRef, type ComponentRef } from 'react';
-import { View, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useMemo, useRef, type ComponentRef } from 'react';
+import type { View, NativeSyntheticEvent } from 'react-native';
 
 import { useAnchorRect } from '../floating/use-anchor-rect';
+import { AriaView } from '../styles/aria-hosts';
+import { useLinkedHover } from './use-linked-hover.web';
 import { useControllableState } from '../hooks/use-controllable-state';
 import {
   HOVER_CARD_CLOSE_DELAY,
@@ -29,6 +31,7 @@ export function HoverCard({
   children,
   open,
   defaultOpen = false,
+  groupId,
   onOpenChange,
   openDelay = HOVER_CARD_OPEN_DELAY,
   closeDelay = HOVER_CARD_CLOSE_DELAY,
@@ -40,9 +43,10 @@ export function HoverCard({
   });
   const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
   const intent = useHoverIntent(isOpen, setOpen, openDelay, closeDelay);
+  const linked = useLinkedHover(groupId, anchorRef, isOpen, setOpen, intent);
   const value = useMemo(
-    () => ({ open: isOpen, setOpen, anchorRef, ...intent }),
-    [isOpen, setOpen, intent],
+    () => ({ open: isOpen, setOpen, anchorRef, ...intent, ...linked }),
+    [isOpen, setOpen, intent, linked],
   );
 
   return <HoverCardProvider value={value}>{children}</HoverCardProvider>;
@@ -72,7 +76,7 @@ function isFocusVisible(event: FocusLike): boolean {
 
 export function HoverCardTrigger({ children, disabled, style, testID }: HoverCardTriggerProps) {
   const card = useHoverCard();
-  const { show, hide } = card;
+  const { show, leaveTrigger: hide = card.hide } = card;
 
   const onPointerEnter = useCallback(
     (event: PointerLike) => {
@@ -94,21 +98,23 @@ export function HoverCardTrigger({ children, disabled, style, testID }: HoverCar
   );
 
   return (
-    <View
+    <AriaView
       ref={card.anchorRef}
       style={[{ alignSelf: 'flex-start' }, style]}
       testID={testID}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       aria-haspopup={HOVER_CARD_TRIGGER_POPUP}
-      aria-expanded={card.open}
+      aria-expanded={Boolean(card.describedBy)}
+      aria-describedby={card.describedBy}
+      onPointerDown={card.cancelTrigger}
       // Focus and blur BUBBLE here from the focusable child (React's `onFocus`
       // is `focusin`), so the wrapper needs no tab stop of its own.
       onFocus={onFocus}
       onBlur={hide}
     >
       {children}
-    </View>
+    </AriaView>
   );
 }
 
@@ -126,7 +132,7 @@ export function HoverCardContent({
   const { messages } = useMessages(HOVER_CARD_MESSAGES);
   const label = labelProp ?? messages.hoverCard;
   const card = useHoverCard();
-  const anchor = useAnchorRect(card.anchorRef, card.open);
+  const anchor = useAnchorRect(card.contentAnchorRef ?? card.anchorRef, card.open);
   const { setOpen, hold, hide } = card;
   const dismiss = useCallback(() => {
     hold();
@@ -137,6 +143,8 @@ export function HoverCardContent({
     <HoverCardPanel
       open={card.open}
       anchor={anchor}
+      nativeID={card.panelId}
+      linked={card.linked}
       onDismiss={dismiss}
       onPointerEnter={hold}
       onPointerLeave={hide}
