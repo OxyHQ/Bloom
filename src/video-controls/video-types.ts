@@ -5,6 +5,8 @@ import type { VideoChapter, VideoLabels, VideoSkipRange } from './video-model';
 export interface VideoTrackChoice {
   id: string;
   label: string;
+  /** Quality rendition height in pixels. Only a plain "1080p" style label receives an HD or 4K suffix. */
+  height?: number;
 }
 
 export interface VideoTrackSelection {
@@ -51,7 +53,7 @@ export interface VideoControlsProps {
   onFullscreenChange?: (fullscreen: boolean) => void;
   pictureInPicture?: boolean;
   onPictureInPictureChange?: (enabled: boolean) => void;
-  /** Decoded picture height, in pixels, for the HD / 4K badge. */
+  /** Decoded picture height, in pixels, for the badge and automatic quality summary. */
   videoHeight?: number;
   quality?: VideoTrackSelection;
   captions?: VideoTrackSelection;

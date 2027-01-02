@@ -36,7 +36,6 @@ import {
   CHAPTER_PILL_WIDTH,
   COMPACT_WIDTH,
   placeChapters,
-  qualityBadge,
   skipRangeAt,
   skipTarget,
   type VideoLabels,
@@ -317,7 +316,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   // focus so the menu can restore it. Tab still reaches every control.
   function restoreToolbarFocus({ nativeEvent, target }: PointerEvent) {
     if (nativeEvent.pointerType !== 'mouse' || nativeEvent.button !== 0) return;
-    if (!(target instanceof Element) || target.closest('[aria-haspopup]')) return;
+    // Portalled menu rows also bubble through the toolbar. A toggle may
+    // leave that menu open, with its focus and arrow keys still in use.
+    if (!(target instanceof Element) || target.closest('[aria-haspopup], [role="menu"]')) return;
     if (target.closest('button, [role="button"], [role="slider"], [role="switch"]')) {
       focusPicture();
     }
@@ -548,7 +549,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                         onOpenChange={setMenu}
                         compact={compact}
                         chapterInMenu={chapters.length > 0 && !hasChapter}
-                        badge={qualityBadge(props.videoHeight ?? 0)}
+                        videoHeight={props.videoHeight}
                         sleep={sleep}
                         setSleep={changeSleep}
                         captions={props.captions}
