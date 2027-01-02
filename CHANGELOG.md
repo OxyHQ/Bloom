@@ -1,5 +1,16 @@
 # Changelog
 
+## 24.10.0
+
+### Added
+
+- Explore prices over time with PriceChart. Scrub a point by touch, pointer or keyboard, compare it with the previous close and switch periods. The chart shows volume when supplied.
+
+### Fixed
+
+- Keep price, line and combo charts visible on Android as their lines animate in. Release the SVG clip when the chart settles and skip it entirely for reduced motion.
+- Web `VirtualList` keeps measured row heights when navigating back to a `Screen` with a `scrollRestorationKey`, so a deep feed returns to the same item after visiting its detail page.
+
 ## 24.9.0
 
 `@oxy.so/bloom-lens` 1.3.2 ships beside it.
