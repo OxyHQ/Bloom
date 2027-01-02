@@ -9,9 +9,10 @@ const originalOS = Platform.OS;
 beforeAll(() => Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' }));
 afterAll(() => Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOS }));
 
-function setup(initialDocument = true) {
+function setup(initialDocument = true, key?: string, sameHost?: { current: HTMLDivElement }) {
   const element = document.createElement('div');
-  const scrollRef = { current: element };
+  const scrollRef = sameHost ?? { current: element };
+  scrollRef.current = element;
   const value = (initial: unknown) => ({ value: initial });
   const screen = {
     active: true,
@@ -31,10 +32,17 @@ function setup(initialDocument = true) {
     { documentFlow: boolean; active: boolean }
   >(
     ({ documentFlow, active }) =>
-      useScreenViewportBinding({ ...screen, active }, true, documentFlow, 0, {
-        active,
-        scrollRef,
-      }),
+      useScreenViewportBinding(
+        { ...screen, active },
+        true,
+        documentFlow,
+        0,
+        {
+          active,
+          scrollRef,
+        },
+        key,
+      ),
     { initialProps: { documentFlow: initialDocument, active: true } },
   );
   const scrollDocument = (offset: number) =>
@@ -47,9 +55,40 @@ function setup(initialDocument = true) {
       element.scrollTop = offset;
       element.dispatchEvent(new Event('scroll'));
     });
-  return { ...hook, element, writeWindow, scrollDocument, scrollElement };
+  return { ...hook, element, scrollRef, writeWindow, scrollDocument, scrollElement };
 }
 afterEach(() => jest.restoreAllMocks());
+
+it('transfers scroll and the measured list only within a matching remounted panel', () => {
+  const first = setup(false, 'viewer:home');
+  first.scrollElement(832);
+  const restoration = first.result.current.value?.listRestoration;
+  expect(restoration?.id).toBe('viewer:home');
+  first.unmount();
+  const second = setup(false, 'viewer:home', first.scrollRef);
+  expect(second.element.scrollTop).toBe(832);
+  expect(second.result.current.value?.listRestoration).toBe(restoration);
+  second.unmount();
+  const third = setup(true, 'viewer:home', first.scrollRef);
+  expect(window.scrollY).toBe(832);
+  expect(third.result.current.value?.listRestoration).toBe(restoration);
+  third.unmount();
+  const other = setup(false, 'other:home', first.scrollRef);
+  expect(other.element.scrollTop).toBe(0);
+  expect(other.result.current.value?.listRestoration).not.toBe(restoration);
+});
+
+it('drops the handoff on blur and never transfers a reading position between hosts', () => {
+  const first = setup(false, 'home');
+  first.scrollElement(704);
+  const other = setup(false, 'home');
+  expect(other.element.scrollTop).toBe(0);
+  other.unmount();
+  first.rerender({ documentFlow: false, active: false });
+  first.unmount();
+  const next = setup(false, 'home', first.scrollRef);
+  expect(next.element.scrollTop).toBe(0);
+});
 
 it('transfers the last live offset through document/element changes even after browser clamping', () => {
   const tree = setup();

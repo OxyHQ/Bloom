@@ -49,6 +49,13 @@ inherit the parent's viewport. A routed navigator can therefore survive a
 change in scroll ownership. Changing host flow preserves the screen's content tree and
 transfers its live reading offset between document and bounded owners before
 paint. This layout handoff is separate from navigating to or restoring a route.
+
+If the active web panel replaces its navigator, pass the same `scrollRestorationKey`
+to both `Screen` instances. Use the identity of the content, including the viewer
+and selected tab. Within that panel, Bloom transfers the reading position and
+the measured row sizes of a `VirtualList` with a matching `restorationKey`.
+The transfer ends on blur or a change of content. Ordinary routes can omit this prop.
+
 `headerPlacement="overlay"` lets a profile hero or media page extend under its
 header, and `bottomBarPlacement="overlay"` lets a thread scroll under its reply
 prompt, the scroller padding its end clear of the bar (the default `inset`

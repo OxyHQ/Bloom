@@ -72,6 +72,7 @@ export interface ScrollMeasurementSnapshot {
 export class ScrollOffsetStore {
   private readonly offsets = new Map<string, number>();
   private readonly measurements = new Map<string, ScrollMeasurementSnapshot>();
+  private readonly activeMeasurements = new Map<string, () => ScrollMeasurementSnapshot>();
   private readonly retainedKeys = new Map<string, true>();
 
   private retainKey(key: string): boolean {
@@ -83,14 +84,27 @@ export class ScrollOffsetStore {
         this.retainedKeys.delete(oldest);
         const removedOffset = this.offsets.delete(oldest);
         this.measurements.delete(oldest);
+        this.activeMeasurements.delete(oldest);
         return removedOffset;
       }
     }
     return false;
   }
 
+  // The receiver can render before the old list's unmount cleanup. Read the
+  // current sizes lazily instead of copying a large snapshot on every scroll.
+  registerMeasurements(key: string, snapshot: () => ScrollMeasurementSnapshot) {
+    this.activeMeasurements.set(key, snapshot);
+    return () => {
+      if (this.activeMeasurements.get(key) !== snapshot) return;
+      this.activeMeasurements.delete(key);
+      const measured = snapshot();
+      if (measured.items.length) this.saveMeasurements(key, measured);
+    };
+  }
+
   readMeasurements(key: string): ScrollMeasurementSnapshot | undefined {
-    return this.measurements.get(key);
+    return this.activeMeasurements.get(key)?.() ?? this.measurements.get(key);
   }
 
   saveMeasurements(key: string, snapshot: ScrollMeasurementSnapshot): void {
@@ -180,6 +194,7 @@ export class ScrollOffsetStore {
   forget(key: string): void {
     this.retainedKeys.delete(key);
     this.measurements.delete(key);
+    this.activeMeasurements.delete(key);
     if (this.offsets.delete(key)) this.changed();
   }
 
@@ -187,6 +202,10 @@ export class ScrollOffsetStore {
   retainContentIds(ids: readonly string[]): void {
     const allowed = new Set(ids);
     let changed = false;
+    for (const key of this.activeMeasurements.keys()) {
+      if (!allowed.has(key.split(COMPOSITE_KEY_SEPARATOR)[0] ?? ''))
+        this.activeMeasurements.delete(key);
+    }
     for (const key of this.retainedKeys.keys()) {
       if (!allowed.has(key.split(COMPOSITE_KEY_SEPARATOR)[0] ?? '')) {
         this.retainedKeys.delete(key);
@@ -201,6 +220,7 @@ export class ScrollOffsetStore {
   clear(): void {
     this.retainedKeys.clear();
     this.measurements.clear();
+    this.activeMeasurements.clear();
     if (!this.offsets.size) return;
     this.offsets.clear();
     this.changed();

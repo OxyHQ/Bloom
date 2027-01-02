@@ -22,6 +22,12 @@ export interface ScreenProps extends ViewProps {
    * (board, map or editor) without adding a scrolling viewport.
    */
   scroll?: 'auto' | 'content' | 'none';
+  /**
+   * Web only. Identify the same content when an AppShell panel changes between
+   * a column and the document across a remount. Include the account, tab and
+   * filters if they change the list. Omit for independent navigation histories.
+   */
+  scrollRestorationKey?: string;
   /** Overlay chrome paints above content without reserving its height. */
   headerPlacement?: 'inset' | 'overlay';
   /**

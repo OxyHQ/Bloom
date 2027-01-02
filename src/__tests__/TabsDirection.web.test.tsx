@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { ScrollEdgeMask } from '../layout/ScrollEdgeMask';
+import * as Motion from '../motion/motion-value';
 import { Tabs, TabsTrigger } from '../tabs';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { resolvedStyle } from './support/rendered-style';
@@ -13,6 +14,7 @@ jest.mock('react-native', () => {
 
 afterEach(() => {
   document.documentElement.dir = '';
+  jest.restoreAllMocks();
 });
 
 // Six equal tabs. A direction change moves their measured x but leaves their
@@ -21,31 +23,41 @@ function mount(value: string, fadeMode: 'mask' | 'overlay' = 'overlay') {
   document.documentElement.dir = 'rtl';
   const scrollTo = jest.fn();
   const change = jest.fn();
-  const tree = render(
+  const scene = (selected: string) => (
     <BloomThemeProvider mode="light" colorPreset="blue">
-      <Tabs value={value} onValueChange={change} testID="tabs" fadeMode={fadeMode}>
+      <Tabs value={selected} onValueChange={change} testID="tabs" fadeMode={fadeMode}>
         {['0', '1', '2', '3', '4', '5'].map((id) => (
           <TabsTrigger key={id} label={id} value={id} testID={id} />
         ))}
       </Tabs>
-    </BloomThemeProvider>,
-    {
-      createNodeMock: (element) => {
-        const props = element.props as { horizontal?: boolean; children?: React.ReactNode };
-        if (props.horizontal) return { scrollTo };
-        const child = props.children;
-        if (!React.isValidElement<{ testID?: string }>(child) || !child.props.testID) return null;
-        const index = Number(child.props.testID);
-        if (!Number.isInteger(index)) return null;
-        return {
-          measure: (report: (x: number, y: number, width: number) => void) => {
-            const column = document.documentElement.dir === 'rtl' ? 5 - index : index;
-            report(column * 100, 0, 100);
-          },
-        };
-      },
-    },
+    </BloomThemeProvider>
   );
+  const tree = render(scene(value), {
+    createNodeMock: (element) => {
+      const props = element.props as {
+        horizontal?: boolean;
+        children?: React.ReactNode;
+        testID?: string;
+      };
+      if (props.horizontal) return { scrollTo };
+      // This strip is offset from the viewport. CSS is still painting the
+      // underline at [10, 110] even though its motion values hold [510, 590].
+      if (props.testID === 'tabs-indicator')
+        return { getBoundingClientRect: () => ({ left: 380, width: 110 }) };
+      if (props.testID === 'tabs-indicator-start')
+        return { getBoundingClientRect: () => ({ left: 390 }) };
+      const child = props.children;
+      if (!React.isValidElement<{ testID?: string }>(child) || !child.props.testID) return null;
+      const index = Number(child.props.testID);
+      if (!Number.isInteger(index)) return null;
+      return {
+        measure: (report: (x: number, y: number, width: number) => void) => {
+          const column = document.documentElement.dir === 'rtl' ? 5 - index : index;
+          report(column * 100, 0, 100);
+        },
+      };
+    },
+  });
   const strip = tree.getByTestId('tabs');
   const layout = () => fireEvent(strip, 'layout', { nativeEvent: { layout: { width: 320 } } });
   const content = () => fireEvent(strip, 'contentSizeChange', 600, 40);
@@ -57,8 +69,39 @@ function mount(value: string, fadeMode: 'mask' | 'overlay' = 'overlay') {
         contentSize: { width, height: 40 },
       },
     });
-  return { ...tree, scrollTo, change, layout, content, scroll };
+  return {
+    ...tree,
+    scrollTo,
+    change,
+    layout,
+    content,
+    scroll,
+    select: (next: string) => tree.rerender(scene(next)),
+  };
 }
+
+it('retargets the web underline from the painted strip coordinates, not the last CSS target', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  const animate = jest.spyOn(Motion, 'animateMotionValue');
+  const bar = mount('5');
+  await act(async () => {
+    bar.layout();
+  });
+  bar.select('0');
+  animate.mockClear();
+  now.mockReturnValue(1016);
+  bar.select('3');
+  const travel = animate.mock.calls.flatMap(([, target, timing]) =>
+    typeof timing === 'object' && 'curve' in timing
+      ? [{ target, duration: timing.duration, early: timing.curve.points[5] }]
+      : [],
+  );
+  // The new centre is 250, the painted one is 60. The right edge still leads.
+  expect(travel.map((edge) => edge.target)).toEqual([210, 290]);
+  expect(travel[0]?.duration).toBeCloseTo(269);
+  expect(travel[0]?.early).toBe(0);
+  expect(travel[1]?.early).toBeGreaterThan(0);
+});
 
 it('reveals a deep-linked last tab when its RTL content width arrives after layout', async () => {
   const bar = mount('5');

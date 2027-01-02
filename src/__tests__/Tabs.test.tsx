@@ -1,4 +1,6 @@
 import { setMotionValue, useMotionValue, type MotionValue } from '../motion/motion-value';
+import * as Motion from '../motion/motion-value';
+import * as Preferences from '../hooks/use-prefers-reduced-motion';
 import React from 'react';
 import { hairlineOn, surfaceFillOn } from '../styles/surface-levels';
 import type { ReactTestInstance } from 'react-test-renderer';
@@ -691,9 +693,119 @@ describe('Tabs', () => {
       // real geometry it has to come back to.
       geometry.set('posts', { x: 0, width: 0 });
       geometry.set('likes', { x: 0, width: 0 });
+      bar.reportLayout('likes');
       await bar.settle();
 
       expect(bar.indicator()).toEqual({ x: 90, width: 60 });
+    });
+
+    describe('underline travel', () => {
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      function setup() {
+        const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+        const reduced = jest.spyOn(Preferences, 'usePrefersReducedMotion').mockReturnValue(false);
+        const animate = jest.spyOn(Motion, 'animateMotionValue');
+        const geometry = new Map<string, Box>([
+          ['All', { x: 0, width: 37 }],
+          ['Media', { x: 41, width: 60 }],
+          ['Stories', { x: 300, width: 120 }],
+        ]);
+        const tabs = [...geometry.keys()];
+        const bar = mountStrip(tabs, 'All', geometry);
+        for (const tab of tabs) bar.reportLayout(tab);
+        const select = (focused: string) => bar.settle({ tabs, focused });
+        // The native test host completes a timing immediately. Keep the actual
+        // sampled curves and put the shared values back at a frame in flight.
+        const edges = () =>
+          animate.mock.calls.flatMap(([value, target, timing]) =>
+            typeof timing === 'object' && 'curve' in timing
+              ? [{ value, target, duration: timing.duration, samples: timing.curve.points }]
+              : [],
+          );
+        const paint = (x: number, right: number) => {
+          const [start, end] = edges().slice(-2);
+          if (!start || !end) throw new Error('Expected a slide with both edge timings');
+          setMotionValue(start.value, x);
+          setMotionValue(end.value, right);
+          animate.mockClear();
+        };
+        return { bar, geometry, tabs, select, edges, paint, now, reduced };
+      }
+
+      it('keeps both edges ordered when a label changes weight before the first paint', async () => {
+        const { bar, geometry, select, edges, paint, now } = setup();
+        await select('Media');
+        const [left, right] = edges();
+        if (!left || !right) throw new Error('Expected both edges to move');
+        expect([left.target, right.target]).toEqual([51, 91]);
+        paint(10, 27);
+        now.mockReturnValue(1016);
+        // The right edge already has the right endpoint. Restarting it with
+        // a shorter duration would change its progress in Reanimated.
+        geometry.set('Media', { x: 40, width: 61 });
+        bar.reportLayout('Media');
+        bar.reportLayout('Media');
+        expect(edges()).toHaveLength(1);
+        const [correction] = edges();
+        if (!correction) throw new Error('Expected the start edge to move');
+        expect(correction.target).toBe(50);
+        expect(correction.duration).toBeCloseTo(left.duration - 16);
+        expect(correction.samples).toEqual(left.samples);
+        const widths = correction.samples.map(
+          (progress, i) => 27 + (91 - 27) * Number(right.samples[i]) - (10 + (50 - 10) * progress),
+        );
+        expect(Math.min(...widths)).toBe(17);
+        expect(Math.max(...widths)).toBeGreaterThan(41);
+        expect(widths[widths.length - 1]).toBe(41);
+
+        // A later reflow snaps, even within the old 400ms blanket timeout.
+        now.mockReturnValue(1300);
+        geometry.set('Media', { x: 60, width: 65 });
+        await select('Media');
+        expect(edges()).toHaveLength(1);
+        expect(bar.indicator()).toEqual({ x: 70, width: 45 });
+      });
+
+      it('uses the live position when returning before or after passing the next tab', async () => {
+        const { select, edges, paint, now } = setup();
+        await select('Stories');
+        const forward = edges().map((edge) => edge.samples);
+        paint(10, 32);
+        now.mockReturnValue(1016);
+        await select('Media');
+        expect(edges().map((edge) => edge.samples)).toEqual(forward);
+        paint(30, 84);
+        now.mockReturnValue(1060);
+        await select('All');
+        expect(edges().map((edge) => edge.samples)).toEqual(forward.reverse());
+        expect(edges().map((edge) => edge.target)).toEqual([10, 27]);
+      });
+
+      it('slides to a new selection measured late, never from the origin on mount', async () => {
+        const { bar, geometry, tabs, select, edges } = setup();
+        tabs.push('New');
+        await select('New');
+        expect(edges()).toHaveLength(0);
+        expect(bar.indicator()).toEqual({ x: 10, width: 17 });
+        geometry.set('New', { x: 440, width: 64 });
+        bar.reportLayout('New');
+        expect(edges().map((edge) => edge.target)).toEqual([450, 494]);
+      });
+
+      it('lands immediately when reduced motion is enabled, even during a slide', async () => {
+        const { bar, select, edges, paint, reduced } = setup();
+        await select('Stories');
+        paint(10, 37);
+        reduced.mockReturnValue(true);
+        await select('Stories');
+        expect(bar.indicator()).toEqual({ x: 310, width: 100 });
+        await select('Media');
+        expect(bar.indicator()).toEqual({ x: 51, width: 40 });
+        expect(edges()).toHaveLength(0);
+      });
     });
   });
   /**
