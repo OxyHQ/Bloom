@@ -1,8 +1,7 @@
 /** @jest-environment jsdom */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createPlaybackSession } from '../audio-player/playback-session';
-import { useVideoPreview, VideoPlaybackProvider } from '../video-playback';
+import { createPlaybackSession, useVideoPreview, VideoPlaybackProvider } from '../video-playback';
 
 jest.mock('../screen/use-screen-visible', () => ({ useScreenVisible: () => true }));
 jest.mock('../preferences/use-media-autoplay', () => ({ useMediaAutoplay: () => true }));
@@ -46,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  document.body.replaceChildren();
   intents.clear();
   jest.useRealTimers();
 });
@@ -100,4 +100,22 @@ it('prioritizes explicit playback, without resurrecting an old hover on release'
   enter('b');
   advance();
   expect(host.textContent).toBe('b');
+});
+
+it('keeps the preview while tabbing to sound and stops on leaving the card', () => {
+  const link = document.createElement('a');
+  const button = document.createElement('button');
+  const card = document.createElement('div');
+  card.append(link, button);
+  document.body.append(card);
+  link.tabIndex = 0;
+  link.focus();
+  const trigger = () => intents.get('a')?.triggerProps;
+  act(() => trigger()?.onFocus?.({ target: link } as never));
+  advance();
+  expect(host.textContent).toBe('a');
+  act(() => trigger()?.onBlur?.({ currentTarget: card, relatedTarget: button } as never));
+  expect(host.textContent).toBe('a');
+  act(() => trigger()?.onBlur?.({ currentTarget: card, relatedTarget: host } as never));
+  expect(host.textContent).toBe('');
 });
