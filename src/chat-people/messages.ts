@@ -1,3 +1,4 @@
+import type { StoryStickerLabels } from './story-sticker-types';
 import { defineMessages, type MessageCatalog } from '../locale/messages';
 import { plural } from '../locale/plural';
 import type { MemberRoleLabels, NewGroupFormLabels, StoryViewerLabels } from './types';
@@ -14,6 +15,18 @@ export interface ChatPeopleMessages {
   member: MemberRoleLabels;
   /** `StoryViewer` and `StoryProgressBars`. `progress` takes a ZERO-based index. */
   story: Required<StoryViewerLabels>;
+  sticker: Omit<StoryStickerLabels, 'react' | 'send' | 'responses' | 'participants'> & {
+    responses: string;
+    participants: string;
+    left: string;
+    right: string;
+    up: string;
+    down: string;
+    larger: string;
+    smaller: string;
+    turnLeft: string;
+    turnRight: string;
+  };
   /** Member search placeholder. */
   searchMembers: string;
   /** The list alphabet index: "Jump to K". */
@@ -61,6 +74,35 @@ export const CHAT_PEOPLE_MESSAGES: MessageCatalog<ChatPeopleMessages> =
       send: 'Send reply',
       progress: (index, count) => `Story ${index + 1} of ${count}`,
       react: (emoji) => `React with ${emoji}`,
+    },
+    sticker: {
+      poll: 'Poll',
+      question: 'Ask me a question',
+      slider: 'Emoji slider',
+      countdown: 'Countdown',
+      ended: 'Countdown ended',
+      remind: 'Remind me',
+      unremind: 'Cancel reminder',
+      answerSent: 'Answer sent',
+      addYours: 'Add yours',
+      responses: 'Responses',
+      days: 'days',
+      hours: 'hours',
+      minutes: 'minutes',
+      reveal: 'Message to reveal',
+      develop: 'Hold to reveal',
+      shake: 'Shake or hold to reveal',
+      answer: 'Type something…',
+      participants: 'Participants',
+      left: 'Move left',
+      right: 'Move right',
+      up: 'Move up',
+      down: 'Move down',
+      larger: 'Enlarge',
+      smaller: 'Shrink',
+      turnLeft: 'Rotate left',
+      turnRight: 'Rotate right',
+      average: (value) => `Average ${value}`,
     },
     searchMembers: 'Search members',
     jumpTo: (letter) => `Jump to ${letter}`,

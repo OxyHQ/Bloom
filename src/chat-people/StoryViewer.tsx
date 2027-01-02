@@ -139,6 +139,7 @@ function StoryViewerComponent({
   onReplyChange,
   onReplySend,
   onReplyFocusChange,
+  replyInputRef,
   replyMaxLength,
   replySending = false,
   composer,
@@ -396,6 +397,7 @@ function StoryViewerComponent({
                   placeholder={l.replyPlaceholder}
                   value={replyValue ?? ''}
                   onChangeText={onReplyChange}
+                  inputRef={replyInputRef}
                   maxLength={replyMaxLength}
                   editable={!replySending}
                   onFocus={() => {
