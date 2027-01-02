@@ -106,12 +106,68 @@ it('exposes actions and assistive seeking only while the decoder supports them',
   expect(base.onSeek).toHaveBeenCalledTimes(1);
 });
 
+function touchPlayer(changes: Partial<VideoControlsProps> = {}) {
+  const player = (props: Partial<VideoControlsProps>) => (
+    <VideoControls {...base} testID="player" {...props} />
+  );
+  const ui = mount(player(changes));
+  fireEvent(ui.getByTestId('player'), 'layout', {
+    nativeEvent: { layout: { width: 360, height: 240 } },
+  });
+  const tap = (x: number, timeStamp = Date.now()) =>
+    fireEvent.press(ui.getByTestId('player-picture'), { nativeEvent: { locationX: x }, timeStamp });
+  return { ui, tap, update: (props: Partial<VideoControlsProps>) => ui.rerender(player(props)) };
+}
+
+it('lets a touch clear a paused frame without playing and keeps the controls up when shown again', () => {
+  const { ui, tap } = touchPlayer();
+  tap(180);
+  expect(ui.queryByLabelText('Play')).toBeNull();
+  tap(180);
+  act(() => jest.advanceTimersByTime(4000));
+  expect(ui.getByLabelText('Play')).toBeTruthy();
+  tap(20);
+  expect(ui.getByLabelText('Play')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.queryByLabelText('Play')).toBeNull();
+  expect(base.onPlayingChange).not.toHaveBeenCalled();
+  expect(base.onSeek).not.toHaveBeenCalled();
+});
+
+it('keeps quick taps on one side and rejects a late second tap even when the JS timer is delayed', () => {
+  const { tap, ui } = touchPlayer({ playing: true });
+  tap(320, 100);
+  tap(320, 460);
+  expect(base.onSeek).not.toHaveBeenCalled();
+  tap(20, 490);
+  tap(20, 610);
+  expect(jest.mocked(base.onSeek).mock.calls).toEqual([[0]]);
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.getByLabelText('Pause')).toBeTruthy();
+});
+
+it('discards an unfinished tap when handing the picture off to the dock or fullscreen', () => {
+  const dock = jest.fn();
+  const { ui, tap, update } = touchPlayer({ playing: true });
+  tap(320);
+  update({ playing: true, fullscreen: true });
+  tap(320);
+  expect(base.onSeek).not.toHaveBeenCalled();
+  update({ playing: true, onPicturePress: dock });
+  tap(320);
+  expect(dock).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.getByLabelText('Pause')).toBeTruthy();
+  expect(base.onPlayingChange).not.toHaveBeenCalled();
+});
+
 it('keeps a playing toolbar available to a screen reader and presents the retry action alone on failure', async () => {
   jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValue(true);
-  const ui = mount(<VideoControls {...base} playing />);
+  const { ui, tap } = touchPlayer({ playing: true });
   await act(async () => {
     await Promise.resolve();
   });
+  tap(180);
   act(() => jest.advanceTimersByTime(3100));
   expect(ui.getByLabelText('Pause')).toBeTruthy();
   const retry = jest.fn();

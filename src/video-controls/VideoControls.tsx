@@ -55,7 +55,7 @@ const DOUBLE_TAP_MS = 300;
 const LOADING_MS = 400;
 const JUMP = 10;
 
-function useVisibleControls(held: boolean) {
+function useVisibleControls(playing: boolean, held: boolean) {
   const [reader, setReader] = useState(false);
   const [visible, setVisible] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -76,8 +76,10 @@ function useVisibleControls(held: boolean) {
   const reveal = useCallback(() => {
     clearTimeout(timer.current);
     setVisible(true);
-    if (!locked) timer.current = setTimeout(() => setVisible(false), HIDE_MS);
-  }, [locked]);
+    // A paused frame never hides the controls automatically, but a viewer
+    // can still uncover the picture with a tap.
+    if (playing && !locked) timer.current = setTimeout(() => setVisible(false), HIDE_MS);
+  }, [locked, playing]);
   useEffect(() => {
     reveal();
     return () => clearTimeout(timer.current);
@@ -151,7 +153,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const [busy, setBusy] = useState(false);
   const [jump, setJump] = useState(0);
   const { visible, reveal, hide } = useVisibleControls(
-    !playing || !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
+    playing,
+    !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
   );
   const countdown = useVideoCountdown({
     ended: ended && !failed,
@@ -159,9 +162,6 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     suggestions: props.suggestions,
     onSuggestionPress: props.onSuggestionPress,
   });
-  useEffect(() => {
-    if (props.fullscreen) reveal();
-  }, [props.fullscreen, reveal]);
   const duration = Number.isFinite(props.duration) && props.duration > 0 ? props.duration : 0;
   const time = Number.isFinite(props.currentTime) ? Math.max(0, props.currentTime) : 0;
   const shown = drag ?? time;
@@ -214,15 +214,24 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     [props.loop, props.onLoopChange],
   );
 
-  const pendingTap = useRef<{ dir: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const pendingTap = useRef<{
+    dir: number;
+    at: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const cancelTap = useCallback(() => {
+    clearTimeout(pendingTap.current?.timer);
+    pendingTap.current = null;
+  }, []);
+  const opensPicture = !!props.onPicturePress;
+  useEffect(() => {
+    // A dock or a fullscreen portal keeps the same player. A side tap in
+    // the old picture must not hide or seek the new presentation.
+    if (props.fullscreen || opensPicture) reveal();
+    return cancelTap;
+  }, [props.fullscreen, opensPicture, reveal, cancelTap]);
   const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(pendingTap.current?.timer);
-      clearTimeout(jumpTimer.current);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimeout(jumpTimer.current), []);
   const seek = useCallback(
     (seconds: number) => {
       if (duration && Number.isFinite(seconds)) onSeek(clamp(seconds, 0, duration));
@@ -249,6 +258,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   };
   const touchPress = useRef<boolean | null>(null);
   function picturePress(event: GestureResponderEvent) {
+    const first = pendingTap.current;
+    cancelTap();
     if (props.onPicturePress) {
       props.onPicturePress();
       return;
@@ -265,11 +276,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const x = rect ? click.clientX - rect.left : event.nativeEvent.locationX;
     const dir =
       width > 0 && Number.isFinite(x) ? (x < width / 3 ? -1 : x > (width * 2) / 3 ? 1 : 0) : 0;
-    const first = pendingTap.current;
-    clearTimeout(first?.timer);
-    pendingTap.current = null;
     // A single side tap waits for the second one. A tap in the middle is immediate.
-    if (first && first.dir === dir) {
+    const at = Number.isFinite(event.timeStamp) ? event.timeStamp : Date.now();
+    if (first && first.dir === dir && at >= first.at && at - first.at < DOUBLE_TAP_MS) {
       jumpBy(dir);
       return;
     }
@@ -278,7 +287,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       if (visible) hide();
       else reveal();
     };
-    if (dir && duration) pendingTap.current = { dir, timer: setTimeout(single, DOUBLE_TAP_MS) };
+    if (dir && duration) pendingTap.current = { dir, at, timer: setTimeout(single, DOUBLE_TAP_MS) };
     else single();
   }
   const exitFullscreen = props.fullscreen ? props.onFullscreenChange : undefined;
@@ -359,6 +368,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
           ) : (
             <>
               <Pressable
+                testID={props.testID && `${props.testID}-picture`}
                 accessible={false}
                 focusable={false}
                 style={StyleSheet.absoluteFill}
