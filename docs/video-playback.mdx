@@ -61,6 +61,32 @@ Where a viewability source exists, an unmatched player is **not** visible.
 "Unknown, so assume yes" is exactly how a scrolled-past video keeps playing, so
 every ambiguous case falls to silence.
 
+## Preview cards
+
+Share one `createPlaybackSession()` from `@oxy.so/bloom/video-playback` between
+foreground music, long-form players and `<VideoPlaybackProvider session={session}>`.
+A player claims the session on explicit playback and releases it on pause or
+unmount. A preview can never interrupt that claim or prevent the next one.
+
+```tsx
+const { triggerProps, previewing } = useVideoPreview(allowed ? trailer : undefined);
+return (
+  <View {...triggerProps}>
+    <Pressable onPress={open}>
+      {previewing ? <Trailer source={trailer} /> : <Poster />}
+    </Pressable>
+    {previewing && <SoundButton />}
+  </View>
+);
+```
+
+The trigger waits 350 ms for a mouse, pen or keyboard focus. It never starts
+from touch, on a hidden screen, with autoplay off or with reduced motion.
+The next preview replaces the previous one. Keep the volume control a sibling
+of the link and respect the viewer's mute preference and browser autoplay policy.
+Use the normal video playback hooks inside `Trailer` so visibility, manual play
+and picture-in-picture still decide whether the decoder runs.
+
 ## Where visibility comes from
 
 - **Web**: pass `target`; the hook observes it (half on screen counts) and reads

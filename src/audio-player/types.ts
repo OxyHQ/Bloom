@@ -45,6 +45,15 @@ export interface PlaybackSession {
   subscribe(listener: () => void): () => void;
 }
 
+/**
+ * A passive preview never blocks or interrupts a foreground claim. There is
+ * room for one preview until another preview or an explicit play supersedes it.
+ * Only foreground claims affect `hasOther` and `subscribe`.
+ */
+export interface MediaPlaybackSession extends PlaybackSession {
+  claimPreview(owner: object, onSuperseded: () => void): (() => void) | undefined;
+}
+
 /** Pausing a short preview resets it. A new tap starts a fresh clip. */
 export type AudioPreviewStatus = 'loading' | 'playing' | 'paused' | 'ended' | { error: unknown };
 

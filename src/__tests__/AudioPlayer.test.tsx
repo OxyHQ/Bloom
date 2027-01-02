@@ -8,6 +8,39 @@ import {
 } from '../audio-player';
 
 describe('playback ownership', () => {
+  it('keeps passive playback out of the foreground lock, even with late disposals', () => {
+    const session = createPlaybackSession();
+    const notify = jest.fn();
+    const stopA = jest.fn();
+    const stopB = jest.fn();
+    const pause = jest.fn();
+    const unsubscribe = session.subscribe(notify);
+    const first = session.claimPreview({}, stopA);
+    const second = session.claimPreview({}, stopB);
+    expect(stopA).toHaveBeenCalledTimes(1);
+    first?.();
+    expect(notify).not.toHaveBeenCalled();
+    expect(session.hasOther({})).toBe(false);
+    const foreground = session.claim({}, pause);
+    expect(stopB).toHaveBeenCalledTimes(1);
+    second?.();
+    expect(session.claimPreview({}, stopA)).toBeUndefined();
+    expect(pause).not.toHaveBeenCalled();
+    expect(session.hasOther({})).toBe(true);
+    foreground();
+    expect(notify).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  });
+
+  it('lets a foreground claim win even inside a preview interruption', () => {
+    const session = createPlaybackSession();
+    const pause = jest.fn();
+    session.claimPreview({}, () => session.claim({}, pause));
+    expect(session.claimPreview({}, jest.fn())).toBeUndefined();
+    expect(session.hasOther({})).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+  });
+
   it('ignores passive previews and notifies only on ownership changes', () => {
     const session = createPlaybackSession();
     const owner = {};
