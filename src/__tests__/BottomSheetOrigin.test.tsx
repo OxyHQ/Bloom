@@ -2,8 +2,13 @@ import { act, render, renderHook } from '@testing-library/react-native';
 import { type ComponentRef, createRef } from 'react';
 import { Dimensions, Text, type View } from 'react-native';
 import BottomSheet, { captureSheetOrigin, type BottomSheetRef } from '../bottom-sheet';
-import { sheetOutline, visibleOrigin } from '../bottom-sheet/origin-geometry';
-import { useSheetOrigin } from '../bottom-sheet/SheetOrigin';
+import { sheetContentY, sheetOutline, visibleOrigin } from '../bottom-sheet/origin-geometry';
+import {
+  captureSurfaceOrigin,
+  reverseSurfaceOrigin,
+  returningToSurface,
+  useSheetOrigin,
+} from '../bottom-sheet/SheetOrigin';
 import { measureWindow } from '../layout/measure-window';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 
@@ -22,6 +27,48 @@ function trigger(read = () => chip) {
 }
 
 describe('BottomSheet presentation from a control', () => {
+  it('hands a menu outline to a sheet without waiting for the old panel to remeasure', async () => {
+    const node = trigger();
+    const { width, height } = Dimensions.get('window');
+    const frame = { x: 12, y: 40, width: 248, height: 194 };
+    const origin = captureSurfaceOrigin(node.ref, {
+      frame,
+      radius: 32,
+      backgroundColor: '#000',
+      content: null,
+    });
+    expect(returningToSurface(origin)).toBe(false);
+    expect(returningToSurface(reverseSurfaceOrigin(origin))).toBe(true);
+    const { result } = renderHook(() => useSheetOrigin(origin, true, true, false, width, height));
+    expect(result.current).toBe(frame);
+    expect(sheetOutline(frame, panel, 0, 42, true, 32)).toMatchObject({
+      ...frame,
+      topRadius: 32,
+      bottomRadius: 32,
+    });
+    expect(sheetOutline(frame, panel, 1, 42, true, 32)).toMatchObject({
+      ...panel,
+      topRadius: 42,
+      bottomRadius: 42,
+    });
+    await act(async () => {});
+    expect(node.measureInWindow).not.toHaveBeenCalled();
+  });
+
+  it('keeps bottom controls inside the crop when a short menu grows into a tall camera', () => {
+    const from = { x: 19, y: 581, width: 248, height: 194 };
+    const to = { x: 0, y: 320, width: 360, height: 480 };
+    for (let i = 0; i <= 20; i++) {
+      const frame = sheetOutline(from, to, i / 20, 42, true, 32);
+      const edge = sheetContentY(800, to, frame, true);
+      expect(edge + 400 + (to.y + to.height - 400) * frame.scale).toBeCloseTo(frame.height);
+      const center = sheetContentY(800, to, frame, false);
+      expect(center + 400 + (to.y + to.height / 2 - 400) * frame.scale).toBeCloseTo(
+        frame.height / 2,
+      );
+    }
+  });
+
   it.each([true, false])('uses one contour for both directions (detached %s)', (detached) => {
     expect(sheetOutline(chip, panel, -0.1, 24, detached)).toMatchObject({
       ...chip,

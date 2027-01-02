@@ -374,6 +374,37 @@ export interface AttachmentMenuItem {
   disabled?: boolean;
 }
 
+/** A temporary still. Ownership passes to the draft on capture. */
+export interface AttachmentCameraPhoto {
+  uri: string;
+  release: () => void;
+}
+
+/** Mount only the viewfinder. The sheet provides all of its controls. */
+export interface AttachmentCameraPreviewProps {
+  facing: 'front' | 'back';
+  onReady: (takePhoto: () => Promise<AttachmentCameraPhoto>) => void;
+  onUnavailable: (reason: 'denied' | 'unavailable') => void;
+}
+
+export interface AttachmentCamera {
+  /** Mounted only after the user chooses Camera. Release the lens on unmount. */
+  Preview: React.ComponentType<AttachmentCameraPreviewProps>;
+  /** Called once for a successful shutter press. Release the still when no longer needed. */
+  onCapture: (photo: AttachmentCameraPhoto) => void;
+  labels: {
+    back: string;
+    shutter: string;
+    options: string;
+    frontCamera: string;
+    backCamera: string;
+    opening: string;
+    denied: string;
+    unavailable: string;
+    failed: string;
+  };
+}
+
 export interface AttachmentMenuProps {
   /** The trigger. Rendered through `PopoverTrigger asChild`. */
   children?: ReactNode;
@@ -382,6 +413,9 @@ export interface AttachmentMenuProps {
   onOpenChange?: (open: boolean) => void;
   /** Defaults to {@link ATTACHMENT_MENU_ITEMS}, named in the app's locale. */
   items?: ReadonlyArray<AttachmentMenuItem>;
+  /** Use an anchored list and expand its "camera" row into a single-photo sheet.
+   * Other rows continue to use onSelect, including after a camera error. */
+  camera?: AttachmentCamera;
   /** `'grid'` (default) draws icon discs in `columns`; `'list'` draws rows. */
   layout?: 'grid' | 'list';
   /** Grid columns. Default `4`. */

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { Dimensions, type LayoutRectangle } from 'react-native';
+import { Dimensions, type LayoutRectangle, StyleSheet, View } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
@@ -8,16 +8,28 @@ import Animated, {
 import { observeSize } from '../floating/use-anchor-rect';
 import { afterLayout, measureWindow } from '../layout/measure-window';
 import { IS_WEB } from '../styles/platform';
-import { sheetOutline, visibleOrigin } from './origin-geometry';
+import { sheetContentY, sheetOutline, visibleOrigin } from './origin-geometry';
 import type { BottomSheetProps } from './types';
 
 type Origin = BottomSheetProps['origin'];
 
+interface SurfaceOrigin {
+  frame: LayoutRectangle;
+  radius: number;
+  backgroundColor: string;
+  /** Inert visual copy of the outgoing panel, without its interactive controls. */
+  content: ReactNode;
+  returning?: boolean;
+}
+
 class PressOrigin {
-  readonly viewport = Dimensions.get('window');
   readonly frame: ReturnType<typeof measureWindow>;
-  constructor(private readonly ref: NonNullable<Origin>) {
-    this.frame = measureWindow(ref.current);
+  constructor(
+    private readonly ref: NonNullable<Origin>,
+    readonly surface?: SurfaceOrigin,
+    readonly viewport = Dimensions.get('window'),
+  ) {
+    this.frame = surface ? Promise.resolve(surface.frame) : measureWindow(ref.current);
   }
   get current() {
     return this.ref.current;
@@ -30,6 +42,25 @@ class PressOrigin {
  */
 export function captureSheetOrigin(origin: NonNullable<Origin>): NonNullable<Origin> {
   return origin.current ? new PressOrigin(origin) : origin;
+}
+
+/** A panel replacing another sheet opens from its last layout and returns to its trigger. */
+export function captureSurfaceOrigin(
+  trigger: NonNullable<Origin>,
+  surface: SurfaceOrigin,
+): NonNullable<Origin> {
+  return new PressOrigin(trigger, surface);
+}
+
+/** A Back step reverses the same transition. A dismissal still finds the live trigger. */
+export function reverseSurfaceOrigin(origin: Origin): Origin {
+  return origin instanceof PressOrigin && origin.surface
+    ? new PressOrigin(origin, { ...origin.surface, returning: true }, origin.viewport)
+    : origin;
+}
+
+export function returningToSurface(origin: Origin): boolean {
+  return origin instanceof PressOrigin && origin.surface?.returning === true;
 }
 
 /** Capture each presentation after the launcher ref commits. Never retain its host. */
@@ -75,10 +106,22 @@ export function useSheetOrigin(
     };
   }, [request, visible, width, height]);
   if (!request) return null;
+  // The outgoing panel is already measured. Paint it immediately, including
+  // the frame before the incoming sheet has its first layout.
+  if (
+    visible &&
+    request instanceof PressOrigin &&
+    request.surface &&
+    request.viewport.width === width &&
+    request.viewport.height === height &&
+    visibleOrigin(request.surface.frame, width, height)
+  )
+    return request.surface.frame;
   return snapshot?.origin === request ? snapshot.rect : undefined;
 }
 
 interface FrameProps {
+  openingOrigin?: Origin;
   children: ReactNode;
   source: LayoutRectangle | null | undefined;
   windowWidth: number;
@@ -91,12 +134,45 @@ interface FrameProps {
   progress: SharedValue<number>;
 }
 
+function OutgoingSurface({
+  surface,
+  progress,
+}: {
+  surface: SurfaceOrigin;
+  progress: SharedValue<number>;
+}) {
+  const fade = useAnimatedStyle(
+    () => ({ opacity: 1 - progress.value, display: progress.value >= 1 ? 'none' : 'flex' }),
+    IS_WEB ? [progress] : undefined,
+  );
+  // Keep the labels readable a little longer than the backing behind them.
+  const labels = useAnimatedStyle(
+    () => ({ opacity: 1 - progress.value ** 3, display: progress.value >= 1 ? 'none' : 'flex' }),
+    IS_WEB ? [progress] : undefined,
+  );
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={StyleSheet.absoluteFill}
+    >
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { backgroundColor: surface.backgroundColor }, fade]}
+      />
+      <Animated.View style={[StyleSheet.absoluteFill, labels]}>{surface.content}</Animated.View>
+    </View>
+  );
+}
+
 /**
  * A window on the real sheet. Only the crop changes size. Its child keeps the
  * dimensions of the window so the editor, lists and focus never reflow.
  * The backdrop and keyboard stay in window coordinates outside the crop.
  */
 export function SheetOriginFrame({
+  openingOrigin,
   children,
   source,
   windowWidth,
@@ -108,26 +184,51 @@ export function SheetOriginFrame({
   offset,
   progress,
 }: FrameProps) {
+  const surface =
+    source && openingOrigin instanceof PressOrigin && source === openingOrigin.surface?.frame
+      ? openingOrigin.surface
+      : undefined;
+  const sourceRadius = surface?.radius;
   const frame = useDerivedValue(
     () => {
       const rect = panel.value;
       const t = progress.value;
+      if (source && sourceRadius != null && (!rect || t === 0)) {
+        return {
+          ...source,
+          topRadius: sourceRadius,
+          bottomRadius: sourceRadius,
+          innerX: 0,
+          innerY: 0,
+          scale: 1,
+        };
+      }
       // Pans (including Android back) already have a position. Do not pull
       // against the finger or redirect a downward release to the header.
       if (!source || !rect || rect.width <= 0 || rect.height <= 0 || offset.value > 0 || t >= 1)
         return null;
       const y = rect.y - keyboard.value;
       const to = { x: rect.x, y, width: rect.width, height: rect.height };
-      const outline = sheetOutline(source, to, t, radius, detached);
-      const midY = y + rect.height / 2;
+      const outline = sheetOutline(source, to, t, radius, detached, sourceRadius);
       return {
         ...outline,
         innerX: (windowWidth / 2 - rect.x - rect.width / 2) * outline.scale,
-        innerY: (outline.height - windowHeight) / 2 + (windowHeight / 2 - midY) * outline.scale,
+        innerY: sheetContentY(windowHeight, to, outline, sourceRadius != null),
       };
     },
     IS_WEB
-      ? [panel, progress, source, offset, windowHeight, keyboard, detached, windowWidth, radius]
+      ? [
+          panel,
+          progress,
+          source,
+          offset,
+          windowHeight,
+          keyboard,
+          detached,
+          windowWidth,
+          radius,
+          sourceRadius,
+        ]
       : undefined,
   );
   const clip = useAnimatedStyle(
@@ -135,7 +236,7 @@ export function SheetOriginFrame({
       const box = frame.value;
       const w = box?.width ?? windowWidth;
       return {
-        opacity: source === undefined || (source && !panel.value) ? 0 : 1,
+        opacity: source === undefined || (source && !panel.value && !box) ? 0 : 1,
         width: w,
         height: box?.height ?? windowHeight,
         borderTopLeftRadius: box?.topRadius ?? 0,
@@ -184,6 +285,7 @@ export function SheetOriginFrame({
       >
         {children}
       </Animated.View>
+      {surface && <OutgoingSurface surface={surface} progress={progress} />}
     </Animated.View>
   );
 }

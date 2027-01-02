@@ -1,16 +1,15 @@
 /**
  * The plus/paperclip menu.
  *
- * It is `Popover`, not a hand-rolled surface, and that one choice is the whole
- * platform story: Bloom's popover is already an anchored panel on a pointer and
- * a bottom sheet on a phone, so this family adds no platform fork of its own
- * and inherits the dismissal, stacking and focus behaviour those surfaces were
- * gated for.
+ * Popover owns the trigger, open state and return focus. A camera-enabled
+ * menu uses BottomSheet for both surfaces to share the same origin motion.
  */
 import React from 'react';
 import { View, type DimensionValue } from 'react-native';
 
 import type { Button as ButtonComponent } from '../button';
+import type { BottomSheet as SheetComponent } from '../bottom-sheet';
+import { CameraMenu } from './CameraMenu';
 import type {
   Popover as PopoverComponent,
   PopoverContent as PopoverContentComponent,
@@ -27,11 +26,13 @@ import { CHAT_COMPOSER_MESSAGES } from './messages';
 
 /** Platform dependencies are bound once; shared rendering adds no wrapper. */
 export function createAttachmentMenu({
+  BottomSheet,
   Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
 }: {
+  BottomSheet: typeof SheetComponent;
   Button: typeof ButtonComponent;
   Popover: typeof PopoverComponent;
   PopoverContent: typeof PopoverContentComponent;
@@ -174,6 +175,7 @@ export function createAttachmentMenu({
     defaultOpen,
     onOpenChange,
     items: itemsProp,
+    camera,
     layout = 'grid',
     columns = 4,
     onSelect,
@@ -213,44 +215,60 @@ export function createAttachmentMenu({
     return (
       <Popover open={isOpen} onOpenChange={setOpen}>
         <PopoverTrigger asChild>{children}</PopoverTrigger>
-        <PopoverContent
-          label={label}
-          side="top"
-          align="start"
-          minWidth={layout === 'grid' ? Math.max(264, columns * 72) : 220}
-          style={style}
-          testID={testID}
-        >
-          {recent ? <View style={{ paddingBottom: 8 }}>{recent}</View> : null}
-          {layout === 'grid' ? (
-            <View style={{ flexDirection: 'column' }}>
-              {rows.map((row) => (
-                <View key={row[0]?.id} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-                  {row.map((item) => (
-                    <GridCell
-                      key={item.id}
-                      item={item}
-                      width={cellWidth}
-                      onPress={() => select(item)}
-                      testID={testID ? `${testID}-${item.id}` : undefined}
-                    />
-                  ))}
-                </View>
-              ))}
-            </View>
-          ) : (
-            <View style={{ flexDirection: 'column', gap: 2 }}>
-              {items.map((item) => (
-                <ListRow
-                  key={item.id}
-                  item={item}
-                  onPress={() => select(item)}
-                  testID={testID ? `${testID}-${item.id}` : undefined}
-                />
-              ))}
-            </View>
-          )}
-        </PopoverContent>
+        {camera ? (
+          isOpen && (
+            <CameraMenu
+              BottomSheet={BottomSheet}
+              Button={Button}
+              camera={camera}
+              items={items}
+              label={label}
+              recent={recent}
+              style={style}
+              testID={testID}
+              onSelect={select}
+            />
+          )
+        ) : (
+          <PopoverContent
+            label={label}
+            side="top"
+            align="start"
+            minWidth={layout === 'grid' ? Math.max(264, columns * 72) : 220}
+            style={style}
+            testID={testID}
+          >
+            {recent ? <View style={{ paddingBottom: 8 }}>{recent}</View> : null}
+            {layout === 'grid' ? (
+              <View style={{ flexDirection: 'column' }}>
+                {rows.map((row) => (
+                  <View key={row[0]?.id} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                    {row.map((item) => (
+                      <GridCell
+                        key={item.id}
+                        item={item}
+                        width={cellWidth}
+                        onPress={() => select(item)}
+                        testID={testID ? `${testID}-${item.id}` : undefined}
+                      />
+                    ))}
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'column', gap: 2 }}>
+                {items.map((item) => (
+                  <ListRow
+                    key={item.id}
+                    item={item}
+                    onPress={() => select(item)}
+                    testID={testID ? `${testID}-${item.id}` : undefined}
+                  />
+                ))}
+              </View>
+            )}
+          </PopoverContent>
+        )}
       </Popover>
     );
   }
