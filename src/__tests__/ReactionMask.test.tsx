@@ -12,7 +12,10 @@ import { resolveMessageBubblePaint } from '../message-bubble/shared';
 
 jest.mock('@react-native-masked-view/masked-view', () => ({ default: 'NativeMask' }));
 
-jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native', () => ({
+  ...jest.requireActual('react-native-web'),
+  UIManager: { hasViewManagerConfig: (name: string) => name === 'RNCMaskedView' },
+}));
 
 const pill = (x: number, y = 0) => ({ x, y, width: 32, height: 24 });
 
