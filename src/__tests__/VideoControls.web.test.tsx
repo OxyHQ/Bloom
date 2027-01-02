@@ -53,6 +53,14 @@ function key(node: HTMLElement | null, key: string) {
   return event.defaultPrevented;
 }
 
+function mouse(target: HTMLElement | null, type: string, detail = 1) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail });
+  Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+  act(() => {
+    target?.dispatchEvent(event);
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
@@ -99,6 +107,48 @@ it('keeps time going left to right under RTL and keeps focusable controls off th
   key(by('Video controls'), 'k');
   expect(onPlayingChange).toHaveBeenCalledWith(false);
   expect(by('Seek')).not.toBeNull();
+});
+
+it('gives Space back to the picture after a pointer action but preserves keyboard and menu focus', () => {
+  mount({ testID: 'player' });
+  const group = by('Video controls');
+  const picture = host.querySelector<HTMLElement>('[data-testid="player-picture"]');
+  expect(picture?.tabIndex).toBe(-1);
+  const mute = by('Mute');
+  act(() => mute?.focus());
+  expect(key(mute, ' ')).toBe(false);
+  expect(document.activeElement).toBe(mute);
+  mouse(mute, 'pointerdown');
+  mouse(mute, 'pointerup');
+  mouse(mute, 'click');
+  expect(document.activeElement).toBe(group);
+  expect(key(document.activeElement as HTMLElement, ' ')).toBe(true);
+  expect(onPlayingChange.mock.calls).toEqual([[true]]);
+  expect(onMutedChange.mock.calls).toEqual([[true]]);
+  const settings = by('Settings');
+  act(() => settings?.focus());
+  mouse(settings, 'pointerup');
+  expect(document.activeElement).toBe(settings);
+  act(() => picture?.focus());
+  mouse(picture, 'click');
+  expect(document.activeElement).toBe(group);
+});
+
+it('shortens the idle timeout after the mouse leaves and restores the normal delay on return', () => {
+  mount({ playing: true });
+  const group = by('Video controls');
+  mouse(group, 'pointerout');
+  act(() => jest.advanceTimersByTime(601));
+  expect(by('Seek')).toBeNull();
+  mouse(group, 'pointermove');
+  act(() => jest.advanceTimersByTime(601));
+  expect(by('Seek')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2400));
+  expect(by('Seek')).toBeNull();
+  mount({ playing: false });
+  mouse(group, 'pointerout');
+  act(() => jest.advanceTimersByTime(3100));
+  expect(by('Seek')).toBeTruthy();
 });
 it('switches the back-button clearance with document direction while keeping the physical seek axis', async () => {
   const dir = document.documentElement.dir;

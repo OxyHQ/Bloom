@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
   type GestureResponderEvent,
+  type PointerEvent,
 } from 'react-native';
 import { Button } from '../button';
 import { BUTTON_GEOMETRY, floatingControlSize } from '../button/shared';
@@ -51,6 +52,7 @@ import { VideoTimeline } from './VideoTimeline';
 import { VolumeControl, volumeIconFor, toggleMediaMute } from '../media-controls/VolumeControl';
 
 const HIDE_MS = 3000;
+const MOUSE_LEAVE_MS = 600;
 const DOUBLE_TAP_MS = 300;
 const LOADING_MS = 400;
 const JUMP = 10;
@@ -59,6 +61,7 @@ function useVisibleControls(playing: boolean, held: boolean) {
   const [reader, setReader] = useState(false);
   const [visible, setVisible] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mouseAway = useRef(false);
   const locked = held || reader;
   useEffect(() => {
     if (IS_WEB) return;
@@ -73,18 +76,31 @@ function useVisibleControls(playing: boolean, held: boolean) {
       subscription.remove();
     };
   }, []);
-  const reveal = useCallback(() => {
+  const schedule = useCallback(() => {
     clearTimeout(timer.current);
-    setVisible(true);
     // A paused frame never hides the controls automatically, but a viewer
     // can still uncover the picture with a tap.
-    if (playing && !locked) timer.current = setTimeout(() => setVisible(false), HIDE_MS);
+    if (playing && !locked) {
+      timer.current = setTimeout(
+        () => setVisible(false),
+        mouseAway.current ? MOUSE_LEAVE_MS : HIDE_MS,
+      );
+    }
   }, [locked, playing]);
+  const reveal = useCallback(() => {
+    setVisible(true);
+    schedule();
+  }, [schedule]);
   useEffect(() => {
     reveal();
     return () => clearTimeout(timer.current);
   }, [reveal]);
-  return { visible: visible || locked, reveal, hide: () => setVisible(false) };
+  function mouseInside(inside: boolean) {
+    mouseAway.current = !inside;
+    if (inside) reveal();
+    else schedule();
+  }
+  return { visible: visible || locked, reveal, hide: () => setVisible(false), mouseInside };
 }
 
 // Keep the decoder's id, since menus may change the selection or reorder renditions.
@@ -152,7 +168,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const [sleep, setSleep] = useState<SleepTimer>('off');
   const [busy, setBusy] = useState(false);
   const [jump, setJump] = useState(0);
-  const { visible, reveal, hide } = useVisibleControls(
+  const { visible, reveal, hide, mouseInside } = useVisibleControls(
     playing,
     !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
   );
@@ -257,6 +273,19 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     reveal();
   };
   const touchPress = useRef<boolean | null>(null);
+  function focusPicture() {
+    (root.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    setFocusing(false);
+  }
+  // After a mouse action Space controls playback. A menu trigger keeps
+  // focus so the menu can restore it. Tab still reaches every control.
+  function restoreToolbarFocus({ nativeEvent, target }: PointerEvent) {
+    if (nativeEvent.pointerType !== 'mouse' || nativeEvent.button !== 0) return;
+    if (!(target instanceof Element) || target.closest('[aria-haspopup]')) return;
+    if (target.closest('button, [role="button"], [role="slider"], [role="switch"]')) {
+      focusPicture();
+    }
+  }
   function picturePress(event: GestureResponderEvent) {
     const first = pendingTap.current;
     cancelTap();
@@ -268,6 +297,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     // A native press is already relative to the picture.
     const click = event.nativeEvent as unknown as MouseEvent;
     if (IS_WEB && !(touchPress.current ?? touch)) {
+      focusPicture();
       toggle();
       if (click.detail === 2) props.onFullscreenChange?.(!props.fullscreen);
       return;
@@ -322,7 +352,10 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
         role: 'group' as const,
         onKeyDown: shortcut,
         onPointerMove: (e: React.PointerEvent) => {
-          if (e.pointerType === 'mouse') reveal();
+          if (e.pointerType === 'mouse') mouseInside(true);
+        },
+        onPointerLeave: (e: React.PointerEvent) => {
+          if (e.pointerType === 'mouse') mouseInside(false);
         },
         onPointerDown: (e: React.PointerEvent) => {
           touchPress.current = e.pointerType === 'touch';
@@ -347,7 +380,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
           {...webProps}
           accessibilityLabel={IS_WEB ? words.controls : undefined}
           testID={props.testID}
-          style={styles.root}
+          style={[styles.root, IS_WEB && !focusing && styles.pointerFocus]}
           onLayout={(e) => {
             const layout = e.nativeEvent.layout;
             setSize({ width: layout.width, height: layout.height });
@@ -369,6 +402,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
             <>
               <Pressable
                 testID={props.testID && `${props.testID}-picture`}
+                tabIndex={IS_WEB ? -1 : undefined}
                 accessible={false}
                 focusable={false}
                 style={StyleSheet.absoluteFill}
@@ -386,6 +420,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                       if (e.nativeEvent.pointerType === 'mouse') setOverToolbar(true);
                     }}
                     onPointerLeave={() => setOverToolbar(false)}
+                    onPointerUp={IS_WEB ? restoreToolbarFocus : undefined}
                   >
                     <VideoTimeline
                       chapters={chapters}
@@ -577,6 +612,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
 
 const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, ...surfaceFillVars('var(--background)') },
+  pointerFocus: { outlineWidth: 0 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
   recovery: { alignSelf: 'center' },
   message: {
