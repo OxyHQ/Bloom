@@ -1,8 +1,13 @@
-import { useBloomAppearance } from '../appearance';
+import { useBloomAppearance, useBloomControlDensity } from '../appearance/context';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Button } from '../button';
+import {
+  buttonTouchVisualInset,
+  floatingControlSize,
+  resolveButtonGeometry,
+} from '../button/shared';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -10,10 +15,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../dropdown-menu';
+import { useFloatingControl } from '../floating/lens/lens-material';
 import { useContainerWidth } from '../hooks/use-container-width';
 import { RiMore2Line } from '../icons/remix/RiMore2Line';
 import { useMessages } from '../locale/messages';
-import { splitToolbarActions, toolbarCapacity } from './shared';
+import { useTouchInput } from '../styles/pointer';
+import { capacityForItemWidth, splitToolbarActions } from './shared';
 import { NOTE_EDITOR_MESSAGES } from './messages';
 import type { NoteEditorToolbarProps } from './types';
 
@@ -60,12 +67,20 @@ export function NoteEditorToolbar({
     { size: 'md', tone: 'neutral' },
   );
   const size = inheritedSize === 'xs' || inheritedSize === 'sm' ? 'sm' : 'md';
+  // A grouped icon is square. Match the group's control size and the space
+  // web reserves around the paint for touch. Native hit slop costs no width.
+  const touch = useTouchInput();
+  const density = useBloomControlDensity();
+  const resolved = useFloatingControl(undefined) ? floatingControlSize(touch) : size;
+  const { height } = resolveButtonGeometry(resolved, undefined, density, touch);
+  const itemWidth = height + 2 * buttonTouchVisualInset(height, touch);
   const { messages } = useMessages(NOTE_EDITOR_MESSAGES);
   const { width, onLayout } = useContainerWidth();
   const labels = { ...messages.toolbar, ...labelsProp };
   const { inline, overflow } = useMemo(
-    () => splitToolbarActions(actions, width === null ? null : toolbarCapacity(width, size)),
-    [actions, width, size],
+    () =>
+      splitToolbarActions(actions, width === null ? null : capacityForItemWidth(width, itemWidth)),
+    [actions, width, itemWidth],
   );
 
   return (

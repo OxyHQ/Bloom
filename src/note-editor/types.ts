@@ -100,7 +100,7 @@ export interface NoteEditorToolbarLabels {
 export interface NoteEditorToolbarProps {
   /** The actions, in the order they are drawn. */
   actions: ReadonlyArray<NoteEditorAction>;
-  /** The `Button.Group` rung. Default `md` (34px items); `sm` is 30. */
+  /** The `Button.Group` rung. Defaults to `md`. Touch controls keep their full target. */
   size?: 'md' | 'sm';
   /** Disables every action and the overflow, without each caller writing it per action. */
   disabled?: boolean;
