@@ -163,6 +163,53 @@ export function AssistantButtonBase({
     ? []
     : Array.from(new Set([label, ...(shortLabel ? [shortLabel] : []), ...suggestions]));
   const props = { variant: type, maxScale, height, rtl, color: colors.text };
+  // The lens composites its own children in front. A sibling caption
+  // becomes part of the sampled backdrop and gets blurred on Android.
+  const caption = !compact && (
+    <View
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        {
+          position: 'absolute',
+          inset: 0,
+          overflow: 'hidden',
+          borderRadius: height / 2,
+          flexDirection: 'row',
+          alignItems: 'center',
+        },
+        pointerEventsStyle('none'),
+      ]}
+    >
+      {mic && (
+        <View style={{ width: leading, alignItems: 'center' }}>
+          <Icon size={20} fill={colors.text} />
+        </View>
+      )}
+      <View style={{ flex: 1, height }}>
+        {active ? (
+          <LiveCaption
+            key={active.phraseId}
+            {...props}
+            width={width - leading}
+            text={active.text || name}
+            reduced={!motion}
+          />
+        ) : (
+          <Caption
+            key={text}
+            {...props}
+            text={text}
+            natural={natural}
+            route={route}
+            reveal={motion && step > 0}
+            leaving={Boolean(count) && leaving}
+          />
+        )}
+      </View>
+    </View>
+  );
   return (
     <View
       style={[{ flexDirection: 'row', alignItems: 'center', gap }, pointerEventsStyle('box-none')]}
@@ -203,6 +250,7 @@ export function AssistantButtonBase({
             style={{ width: '100%' }}
             paddingHorizontal={0}
             material="lens"
+            decoration={caption}
             appearance="outline"
             tone="neutral"
             testID={testID}
@@ -238,51 +286,6 @@ export function AssistantButtonBase({
                 />
               )}
             </Light>
-          )}
-          {!compact && (
-            <View
-              aria-hidden
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[
-                {
-                  position: 'absolute',
-                  inset: 0,
-                  overflow: 'hidden',
-                  borderRadius: height / 2,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                },
-                pointerEventsStyle('none'),
-              ]}
-            >
-              {mic && (
-                <View style={{ width: leading, alignItems: 'center' }}>
-                  <Icon size={20} fill={colors.text} />
-                </View>
-              )}
-              <View style={{ flex: 1, height }}>
-                {active ? (
-                  <LiveCaption
-                    key={active.phraseId}
-                    {...props}
-                    width={width - leading}
-                    text={active.text || name}
-                    reduced={!motion}
-                  />
-                ) : (
-                  <Caption
-                    key={text}
-                    {...props}
-                    text={text}
-                    natural={natural}
-                    route={route}
-                    reveal={motion && step > 0}
-                    leaving={Boolean(count) && leaving}
-                  />
-                )}
-              </View>
-            </View>
           )}
         </AnimatedView>
       </View>

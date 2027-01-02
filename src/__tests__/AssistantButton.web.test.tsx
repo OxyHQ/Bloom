@@ -28,7 +28,8 @@ let mockVisible = true;
 const host = createHeaderActionsHost();
 const press = jest.fn();
 const ask = () => container.querySelector('[data-testid="ask"]') as HTMLButtonElement;
-const visibleText = () => ask().parentElement?.textContent;
+// A sibling can look correct in a browser but is behind the native lens.
+const visibleText = () => ask().textContent;
 const advance = (ms: number) =>
   act(() => {
     jest.advanceTimersByTime(ms);
