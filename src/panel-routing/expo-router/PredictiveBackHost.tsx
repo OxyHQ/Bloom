@@ -1,9 +1,8 @@
-import type { ComponentType } from 'react';
+import { optionalNativeView } from '../../platform-surface/native-view';
 import {
   Platform,
-  UIManager,
   View,
-  requireNativeComponent,
+  type HostComponent,
   type NativeSyntheticEvent,
   type ViewProps,
 } from 'react-native';
@@ -16,13 +15,11 @@ export interface PredictiveBackHostProps extends ViewProps {
   onBackCommitted: (event: NativeSyntheticEvent<{ sessionKey: string; gestureId: number }>) => void;
 }
 
-let nativeHost: ComponentType<PredictiveBackHostProps> | null | undefined;
+let nativeHost: HostComponent<PredictiveBackHostProps> | null | undefined;
 function loadNativeHost() {
+  if (Platform.OS !== 'android') return null;
   if (nativeHost === undefined) {
-    nativeHost =
-      Platform.OS === 'android' && UIManager?.getViewManagerConfig?.('BloomPredictiveBackHost')
-        ? requireNativeComponent<PredictiveBackHostProps>('BloomPredictiveBackHost')
-        : null;
+    nativeHost = optionalNativeView<PredictiveBackHostProps>('BloomPredictiveBackHost');
   }
   return nativeHost;
 }
