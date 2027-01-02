@@ -34,6 +34,17 @@ it('renders no UI under control scopes and delegates the offline notice to Toast
     );
     expect(host.innerHTML).toBe('');
     expect(mockToast.error.mock.calls[0]?.[1]).not.toHaveProperty('size');
+    const options = mockToast.error.mock.calls[0][1] as { onDismiss: () => void };
+    expect(options).toMatchObject({ closeButton: true, dismissible: true });
+    act(() => options.onDismiss());
+    act(() =>
+      root.render(
+        <BloomScope size="xs">
+          <ConnectionStatusToasts offlineMessage="Sin conexión" />
+        </BloomScope>,
+      ),
+    );
+    expect(mockToast.error).toHaveBeenCalledTimes(1);
   } finally {
     act(() => root.unmount());
     host.remove();
