@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
+import { SeriesReveal } from './primitives/SeriesReveal';
 
 import { useTheme } from '../theme/use-theme';
 import { curvePath, fixedDomainTicks, type Point } from './geometry';
@@ -214,11 +215,12 @@ export function LineChartCard({
   const hovering = activeIndex !== null;
   const total = headline ?? values.reduce((sum, v) => sum + v, 0);
   const point = hovering ? data[activeIndex] : undefined;
-  const label = point
-    ? getPointTitle
-      ? getPointTitle(point, activeIndex!)
-      : monthTitle(point.label, chartLocale)
-    : title;
+  const label =
+    point && activeIndex !== null
+      ? getPointTitle
+        ? getPointTitle(point, activeIndex)
+        : monthTitle(point.label, chartLocale)
+      : title;
 
   const id = useSvgIdPrefix('bloom-line');
 
@@ -270,7 +272,7 @@ export function LineChartCard({
               x: x(i),
               y: y(
                 anim.from && anim.from.length === values.length
-                  ? lerp(anim.from[i]!, v, anim.progress)
+                  ? lerp(anim.from[i] ?? v, v, anim.progress)
                   : v,
               ),
             }));
@@ -285,11 +287,8 @@ export function LineChartCard({
                     <Stop offset="0" stopColor={fill} stopOpacity={0.35} />
                     <Stop offset="1" stopColor={fill} stopOpacity={0} />
                   </LinearGradient>
-                  <ClipPath id={`${id}reveal`}>
-                    <Rect x={0} y={0} width={revealWidth} height={size.height} />
-                  </ClipPath>
                 </Defs>
-                <G clipPath={`url(#${id}reveal)`}>
+                <SeriesReveal width={size.width} height={size.height} visibleWidth={revealWidth}>
                   <Path
                     d={closedAreaPath(points, box.bottom, curve)}
                     fill={`url(#${id}fill)`}
@@ -301,7 +300,7 @@ export function LineChartCard({
                     stroke={stroke}
                     strokeWidth={2.5}
                   />
-                </G>
+                </SeriesReveal>
                 {active ? (
                   <>
                     {/* recharts paints the tooltip cursor over the series. */}
