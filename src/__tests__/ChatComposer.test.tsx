@@ -1446,6 +1446,7 @@ it('leaves a manual message anchor in the layout without claiming taps or keys',
   const host = mount(
     <MessageContextMenu
       trigger="manual"
+      align="end"
       open={false}
       onOpenChange={request}
       items={[{ id: 'copy', label: 'Copy' }]}

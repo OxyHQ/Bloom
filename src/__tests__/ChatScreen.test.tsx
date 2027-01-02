@@ -402,6 +402,25 @@ describe('PinnedMessageBar', () => {
 // ---------------------------------------------------------------------------
 
 describe('ChatBackground', () => {
+  it('only extends the fixed edges requested by a transcript and keeps the same content', () => {
+    let timeline: HTMLElement | undefined;
+    for (const edgeFade of [undefined, 'top', 'bottom', 'both'] as const) {
+      mount(
+        <ChatBackground edgeFade={edgeFade} testID="thread">
+          <div data-testid="timeline" />
+        </ChatBackground>,
+      );
+      expect(Boolean(maybeTestId('thread-edge-top'))).toBe(
+        edgeFade === 'top' || edgeFade === 'both',
+      );
+      expect(Boolean(maybeTestId('thread-edge-bottom'))).toBe(
+        edgeFade === 'bottom' || edgeFade === 'both',
+      );
+      timeline ??= byTestId('timeline');
+      expect(byTestId('timeline')).toBe(timeline);
+    }
+  });
+
   it('draws only the layer its variant asks for', () => {
     mount(<ChatBackground variant="plain" testID="bg" />);
     expect(maybeTestId('chat-background-pattern')).toBeNull();

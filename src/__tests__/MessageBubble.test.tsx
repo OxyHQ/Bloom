@@ -1058,7 +1058,7 @@ describe('balloon conversation', () => {
           pending={entering}
           direction="outgoing"
           shape="balloon"
-          media={<video data-testid="player" />}
+          media={<video data-testid="player" muted />}
           reactions={count ? [{ emoji: '❤️', count }] : []}
         />,
       );
@@ -1099,6 +1099,29 @@ describe('balloon conversation', () => {
     act(() => target?.click());
     expect(open).toHaveBeenCalledTimes(1);
     expect(react).not.toHaveBeenCalled();
+  });
+
+  it('keeps drag selection, but stops a second mouse down from cancelling quick reactions', () => {
+    const react = jest.fn();
+    mount(
+      <MessageBubble direction="incoming" shape="balloon" text="Two words" onDoublePress={react} />,
+    );
+    const target = container.querySelector<HTMLElement>('[data-bloom-message-press]');
+    if (!target) throw new Error('Missing message anchor');
+    const down = (detail: number) =>
+      target.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail }),
+      );
+    act(() => {
+      expect(down(1)).toBe(true);
+      target.click();
+      expect(down(2)).toBe(false);
+      target.click();
+      expect(down(1)).toBe(true);
+    });
+    expect(react).toHaveBeenCalledTimes(1);
+    mount(<MessageBubble direction="incoming" shape="balloon" text="Two words" onPress={react} />);
+    expect(down(2)).toBe(true);
   });
 
   it('gives the message its own keyboard menu without intercepting links', () => {

@@ -50,6 +50,7 @@ export function createMessageContextMenu({
   function MessageContextMenu({
     children,
     trigger = 'press',
+    align,
     open,
     defaultOpen,
     onOpenChange,
@@ -78,7 +79,13 @@ export function createMessageContextMenu({
         onOpenChange={onOpenChange}
       >
         <DropdownMenuTrigger asChild={trigger === 'press'}>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent label={label} minWidth={224} style={style} testID={testID}>
+        <DropdownMenuContent
+          align={align}
+          label={label}
+          minWidth={224}
+          style={style}
+          testID={testID}
+        >
           {showReactions ? (
             <View style={{ paddingBottom: 4 }}>
               <ReactionPicker

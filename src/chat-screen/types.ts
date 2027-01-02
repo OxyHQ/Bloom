@@ -217,6 +217,8 @@ export interface ChatBackgroundPatternImage {
 }
 
 export interface ChatBackgroundProps {
+  /** Continue a fixed header or composer into the scrolling transcript. Off for overlay chrome. */
+  edgeFade?: 'top' | 'bottom' | 'both';
   /** Default `plain`. */
   variant?: ChatBackgroundVariant;
   /** The wallpaper image. `variant="image"` only. */

@@ -1,6 +1,7 @@
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextStyle, ViewStyle } from 'react-native';
 
+import type { DropdownMenuContentProps } from '../dropdown-menu';
 import type { BloomIconComponent } from '../icons/icon-component';
 
 /**
@@ -538,6 +539,8 @@ export interface MessageMenuItem {
 export interface MessageContextMenuProps {
   /** Choose `manual` with controlled `open` when the child owns tap, hold and context actions. */
   trigger?: 'press' | 'manual';
+  /** Align to the message edge in a wide transcript. Sheets retain their native placement. */
+  align?: DropdownMenuContentProps['align'];
   /** Trigger element, or the unmodified anchor content for a manual menu. */
   children?: ReactNode;
   open?: boolean;

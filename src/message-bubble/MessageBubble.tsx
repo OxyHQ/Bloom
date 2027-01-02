@@ -480,6 +480,21 @@ function MessageBubbleComponent({
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={handlePress}
       onLongPress={onLongPress}
+      {...(IS_WEB && onDoublePress
+        ? {
+            // Native word selection on the second mouse down cancels RNW's
+            // press. Leave the first down untouched so drag-to-copy still works.
+            onMouseDown: (event: React.MouseEvent) => {
+              if (
+                event.button === 0 &&
+                event.detail === 2 &&
+                Date.now() - lastPress.current < DOUBLE_PRESS_MS
+              ) {
+                event.preventDefault();
+              }
+            },
+          }
+        : null)}
       {...(IS_WEB && contextAction !== undefined
         ? {
             onContextMenu: (event: { preventDefault?: () => void }) => {
