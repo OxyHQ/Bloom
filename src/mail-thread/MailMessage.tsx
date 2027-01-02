@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Avatar } from '../avatar';
 import { Button } from '../button';
 import { Card } from '../card';
+import { useDirectionProps } from '../hooks/use-is-rtl';
 import { useContainerWidth } from '../hooks/use-container-width';
 import { ComposerAttachmentStrip } from '../chat-composer';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -14,6 +15,7 @@ import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
 import { MailStar } from '../mail-list/parts';
 import { mailStrings, resolveMailPaint } from '../mail-list/shared';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
+import { BREAKPOINTS } from '../styles/breakpoints';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { webDataSet } from '../styles/web-data';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -37,7 +39,7 @@ import type { MailMessageProps } from './types';
 /**
  * One message in a thread, collapsed or open.
  *
- * COLLAPSED it is one line: who, the first words, and when. OPEN it grows a
+ * COLLAPSED it shows who, the first words, and when. OPEN it grows a
  * full header (the addresses, the full date), the body slot, the trimmed-content
  * toggle, the attachments and the three replies.
  *
@@ -51,8 +53,8 @@ import type { MailMessageProps } from './types';
  *
  * THE BODY IS A SLOT. This family renders no HTML and no rich text; a mail body
  * is markup from a stranger and sanitising it is the app's decision, not a
- * component's. What Bloom owns around it is the frame, the indent (the body
- * starts under the NAME, not under the avatar) and the trimmed-content toggle.
+ * component's. Bloom owns the surrounding frame. The body starts under the
+ * name in a wide reading pane and uses both gutters in a narrow pane.
  *
  * ACCESSIBILITY: the disclosure is a `button` carrying `aria-expanded` and the
  * native `accessibilityState.expanded`, named "Expand message: <sender>" so a
@@ -104,8 +106,18 @@ export function MailMessage({
 
   const geo = MAIL_THREAD_GEOMETRY;
   const { width, onLayout } = useContainerWidth();
+  const direction = useDirectionProps();
+  // A reading pane can be narrow even on a wide desktop. Measure the stable
+  // card host so a disclosure keeps the same geometry while it opens.
+  const compact = width !== null && width < BREAKPOINTS.sm;
+  const bodyStart = compact ? geo.paddingHorizontal : MAIL_BODY_INSET;
+  const stacked = open && compact;
   const name = addressName(sender);
   const stamp = open ? (date ?? time) : (time ?? date);
+  // The address lines move between the sender column and the body on
+  // resize. Keep each disclosure with its message across that move.
+  const [showAllTo, setShowAllTo] = useState(false);
+  const [showAllCc, setShowAllCc] = useState(false);
   const hasAttachments = (attachments ?? []).length > 0;
 
   const toggleStyle: WebCssStyle = {
@@ -113,9 +125,33 @@ export function MailMessage({
     alignItems: 'center',
     gap: 6,
     minWidth: 0,
+    minHeight: compact ? geo.action : undefined,
     borderRadius: 6,
     '--bloom-mail-ring': paint.accent,
   };
+
+  // A short timestamp and the actions can leave room for only one preview
+  // character beside a name. Both lines fit in the compact touch target.
+  const senderText = (
+    <Text
+      variant={unread ? 'body-semibold' : 'body-medium'}
+      numberOfLines={stacked ? 2 : 1}
+      style={{ color: paint.text, flexShrink: 1, minWidth: 0, maxWidth: compact ? '100%' : '60%' }}
+      testID={testID ? `${testID}-sender` : undefined}
+    >
+      {name}
+    </Text>
+  );
+  const previewText = open ? null : (
+    <Text
+      variant="body-2-regular"
+      numberOfLines={1}
+      style={{ color: paint.textTertiary, flex: compact ? undefined : 1, minWidth: 0 }}
+      testID={testID ? `${testID}-preview` : undefined}
+    >
+      {preview}
+    </Text>
+  );
 
   const replies = [
     onReply === undefined
@@ -129,17 +165,52 @@ export function MailMessage({
       : { key: 'forward', label: text.forward, icon: RiShareForwardLine, onPress: onForward },
   ].filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-  // Opening changes the content, not its surface or host. Keeping the Card
-  // mounted also preserves keyboard focus on the disclosure while it expands.
-  // Three labelled actions need about 320 of the message's own width; under
-  // that the group keeps the glyphs and drops the words, which is what
-  // `Button` is built for — the accessible name is the label either
-  // way, so nothing is lost by the labels going.
-  const compactReplies = !replyLabelsFit(
-    width === null ? null : Math.max(0, width - MAIL_BODY_INSET - geo.paddingHorizontal),
-  );
+  // Translated reply labels can exceed the baseline even when all three
+  // English labels would fit. Remember the labelled width while icon-only,
+  // otherwise measuring the smaller icons would immediately undo the switch.
+  const actionNames = replies.map((reply) => reply.label).join(', ');
+  const [measured, setMeasured] = useState<{ names: string; width: number }>();
+  const available = width === null ? null : width - bodyStart - geo.paddingHorizontal;
+  const compactReplies =
+    !replyLabelsFit(available) ||
+    (available !== null && measured?.names === actionNames && measured.width > available);
+  const details =
+    open && ((stacked && stamp !== undefined) || to?.length || cc?.length) ? (
+      <View style={{ gap: 2 }} testID={testID ? `${testID}-details` : undefined}>
+        {stacked && stamp !== undefined ? (
+          <Text
+            variant="caption-1-regular"
+            style={{ color: paint.textTertiary }}
+            testID={testID ? `${testID}-time` : undefined}
+          >
+            {stamp}
+          </Text>
+        ) : null}
+        {to?.length ? (
+          <MailAddressLine
+            label={text.to}
+            addresses={to}
+            expanded={showAllTo}
+            onExpandedChange={setShowAllTo}
+            strings={strings}
+            testID={testID ? `${testID}-to` : undefined}
+          />
+        ) : null}
+        {cc?.length ? (
+          <MailAddressLine
+            label={text.cc}
+            addresses={cc}
+            expanded={showAllCc}
+            onExpandedChange={setShowAllCc}
+            strings={strings}
+            testID={testID ? `${testID}-cc` : undefined}
+          />
+        ) : null}
+      </View>
+    ) : null;
   return (
     <Card
+      onLayout={onLayout}
       appearance="solid"
       border="none"
       elevation="s"
@@ -148,9 +219,10 @@ export function MailMessage({
       style={[open ? { paddingBottom: geo.paddingVertical } : null, style]}
     >
       <View
+        {...direction}
         style={{
           flexDirection: 'row',
-          alignItems: open ? 'flex-start' : 'center',
+          alignItems: open && !compact ? 'flex-start' : 'center',
           paddingTop: geo.paddingVertical,
           paddingBottom: geo.paddingVertical,
           paddingLeft: geo.paddingHorizontal,
@@ -177,28 +249,16 @@ export function MailMessage({
             style={toggleStyle}
             testID={testID ? `${testID}-toggle` : undefined}
           >
-            <Text
-              variant={unread ? 'body-semibold' : 'body-medium'}
-              numberOfLines={1}
-              // Shrinkable: the row's own date is not, so a long sender on a
-              // narrow pane has to give way or it overruns the star beside it
-              // (measured at 390px, where the two overlapped by a few pixels).
-              style={{ color: paint.text, flexShrink: 1, minWidth: 0, maxWidth: '60%' }}
-              testID={testID ? `${testID}-sender` : undefined}
-            >
-              {name}
-            </Text>
-            {open ? (
-              <View style={{ flex: 1 }} />
+            {compact ? (
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                {senderText}
+                {previewText}
+              </View>
             ) : (
-              <Text
-                variant="body-2-regular"
-                numberOfLines={1}
-                style={{ color: paint.textTertiary, flex: 1, minWidth: 0 }}
-                testID={testID ? `${testID}-preview` : undefined}
-              >
-                {preview}
-              </Text>
+              <>
+                {senderText}
+                {open ? <View style={{ flex: 1 }} /> : previewText}
+              </>
             )}
             {hasAttachments ? (
               <View
@@ -210,37 +270,18 @@ export function MailMessage({
                 <RiAttachment2 width={geo.glyph} height={geo.glyph} fill={paint.textGraphical} />
               </View>
             ) : null}
-            {stamp === undefined ? null : (
+            {stamp === undefined || stacked ? null : (
               <Text
                 variant="caption-1-regular"
                 numberOfLines={1}
-                style={{ color: paint.textTertiary, flexShrink: 0 }}
+                style={{ color: paint.textTertiary, flexShrink: 0, maxWidth: open ? '65%' : '45%' }}
                 testID={testID ? `${testID}-time` : undefined}
               >
                 {stamp}
               </Text>
             )}
           </Pressable>
-          {open ? (
-            <View style={{ gap: 2 }}>
-              {(to ?? []).length > 0 ? (
-                <MailAddressLine
-                  label={text.to}
-                  addresses={to as NonNullable<typeof to>}
-                  strings={strings}
-                  testID={testID ? `${testID}-to` : undefined}
-                />
-              ) : null}
-              {(cc ?? []).length > 0 ? (
-                <MailAddressLine
-                  label={text.cc}
-                  addresses={cc as NonNullable<typeof cc>}
-                  strings={strings}
-                  testID={testID ? `${testID}-cc` : undefined}
-                />
-              ) : null}
-            </View>
-          ) : null}
+          {stacked ? null : details}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 }}>
           <MailStar
@@ -258,16 +299,16 @@ export function MailMessage({
 
       {open ? (
         <View
-          // The BODY is what measures itself, not the card: the reply group
-          // lives in here, and `Card` has no `onLayout` of its own to borrow.
-          onLayout={onLayout}
+          {...direction}
           style={{
-            paddingLeft: MAIL_BODY_INSET,
-            paddingRight: geo.paddingHorizontal,
+            paddingInlineStart: bodyStart,
+            paddingInlineEnd: geo.paddingHorizontal,
+            minWidth: 0,
             gap: 12,
           }}
           testID={testID ? `${testID}-body` : undefined}
         >
+          {stacked ? details : null}
           {children}
           {trimmed === undefined ? null : (
             <MailQuoteToggle strings={strings} testID={testID ? `${testID}-trimmed` : undefined}>
@@ -294,20 +335,38 @@ export function MailMessage({
             />
           ) : null}
           {replies.length > 0 ? (
-            <Button.Group accessibilityLabel={text.attachments} style={{ alignSelf: 'flex-start' }}>
-              {replies.map((reply) => (
-                <Button
-                  key={reply.key}
-                  leadingIcon={reply.icon}
-                  iconOnly={compactReplies}
-                  accessibilityLabel={reply.label}
-                  onPress={reply.onPress}
-                  testID={testID ? `${testID}-${reply.key}` : undefined}
-                >
-                  {reply.label}
-                </Button>
-              ))}
-            </Button.Group>
+            <View
+              style={{ alignSelf: 'flex-start' }}
+              onLayout={
+                compactReplies
+                  ? undefined
+                  : (event) => {
+                      const labelledWidth = Math.ceil(event.nativeEvent.layout.width);
+                      if (
+                        labelledWidth > 0 &&
+                        (measured?.names !== actionNames || measured.width !== labelledWidth)
+                      ) {
+                        setMeasured({ names: actionNames, width: labelledWidth });
+                      }
+                    }
+              }
+              testID={testID ? `${testID}-replies` : undefined}
+            >
+              <Button.Group accessibilityLabel={actionNames}>
+                {replies.map((reply) => (
+                  <Button
+                    key={reply.key}
+                    leadingIcon={reply.icon}
+                    iconOnly={compactReplies}
+                    accessibilityLabel={reply.label}
+                    onPress={reply.onPress}
+                    testID={testID ? `${testID}-${reply.key}` : undefined}
+                  >
+                    {reply.label}
+                  </Button>
+                ))}
+              </Button.Group>
+            </View>
           ) : null}
         </View>
       ) : null}

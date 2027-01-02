@@ -160,7 +160,107 @@ describe('defaultExpandedIds', () => {
 //  MailMessage, rendered
 // ---------------------------------------------------------------------------
 
+// Drive RNW's ResizeObserver handler in jsdom, which has no layout engine.
+function layout(id: string, width: number) {
+  const host = byTestId(id) as HTMLElement & {
+    __reactLayoutHandler: (event: { nativeEvent: { layout: { width: number } } }) => void;
+  };
+  act(() => host.__reactLayoutHandler({ nativeEvent: { layout: { width } } }));
+}
+
 describe('MailMessage', () => {
+  it('uses both gutters for narrow mail and keeps addresses, focus and content on resize', () => {
+    const address = 'long-destination-in-a-narrow-panel@office.example';
+    mount(
+      <MailMessage
+        {...message('m1')}
+        testID="m"
+        to={[{ address }]}
+        cc={ALL}
+        date="Saturday, 14 November 2026, 10:45"
+        defaultExpanded
+      >
+        <iframe title="Sample newsletter" data-testid="newsletter" style={{ width: '100%' }} />
+      </MailMessage>,
+    );
+    const toggle = byTestId('m-toggle');
+    const frame = byTestId('newsletter');
+    const body = byTestId('m-body');
+    layout('m', 320);
+    expect(getComputedStyle(body).paddingLeft).toBe('16px');
+    expect(getComputedStyle(body).paddingRight).toBe('16px');
+    expect(body.contains(byTestId('m-time'))).toBe(true);
+    expect(toggle.contains(byTestId('m-time'))).toBe(false);
+    expect(body.contains(byTestId('m-to'))).toBe(true);
+    expect(byTestId('m-to-names').textContent).toBe(address);
+    expect(getComputedStyle(byTestId('m-to-names')).whiteSpace).not.toBe('nowrap');
+    click(byTestId('m-cc-more'));
+    expect(maybe('m-cc-more')).toBeNull();
+    act(() => toggle.focus());
+    layout('m', 820);
+    expect(document.activeElement).toBe(toggle);
+    expect(getComputedStyle(body).paddingLeft).toBe(`${MAIL_BODY_INSET}px`);
+    expect(toggle.contains(byTestId('m-time'))).toBe(true);
+    expect(maybe('m-cc-more')).toBeNull();
+    expect(byTestId('newsletter')).toBe(frame);
+    layout('m', 480);
+    expect(byTestId('newsletter')).toBe(frame);
+    expect(getComputedStyle(body).paddingLeft).toBe('16px');
+  });
+
+  it('lets a compact preview share a text column with the sender beside a short date', () => {
+    mount(<MailMessage {...message('m1')} testID="m" />);
+    layout('m', 320);
+    const column = byTestId('m-sender').parentElement;
+    expect(column?.contains(byTestId('m-preview'))).toBe(true);
+    expect(column?.contains(byTestId('m-time'))).toBe(false);
+    expect(getComputedStyle(byTestId('m-toggle')).minHeight).toBe('44px');
+    layout('m', 800);
+    expect(byTestId('m-toggle').contains(byTestId('m-time'))).toBe(true);
+  });
+
+  it('mirrors the wide sender inset and keeps the compact gutter symmetric', () => {
+    const previous = document.documentElement.dir;
+    document.documentElement.dir = 'rtl';
+    try {
+      mount(<MailMessage {...message('m1')} defaultExpanded testID="m" />);
+      layout('m', 720);
+      const body = byTestId('m-body');
+      expect(getComputedStyle(body).paddingRight).toBe(`${MAIL_BODY_INSET}px`);
+      expect(getComputedStyle(body).paddingLeft).toBe('16px');
+      layout('m', 390);
+      expect(getComputedStyle(body).paddingRight).toBe('16px');
+    } finally {
+      document.documentElement.dir = previous;
+    }
+  });
+
+  it('collapses long translated labels to named icons and restores them with enough space', () => {
+    const onReply = jest.fn();
+    mount(
+      <MailMessage
+        {...message('m1')}
+        defaultExpanded
+        testID="m"
+        strings={{ reply: 'Responder', replyAll: 'Responder a todos', forward: 'Reenviar' }}
+        onReply={onReply}
+        onReplyAll={() => {}}
+        onForward={() => {}}
+      />,
+    );
+    layout('m', 390);
+    layout('m-replies', 397);
+    expect(byTestId('m-reply-all').textContent).toBe('');
+    expect(byTestId('m-reply-all').getAttribute('aria-label')).toBe('Responder a todos');
+    expect(
+      byTestId('m-replies').querySelector('[role="group"]')?.getAttribute('aria-label'),
+    ).toContain('Responder a todos');
+    click(byTestId('m-reply'));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    layout('m', 480);
+    expect(byTestId('m-reply-all').textContent).toBe('Responder a todos');
+  });
+
   it('fits reply controls to the padded body capacity and preserves their accessible actions', () => {
     const measure = jest.spyOn(ContainerWidth, 'useContainerWidth');
     const onForward = jest.fn();

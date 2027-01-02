@@ -294,6 +294,53 @@ describe('MailComposeHeader', () => {
 // ---------------------------------------------------------------------------
 
 describe('MailComposeSurface', () => {
+  it('lets a sheet and its editor take their content height or shrink inside a screen', () => {
+    mount(
+      <MailComposeSurface variant="sheet" testID="s">
+        <textarea aria-label="Draft" />
+      </MailComposeSurface>,
+    );
+    for (const id of ['s', 's-body']) {
+      const style = getComputedStyle(byTestId(id));
+      expect(style.flexGrow).toBe('1');
+      expect(style.flexShrink).toBe('1');
+      expect(style.flexBasis).not.toBe('0%');
+      expect(style.minHeight).toBe('0px');
+    }
+  });
+
+  it('wraps the footer without removing or reordering its controls', () => {
+    const commands = jest.fn();
+    mount(
+      <MailComposeSurface
+        variant="sheet"
+        testID="s"
+        strings={{ send: 'Enviar' }}
+        onSend={() => commands('send')}
+        onAttach={() => commands('attach')}
+        footer={
+          <button
+            type="button"
+            data-testid="extra"
+            aria-label="Save draft"
+            onClick={() => commands('extra')}
+          />
+        }
+        onDiscard={() => commands('discard')}
+      />,
+    );
+    const footer = byTestId('s-footer');
+    expect(getComputedStyle(footer).flexWrap).toBe('wrap');
+    expect(Array.from(footer.querySelectorAll('button'), (item) => item.dataset.testid)).toEqual([
+      's-send',
+      's-attach',
+      'extra',
+      's-discard',
+    ]);
+    for (const id of ['s-send', 's-attach', 'extra', 's-discard']) click(byTestId(id));
+    expect(commands.mock.calls.flat()).toEqual(['send', 'attach', 'extra', 'discard']);
+  });
+
   it('draws a frame when docked and none at all when a sheet', () => {
     mount(<MailComposeSurface variant="docked" testID="s" />);
     expect(getComputedStyle(byTestId('s')).borderTopWidth).toBe('1px');

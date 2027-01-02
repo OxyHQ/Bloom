@@ -55,6 +55,12 @@ import { MailComposeHeader, MailComposeSurface } from '@oxy.so/bloom';
 because whatever presented it already did. Mount it as a `Dialog`'s child in its
 sheet placement, or inside a `BottomSheet`, or as a full-screen route.
 
+Inside a thread, put the reply editor directly in the sheet. The body takes
+its content height and the thread owns scrolling. In a fixed-height screen,
+use a single `ScrollArea` around the editor inside the body slot. It shrinks
+to the space left by the header, attachments and footer. The footer wraps its
+extra actions and discard control together when one line is too narrow.
+
 `variant="docked"` is the desktop panel: it paints the card rung, its own
 hairline and its own radius, and it publishes that fill with
 `SurfaceLevelProvider` so the chips, hairlines and quiet text inside it step off

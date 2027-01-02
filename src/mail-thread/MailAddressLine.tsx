@@ -61,10 +61,7 @@ export function MailAddressLine({
 
   return (
     <View
-      style={[
-        { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, minWidth: 0 },
-        style,
-      ]}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 }, style]}
       testID={testID}
     >
       <Text
@@ -76,7 +73,7 @@ export function MailAddressLine({
       </Text>
       <Text
         variant="caption-1-regular"
-        numberOfLines={open ? undefined : 1}
+        selectable
         style={{ color: paint.textSecondary, flexShrink: 1, minWidth: 0 }}
         testID={testID ? `${testID}-names` : undefined}
       >
