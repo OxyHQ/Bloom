@@ -306,7 +306,9 @@ export function AttachmentCameraSheet({
             accessibilityLabel={labels.back}
             onPress={() => (options ? setOptions(false) : close(true))}
           />
-          <View style={{ backgroundColor: captureControls.background, borderRadius: 36, padding: 6 }}>
+          <View
+            style={{ backgroundColor: captureControls.background, borderRadius: 36, padding: 6 }}
+          >
             <Button
               appearance="plain"
               paddingHorizontal={0}
