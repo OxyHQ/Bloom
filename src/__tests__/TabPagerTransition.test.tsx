@@ -9,7 +9,7 @@ import {
   type TabPagerHandle,
   type TabPagerProps,
 } from '../tab-pager/expo-router/TabPager';
-import type { PredictiveBackHostProps } from '../tab-pager/expo-router/PredictiveBackHost';
+import type { PredictiveBackHostProps } from '../panel-routing/expo-router/PredictiveBackHost';
 import { Screen, useScreen } from '../screen';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { createPageModel } from '../tab-pager/pages';
@@ -21,7 +21,7 @@ let mockPagerProps: {
   onPageSelected: (event: { nativeEvent: { position: number } }) => void;
   offscreenPageLimit: number;
 };
-jest.mock('../tab-pager/expo-router/PredictiveBackHost', () => ({
+jest.mock('../panel-routing/expo-router/PredictiveBackHost', () => ({
   isPredictiveBackAvailable: () => true,
   PredictiveBackHost: (props: PredictiveBackHostProps) => {
     mockHost = props;

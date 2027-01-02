@@ -1,3 +1,4 @@
+import type { SurfaceBackPage } from '../overlay/SurfaceBackPage';
 import { IS_WEB } from '../styles/platform';
 import { HeaderActions } from '../page-header/HeaderActions';
 import { useDialogFooter } from './DialogFooter';
@@ -52,6 +53,7 @@ import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
  *   - `title` / `description` / `actions` / `children` → declarative body
  */
 export function DialogBottomSheet({
+  BackPage,
   backdrop,
   transition,
   control,
@@ -189,7 +191,7 @@ export function DialogBottomSheet({
   // `false` from `onDismissAttempt` blocks the BottomSheet's own dismissal:
   // `dismissOnBackdrop` for a backdrop tap or a pan, `dismissOnBack` for Android
   // Back and Escape, which first take the header's back when it shows one.
-  const onDismissAttempt = useDismissAttempt(
+  const { onDismissAttempt, previewBackDismissal, backStep } = useDismissAttempt(
     dismissOnBackdrop,
     dismissOnBack,
     header,
@@ -279,17 +281,22 @@ export function DialogBottomSheet({
   // controller (`scrollY`) that drives the small-title cross-fade. `contentPadding`
   // is dropped (the large title + screens own their padding).
   const headerBody = header ? (
-    scrollableResolved ? (
-      <>
+    <>
+      {scrollableResolved ? (
         <DialogLargeTitle controller={headerController} header={header} />
-        <DialogHeaderProvider controller={headerController}>{dialogBody}</DialogHeaderProvider>
-      </>
-    ) : (
-      <>
+      ) : (
         <View style={{ height: DIALOG_NAV_BAR_HEIGHT }} />
-        <DialogHeaderProvider controller={headerController}>{dialogBody}</DialogHeaderProvider>
-      </>
-    )
+      )}
+      <DialogHeaderProvider controller={headerController}>
+        {BackPage ? (
+          <BackPage {...backStep} style={scrollableResolved ? undefined : FILL_BOUNDED}>
+            {dialogBody}
+          </BackPage>
+        ) : (
+          dialogBody
+        )}
+      </DialogHeaderProvider>
+    </>
   ) : null;
 
   return (
@@ -313,6 +320,7 @@ export function DialogBottomSheet({
       open={isControlled ? controlledOpen : startOpen}
       onDismiss={handleDismiss}
       onDismissAttempt={onDismissAttempt}
+      previewBackDismissal={previewBackDismissal}
       animatedProgress={progress}
       enablePanDownToClose
       // Nav-header mode hides the drag handle (the nav bar sits at the very top);
@@ -435,8 +443,9 @@ const FILL_BOUNDED = { flex: 1, minHeight: 0 } as const;
  * of `DialogProps`. `width`, `maxWidth`, and `inset` are placement-specific to
  * the side/centered surfaces and intentionally excluded.
  */
-export type DialogBottomSheetProps = DialogPresentationLifecycle &
-  Pick<
+export type DialogBottomSheetProps = DialogPresentationLifecycle & {
+  BackPage?: typeof SurfaceBackPage;
+} & Pick<
     DialogProps,
     | 'backdrop'
     | 'transition'

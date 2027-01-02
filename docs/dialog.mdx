@@ -221,6 +221,16 @@ Per-placement behavior:
 - `bottom` — reuses the cross-platform `BottomSheet` on BOTH web and native (drag-to-dismiss + internal scroll work everywhere). The shared surface owns scrolling by default; `scrollable={false}` delegates it to content with its own bounded scroller.
   The sheet is flush with the bottom of the window, so the Dialog ends its content with a spacer the height of the bottom safe area (the Android gesture bar, the iOS home indicator). This spacer is inside the scroll content. Content keeps its own padding; do not add `insets.bottom` yourself. Without the spacer, the last row sat under the gesture bar. A body taller than the sheet could not scroll it out, because the scroll range ended where the bar began.
 
+Native side panels paint to their edges. The frame clears system bars and
+cutouts for the built-in header, body and footer, deducting any space already
+provided by `inset` and the gap on the opposite side. A full-screen Dialog
+with a built-in `header` clears those same edges. Custom presentations,
+full-screen content without a built-in header and flush headerless bodies
+(`contentPadding={0}`) retain control of their own insets.
+[Content safe-area insets](/docs/bloom/main/layout#content-safe-area-insets)
+report what the frame still leaves to a child. A new portal uses the original
+window insets.
+
 ## Desktop windows
 
 A native window presents as a desktop when it runs on macOS or Windows, or when it is at least `md` (768px) wide: an iPad, an Android tablet or desktop window. There, `center` is the web's centred card, with the web's numbers:
@@ -281,6 +291,11 @@ Android's own dialogs do (cancelable, but not canceled on touch outside).
 - When the dialog's header shows a back button (a screen's `useDialogHeader({ onBack })`), Back and
   Escape do what it does, a step back inside the dialog, and close nothing. With no back button they
   close the dialog when `dismissOnBack` allows it.
+- On Android builds with predictive Back, the current page follows the gesture
+  while the dialog and its backdrop stay in place. Cancelling restores the page.
+  Releasing the gesture calls the visible back action once, even when the
+  dialog itself blocks dismissal. If that action disappears during a gesture,
+  releasing it leaves the dialog open.
 - A surface takes the same option: `surfaces.present(render, { dismissOnBackdrop: false,
   dismissOnBack: true })`.
 - `close()` and the header's close button are not user dismissals: neither prop stops them.

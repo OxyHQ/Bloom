@@ -42,3 +42,6 @@ export function useDialogControl(): DialogControlProps {
 
 /** Deferred content begins its own reveal after the detail surface enters. */
 export const DetailDialogEnteredContext = createContext(true);
+
+/** Keep the outgoing fullscreen picture mounted after its owner has accepted Back. */
+export const RetainedFullscreenExit = createContext(false);

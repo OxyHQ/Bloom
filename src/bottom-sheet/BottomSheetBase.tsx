@@ -1,3 +1,4 @@
+import { SurfacePageBackEnabled } from '../overlay/context';
 import { IS_WEB } from '../styles/platform';
 import { sheetPanIntent } from './drag-geometry';
 import { sheetFooterOffset } from './footer-position';
@@ -108,6 +109,7 @@ export const BottomSheetBase = forwardRef(
   (props: BottomSheetBaseProps, ref: React.ForwardedRef<BottomSheetRef>) => {
     const {
       Shell,
+      BackGesture,
       children,
       accessibilityLabel,
       'aria-labelledby': labelledBy,
@@ -124,6 +126,7 @@ export const BottomSheetBase = forwardRef(
       style,
       enableHandlePanningGesture = true,
       onDismissAttempt,
+      previewBackDismissal = !onDismissAttempt,
       detached = false,
       showHandle = true,
       backdropOpacity = BACKDROP_DIM_OPACITY,
@@ -653,10 +656,9 @@ export const BottomSheetBase = forwardRef(
     // Android Back (the shell's `onRequestClose`) and Escape: the system's back, which an owner
     // may allow while it refuses the backdrop (`Dialog`'s `dismissOnBack`).
     const handleBackRequest = useCallback(() => {
-      if (onDismissAttempt && !onDismissAttempt('back')) {
-        return;
-      }
+      if (onDismissAttempt && !onDismissAttempt('back')) return false;
       dismiss();
+      return true;
     }, [onDismissAttempt, dismiss]);
 
     const scrollHandler = useAnimatedScrollHandler(
@@ -773,7 +775,9 @@ export const BottomSheetBase = forwardRef(
     // (`layout/screen-scope.tsx`).
     const surfaceChildren = (
       <SheetKeyboardProvider value={keyboardHeight}>
-        <ScreenScope sizing={sizing}>{children}</ScreenScope>
+        <SurfacePageBackEnabled.Provider value={visible && motion.duration !== 0}>
+          <ScreenScope sizing={sizing}>{children}</ScreenScope>
+        </SurfacePageBackEnabled.Provider>
       </SheetKeyboardProvider>
     );
 
@@ -838,6 +842,16 @@ export const BottomSheetBase = forwardRef(
                 the sheet, Escape a USER dismissal — through `onDismissAttempt`,
                 exactly like the backdrop. The sheet had no keyboard path at
                 all. Inside the shell's `OverlayRoot`; inert on native. */}
+        {BackGesture && (
+          <BackGesture
+            open={visible}
+            enabled={previewBackDismissal && motion.duration !== 0}
+            onRequestClose={handleBackRequest}
+            kind="bottom"
+            position={translateY}
+            height={sheetHeightSV}
+          />
+        )}
         <ModalKeyboard panelRef={sheetRef} dismissible dismiss={handleBackRequest} />
         <View style={StyleSheet.absoluteFill}>
           {backdropComponent ? (

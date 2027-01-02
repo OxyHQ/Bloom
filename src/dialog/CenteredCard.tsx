@@ -1,3 +1,4 @@
+import { SurfacePageBackEnabled } from '../overlay/context';
 import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import {
@@ -41,6 +42,7 @@ import { ScrollArea } from '../layout/ScrollArea';
 import { MOTION_RECIPES } from '../motion/recipes';
 import type { SurfaceTransition } from '../motion/types';
 import { useSurfaceTransition } from '../motion/use-surface-transition';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { Backdrop } from '../overlay';
 import type { BackdropAppearance } from '../overlay/types';
 import { surfaceStyle } from '../shapes/surface-style';
@@ -79,6 +81,7 @@ export interface CenteredCardProps {
   /** Fires once the card has finished leaving, whoever closed it. */
   onDismiss?: () => void;
   /** Asked before a USER dismissal (backdrop, Escape, Back); `false` keeps it open. */
+  previewBackDismissal?: boolean;
   onDismissAttempt?: (reason: DismissAttemptReason) => boolean;
   maxWidth?: number;
   /** The card's height cap as a fraction of the window's height. */
@@ -119,6 +122,7 @@ export const CenteredCard = forwardRef(
       open,
       onDismiss,
       onDismissAttempt,
+      previewBackDismissal = !onDismissAttempt,
       maxWidth = DEFAULT_CENTER_MAX_WIDTH,
       maxHeightRatio = DEFAULT_MAX_HEIGHT_RATIO,
       scrollable = true,
@@ -240,8 +244,9 @@ export const CenteredCard = forwardRef(
 
     const requestDismiss = useCallback(
       (reason: DismissAttemptReason) => {
-        if (onDismissAttempt && !onDismissAttempt(reason)) return;
+        if (onDismissAttempt && !onDismissAttempt(reason)) return false;
         dismiss();
+        return true;
       },
       [onDismissAttempt, dismiss],
     );
@@ -284,12 +289,22 @@ export const CenteredCard = forwardRef(
 
     const body = (
       <SheetKeyboardProvider value={keyboardHeight}>
-        <ScreenScope>{children}</ScreenScope>
+        <SurfacePageBackEnabled.Provider value={visible && motion.duration !== 0}>
+          <ScreenScope>{children}</ScreenScope>
+        </SurfacePageBackEnabled.Provider>
       </SheetKeyboardProvider>
     );
 
     return (
       <NativeShell visible={rendered} onRequestClose={requestBack} keyboardHeight={keyboardHeight}>
+        <SurfaceBackGesture
+          kind="card"
+          open={visible}
+          enabled={previewBackDismissal && motion.duration !== 0}
+          onRequestClose={requestBack}
+          position={presence}
+          backdrop={backdropProgress}
+        />
         <View style={StyleSheet.absoluteFill}>
           <Backdrop
             {...backdrop}

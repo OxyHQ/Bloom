@@ -20,11 +20,25 @@ Expo's `buildReactNativeFromSource` integration. A Java source patch beside an
 unmodified Maven AAR does not change the runtime. Default Bloom builds exclude
 the feature and keep existing JavaScript navigation unchanged.
 
-`TabPagerProvider` enables the public RN runtime mode for its mounted lifetime,
-including cold-start pushed routes. It first verifies the native host exists and
-both Expo guarded-navigation capabilities are present. New JavaScript delivered
-to an older binary never enables the mode. Nested providers share ownership and
-the final unmount disables it; applications should not add a second global toggle.
+The shared Expo stack layout and `TabPagerProvider` enable Android's native
+Back mode. A stack-only app can use the same screen layout, including on a
+cold start into a detail screen.
+
+```tsx
+import { ExperimentalStack } from 'expo-router';
+import { stackSceneLayout } from '@oxy.so/bloom/panel-routing/expo-router';
+
+export default function Layout() {
+  return <ExperimentalStack screenLayout={stackSceneLayout} />;
+}
+```
+
+Use a stack implementation that supports native Back and the build settings
+below. Each scene checks for the native host and Expo's guarded navigation
+capabilities. Overlapping scenes and nested tab providers share one owner
+count. The final unmount disables the mode. Keep app-level Back handlers
+limited to the specific decisions they need to intercept.
+
 Expo's focused-owner registry retains its ordinary JavaScript fallback whenever a
 focused navigator or pending navigation cannot delegate safely.
 

@@ -44,7 +44,7 @@ jest.mock('../tab-pager/context', () => ({ useTabPagerContext: () => mockContext
 jest.mock('../panel-routing/expo-router', () => ({
   useIsFocused: () => useContext(mockFocus),
 }));
-jest.mock('../tab-pager/expo-router/PredictiveBackHost', () => ({
+jest.mock('../panel-routing/expo-router/PredictiveBackHost', () => ({
   isPredictiveBackAvailable: () => true,
 }));
 jest.mock('../tab-pager/expo-router/pager-view-module', () => ({

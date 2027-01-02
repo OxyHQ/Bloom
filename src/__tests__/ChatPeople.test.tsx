@@ -13,10 +13,15 @@ import { List, ListItem } from '../list';
 import { Badge } from '../badge';
 import { Button } from '../button/index.web';
 import type React from 'react';
-import { act } from 'react';
+import { act, createRef } from 'react';
+import type { TextInput } from 'react-native';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-gesture-handler', () => {
+  const handler = jest.requireActual('../../__mocks__/react-native-gesture-handler');
+  return { ...handler, useRotationGesture: handler.usePinchGesture };
+});
 
 interface MotionState {
   reduced: boolean;
@@ -45,6 +50,8 @@ import {
   NewGroupForm,
   SelectedChipsRow,
   StoryProgressBars,
+  StorySticker,
+  StoryStickerEditor,
   StoryViewer,
   CONTACT_ALPHABET,
   contactSectionIndex,
@@ -877,6 +884,86 @@ describe('StoryProgressBars', () => {
   });
 });
 
+describe('Story sticker keyboard interaction', () => {
+  const key = (element: HTMLElement, value: string, options: KeyboardEventInit = {}) => {
+    act(() => {
+      for (const type of ['keydown', 'keyup']) {
+        element.dispatchEvent(
+          new KeyboardEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            key: value,
+            ...options,
+          }),
+        );
+      }
+    });
+  };
+  it('anchors the canvas at the RTL edge and moves left from it with ArrowLeft', () => {
+    const previous = document.documentElement.dir;
+    const change = jest.fn();
+    try {
+      document.documentElement.dir = 'rtl';
+      mount(
+        <StoryStickerEditor
+          testID="rtl-layer"
+          frame={{ width: 360, height: 640 }}
+          layer={{ x: 0.5, y: 0.5, rotation: 0 }}
+          accessibilityLabel="@Ada"
+          onPress={jest.fn()}
+          onChange={change}
+        >
+          <StorySticker layer={{ kind: 'mention', text: '@Ada' }} />
+        </StoryStickerEditor>,
+      );
+      const tag = byTestId('rtl-layer');
+      expect(tag.parentElement?.getAttribute('dir')).toBe('rtl');
+      key(tag, 'ArrowLeft');
+      expect(change).toHaveBeenCalledWith({ x: 0.55, y: 0.5, rotation: 0, scale: 1 });
+    } finally {
+      document.documentElement.dir = previous;
+    }
+  });
+  it('opens a callback-only mention once with Enter and ignores composition and repetition', () => {
+    const open = jest.fn();
+    mount(
+      <StorySticker
+        interactive
+        testID="tag"
+        layer={{ kind: 'mention', text: '@Ada' }}
+        onOpen={open}
+      />,
+    );
+    const tag = byTestId('tag');
+    expect(tag.getAttribute('role')).toBe('link');
+    expect(tag.getAttribute('aria-label')).toBe('@Ada');
+    key(tag, 'Enter', { repeat: true });
+    key(tag, 'Enter', { isComposing: true });
+    expect(open).not.toHaveBeenCalled();
+    key(tag, 'Enter');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+  it('moves focus around a poll before voting explicitly with Space', () => {
+    const vote = jest.fn();
+    mount(
+      <StorySticker
+        interactive
+        layer={{ kind: 'poll', text: 'Pick', poll: { options: ['Red', 'Blue'] } }}
+        onVote={vote}
+      />,
+    );
+    const first = byTestId('story-poll-option-0');
+    const second = byTestId('story-poll-option-1');
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
+    key(first, 'ArrowDown');
+    expect(document.activeElement).toBe(second);
+    expect(vote).not.toHaveBeenCalled();
+    key(second, ' ');
+    expect(vote.mock.calls).toEqual([[1]]);
+  });
+});
+
 describe('StoryViewer', () => {
   const stories = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
@@ -1017,6 +1104,33 @@ describe('StoryViewer', () => {
     render('Hi', false, true);
     press(byTestId('v-send'));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a prompt focus the private reply without sending or keeping a stale target', () => {
+    const reply = createRef<React.ComponentRef<typeof TextInput>>();
+    const send = jest.fn();
+    const focus = jest.fn();
+    const render = (enabled: boolean) =>
+      mount(
+        <StoryViewer
+          stories={stories}
+          index={0}
+          name="S"
+          time="now"
+          replyInputRef={reply}
+          onReplyChange={enabled ? () => {} : undefined}
+          onReplySend={send}
+          onReplyFocusChange={focus}
+          testID="v"
+        />,
+      );
+    render(true);
+    act(() => reply.current?.focus());
+    expect(document.activeElement).toBe(byTestId('v-reply'));
+    expect(focus).toHaveBeenCalledWith(true);
+    expect(send).not.toHaveBeenCalled();
+    render(false);
+    expect(reply.current).toBeNull();
   });
 
   it('passes the index straight to the strip', () => {

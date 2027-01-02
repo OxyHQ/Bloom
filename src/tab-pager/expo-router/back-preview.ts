@@ -1,10 +1,4 @@
-/** The route/history fields owned by the tabs navigator. */
-export interface BackPreviewState {
-  key: string;
-  index: number;
-  routes: readonly { key: string; name: string }[];
-  history?: readonly unknown[];
-}
+import type { BackPreviewState } from '../../panel-routing/expo-router/predictive-navigation';
 
 export interface TabBackPreview {
   /** Identifies the exact route/history pair shown by the native preview. */

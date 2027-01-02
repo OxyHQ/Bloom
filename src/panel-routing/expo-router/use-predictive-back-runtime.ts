@@ -8,10 +8,12 @@ type NativeBackHandler = typeof BackHandler & {
 };
 let owners = 0;
 
-/** The navigation provider outlives individual tabs and cold-start pushed routes. */
-export function usePredictiveBackRuntime(navigation: object): void {
+/** Share one native mode across overlapping Expo stack scenes and tab providers.
+ * The focused navigator still decides which surface may handle Back. */
+export function usePredictiveBackRuntime(navigation?: object): void {
   const available =
     Platform.OS === 'android' &&
+    navigation != null &&
     isPredictiveBackAvailable() &&
     supportsPredictiveNavigation(navigation);
   useEffect(() => {

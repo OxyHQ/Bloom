@@ -37,7 +37,7 @@ The classification is an EQUALITY in `src/__tests__/adoption-matrix.test.ts`, no
 
 | contract | applies to | reads | delegated | n/a¹ | adaptation |
 | --- | --- | --- | --- | --- | --- |
-| Field membership | 44 | 28 | 0 | 16 | 0 |
+| Field membership | 45 | 28 | 0 | 17 | 0 |
 | Control presentation | 59 | 58 | 1 | 0 | 0 |
 | Trigger composition | 11 | 8 | 0 | 3 | 0 |
 | Controlled / uncontrolled state | 53 | 50 | 2 | 1 | 0 |
@@ -56,6 +56,7 @@ None.
 - `canvas` (does-not-apply) — The adjustable handle changes panel detents, not a form value; its name comes from the panel accessibilityLabel.
 - `chat-composer` (does-not-apply) — renders a bare `TextInput` deliberately — a composer or a search box that draws its own chrome and is not a form field a `Field` wraps. Wiring it to `TextFieldInput` would give it the field shell it exists not to draw.
 - `chat-list` (does-not-apply) — renders a bare `TextInput` deliberately — a composer or a search box that draws its own chrome and is not a form field a `Field` wraps. Wiring it to `TextFieldInput` would give it the field shell it exists not to draw.
+- `chat-people` (does-not-apply) — A story poll names its own radio group from the author’s question. Selecting an option answers that poll directly, independently of any enclosing form.
 - `command` (does-not-apply) — renders a bare `TextInput` deliberately — a composer or a search box that draws its own chrome and is not a form field a `Field` wraps. Wiring it to `TextFieldInput` would give it the field shell it exists not to draw.
 - `composer-panel` (does-not-apply) — its pills and effort slider are a toolbar of a composer, named by the group they sit in; the panel is never a field.
 - `floating` (does-not-apply) — a MENU row. `checkbox`/`radio` inside a menu is the menu-item semantic, and the menu owns its own name, state and keyboard model (`floating/menu-rows.tsx`).
@@ -135,7 +136,7 @@ None.
 | `chat-composer` | `@oxy.so/bloom/chat-composer` + barrel | web fork | `chat-composer.mdx` | yes | yes | n/a¹ | reads |  | reads |
 | `chat-indicators` | `@oxy.so/bloom/chat-indicators` + barrel | universal | `chat-indicators.mdx` | yes | yes |  | reads |  |  |
 | `chat-list` | `@oxy.so/bloom/chat-list` + barrel | web fork | `chat-list.mdx` | yes | yes | n/a¹ |  |  | reads |
-| `chat-people` | `@oxy.so/bloom/chat-people` + barrel | web fork | `chat-people.mdx` | yes | yes |  |  |  |  |
+| `chat-people` | `@oxy.so/bloom/chat-people` + barrel | web fork | `chat-people.mdx` | yes | yes | n/a¹ |  |  |  |
 | `chat-screen` | `@oxy.so/bloom/chat-screen` + barrel | web fork | `chat-screen.mdx` | yes | yes |  | reads |  | reads |
 | `checkbox` | `@oxy.so/bloom/checkbox` + barrel | universal | `checkbox.mdx` | yes | yes | reads | reads |  | reads |
 | `checkout-sheet` | `@oxy.so/bloom/checkout-sheet` + barrel | universal | `checkout-sheet.mdx` | yes | yes |  |  |  |  |

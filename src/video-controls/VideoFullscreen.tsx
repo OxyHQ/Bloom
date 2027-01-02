@@ -3,6 +3,7 @@ import { Dimensions, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaFrameContext, SafeAreaView } from 'react-native-safe-area-context';
 import { useRetainViewport } from '../app-shell/context';
 import { Dialog } from '../dialog/Dialog';
+import { RetainedFullscreenExit } from '../dialog/context';
 import { useWindowSizeWhile } from '../hooks/use-width-class';
 import { IS_WEB } from '../styles/platform';
 import { requestVideoLandscape, type VideoOrientation } from './video-orientation';
@@ -64,20 +65,27 @@ export function VideoFullscreen({
 
   if (!open && !rotating) return children;
   return (
-    <Dialog
-      open
-      presentation="fullscreen"
-      material="flat"
-      backdrop={{ dimOpacity: 0, blurIntensity: 0 }}
-      testID={testID}
-      contentPadding={0}
-      scrollable={false}
-      onClose={onClose}
-      dismissOnBack
-    >
-      {!IS_WEB && open && <StatusBar hidden />}
-      <SafeAreaView style={styles.frame}>{children}</SafeAreaView>
-    </Dialog>
+    <RetainedFullscreenExit.Provider value={rotating}>
+      <Dialog
+        open
+        presentation="fullscreen"
+        material="flat"
+        backdrop={{ dimOpacity: 0, blurIntensity: 0 }}
+        testID={testID}
+        contentPadding={0}
+        scrollable={false}
+        onClose={onClose}
+        dismissOnBack={open}
+        dismissOnBackdrop={open}
+      >
+        {!IS_WEB && open && <StatusBar hidden />}
+        <SafeAreaView style={styles.frame}>
+          <RetainedFullscreenExit.Provider value={false}>
+            {children}
+          </RetainedFullscreenExit.Provider>
+        </SafeAreaView>
+      </Dialog>
+    </RetainedFullscreenExit.Provider>
   );
 }
 

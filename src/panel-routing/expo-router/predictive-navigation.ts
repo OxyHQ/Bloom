@@ -1,4 +1,10 @@
-import type { BackPreviewState } from './back-preview';
+/** The route/history fields checked before committing a navigation preview. */
+export interface BackPreviewState {
+  key: string;
+  index: number;
+  routes: readonly { key: string; name: string }[];
+  history?: readonly unknown[];
+}
 
 /** Public Expo capabilities; older routers retain their existing JS Back path. */
 export interface PredictiveNavigation {

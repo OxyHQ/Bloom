@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, type View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Platform, type View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { MockGesture } from '../../__mocks__/react-native-gesture-handler';
@@ -8,6 +8,18 @@ import { PortalOutlet, PortalProvider } from '../portal';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { OxySendPlaneFill } from '../icons/oxy/OxySendPlaneFill';
 import { FOCUS_SETTLE_MS } from '../hooks/use-accessibility-focus';
+import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
+import { Backdrop } from '../overlay/Overlay';
+import * as predictiveBack from '../overlay/use-predictive-overlay-back';
+import { hasBackOwner } from '../overlay/back-ownership';
+
+jest.mock('react-native', () => ({
+  ...jest.requireActual('../../__mocks__/react-native'),
+  UIManager: {
+    getViewManagerConfig: (name: string) => (name === 'BloomPredictiveOverlayBack' ? {} : null),
+  },
+  requireNativeComponent: (name: string) => name,
+}));
 
 // Jest normally picks the web/default binding. Drive Gesture Handler's native
 // activation, move and deactivation callbacks with window coordinates.
@@ -132,6 +144,84 @@ it('leaves the tray open for a tap after lifting over the trigger', async () => 
   await event('onDeactivate');
   fireEvent.press(screen.getByLabelText('Alex'));
   expect(send.mock.calls).toEqual([['a']]);
+});
+
+describe('Android Back after releasing over the trigger', () => {
+  const originalOS = Platform.OS;
+  const originalFrame = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  const host = 'BloomPredictiveOverlayBack' as unknown as React.ComponentType;
+
+  beforeEach(() => {
+    Platform.OS = 'android';
+    globalThis.requestAnimationFrame = (callback) =>
+      setTimeout(() => callback(Date.now()), 16) as unknown as number;
+    globalThis.cancelAnimationFrame = (handle) => clearTimeout(handle);
+  });
+  afterEach(() => {
+    Platform.OS = originalOS;
+    globalThis.requestAnimationFrame = originalFrame;
+    globalThis.cancelAnimationFrame = originalCancel;
+    jest.restoreAllMocks();
+  });
+
+  async function openTray() {
+    const { screen, event } = mount();
+    await event('onActivate');
+    await event('onDeactivate');
+    expect(screen.getByLabelText('Bea')).toBeTruthy();
+    const frame = (phase: 'start' | 'progress' | 'cancel' | 'commit', progress = 0) =>
+      act(() => {
+        screen.UNSAFE_getByType(host).props.onBloomOverlayBack({ phase, progress, edge: 'left' });
+      });
+    return { screen, frame };
+  }
+
+  it('previews the tray and dimmer together and keeps its original recipients usable on cancel', async () => {
+    const { screen, frame } = await openTray();
+    expect(screen.UNSAFE_getByType(host).props.ownsBack).toBe(true);
+    const { position } = screen.UNSAFE_getByType(SurfaceBackGesture).props;
+    const backdrop = (Backdrop as unknown as { type: React.ComponentType }).type;
+    const { progress } = screen.UNSAFE_getByType(backdrop).props;
+    frame('start');
+    frame('progress', 0.6);
+    expect(position.value).toBeLessThan(1);
+    expect(progress.value).toBeLessThan(1);
+    frame('cancel');
+    expect(position.value).toBe(1);
+    expect(progress.value).toBe(1);
+    expect(recent).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText('Bea'));
+    expect(send.mock.calls).toEqual([['b']]);
+    expect(screen.queryByLabelText('Alex')).toBeNull();
+  });
+
+  it('commits only a dismissal and relinquishes Back', async () => {
+    const { screen, frame } = await openTray();
+    frame('start');
+    frame('progress', 0.4);
+    frame('commit');
+    expect(screen.queryByLabelText('Alex')).toBeNull();
+    expect(hasBackOwner()).toBe(false);
+    expect(normal).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('still dismisses with hardware Back on builds without the preview host', async () => {
+    jest.spyOn(predictiveBack, 'isPredictiveOverlayBackAvailable').mockReturnValue(false);
+    const { screen } = await openTray();
+    expect(screen.UNSAFE_queryByType(host)).toBeNull();
+    const calls = jest.mocked(BackHandler.addEventListener).mock.calls;
+    const handler = calls[calls.length - 1]?.[1];
+    act(() => {
+      expect(handler?.({ type: 'hardwareBackPress', timeStamp: Date.now() })).toBe(true);
+    });
+    expect(screen.queryByLabelText('Alex')).toBeNull();
+    expect(hasBackOwner()).toBe(false);
+    expect(normal).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 it('exposes the hold to assistive technology and restores focus on escape', async () => {

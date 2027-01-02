@@ -5,3 +5,7 @@ import type { OverlayLayer } from './stack';
 // portaled surface, even though paint consumers default to the first rank.
 export const OverlayLayerContext = createContext<OverlayLayer | null>(null);
 OverlayLayerContext.displayName = 'BloomOverlayLayerContext';
+
+// A dialog page lives inside its shell. The shell knows when an imperative
+// presentation is leaving, including while its content is still mounted.
+export const SurfacePageBackEnabled = createContext(false);

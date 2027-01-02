@@ -60,6 +60,8 @@ const DECISIONS: Record<string, readonly string[]> = {
   // A full-screen story owns horizontal turns and the downward dismissal.
   // Only the two media tap targets are inside this gesture detector.
   'chat-people/story-gestures.tsx': ['none'],
+  // Stickers consume both axes for free movement on the fixed editor canvas.
+  'chat-people/StoryStickerEditor.tsx': ['none'],
   // Horizontal strip inside screen content.
   'segmented-control/SegmentedControl.tsx': ['pan-y'],
   // Horizontal tab swipe over a vertically scrolling page.

@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -94,6 +95,16 @@ import type { AppShellProps } from '../app-shell/types';
 import type { PanelNavigationEntry, PanelNavigationState } from '../app-shell/panel-layout-types';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
+export interface SettingsBackFrameProps {
+  children: React.ReactElement;
+  page: boolean;
+  open: boolean;
+  enabled: boolean;
+  position: SharedValue<number>;
+  backdrop: SharedValue<number>;
+  onRequestClose: () => boolean;
+}
+
 export function createSettings(
   { Screen, ScreenScrollView }: ScreenComponents,
   ScrollArea: React.ComponentType<ScrollAreaProps>,
@@ -108,6 +119,7 @@ export function createSettings(
    * modal's must not link a field (`lean-entries.test.ts`).
    */
   SearchField: typeof Search | null = null,
+  BackFrame: React.ComponentType<SettingsBackFrameProps> = ({ children }) => children,
 ) {
   /**
    * A settings modal.
@@ -297,7 +309,9 @@ export function createSettings(
     );
 
     const requestNavigation = useCallback(() => {
-      if (mayLeave('navigation')) setCompactPageOpen(false);
+      if (!mayLeave('navigation')) return false;
+      setCompactPageOpen(false);
+      return true;
     }, [mayLeave]);
 
     return {
@@ -377,8 +391,6 @@ export function createSettings(
     // the 871×614 panel above), so its layout does too.
     const { width: vw, height: vh } = useWindowDimensions();
     const layout = settingsLayoutFor(vw);
-    const layoutRef = useRef(layout);
-    layoutRef.current = layout;
     const insets = useCssSafeAreaInsets(useSafeAreaInsets());
 
     const navigation = useSettingsNavigation({
@@ -462,16 +474,18 @@ export function createSettings(
       [show, requestClose],
     );
 
-    const compactPageOpenRef = useRef(false);
-    compactPageOpenRef.current = navigation.compactPageOpen && layoutRef.current === 'compact';
-
-    // Android back closes, like a native modal — handed to `OverlayRoot`, which
-    // owns hardware back for every portaled surface.
+    // The preview and ordinary Back must target the same visible level,
+    // including when a resize puts the navigation rail beside the page.
+    const compactPageOpen =
+      layout === 'compact' &&
+      navigation.compactPageOpen &&
+      !!navigation.currentPage &&
+      !!pages[navigation.currentPage];
+    const closing = !wanted || controlledOpen === false;
     const onHardwareBack = useCallback(() => {
-      // On a pushed page (compact), back returns to the section list first.
-      if (compactPageOpenRef.current) requestNavigation();
-      else requestClose();
-    }, [requestClose, requestNavigation]);
+      if (closing) return false;
+      return compactPageOpen ? requestNavigation() : requestClose();
+    }, [closing, compactPageOpen, requestClose, requestNavigation]);
 
     // ----- saved toast -------------------------------------------------------
     const { savedPhase, showSaved, hideSaved } = useSavedToast();
@@ -616,17 +630,26 @@ export function createSettings(
                     <SurfacePaint fill={palette.full} radius={layout === 'compact' ? 0 : 24} />
                     <SurfaceLevelProvider level={1} fill={publishedFill}>
                       <SettingsHeaderPresentationContext.Provider value={headerPresentation}>
-                        <SettingsPanes
-                          layout={layout}
-                          navigation={navigation}
-                          groups={groups}
-                          pages={pages}
-                          labels={labels}
-                          onClose={requestClose}
-                          room={null}
-                          palette={palette}
-                          testID={testID}
-                        />
+                        <BackFrame
+                          page={compactPageOpen}
+                          open={visible && !closing}
+                          enabled={!reducedMotion}
+                          position={panelProgress}
+                          backdrop={progress}
+                          onRequestClose={onHardwareBack}
+                        >
+                          <SettingsPanes
+                            layout={layout}
+                            navigation={navigation}
+                            groups={groups}
+                            pages={pages}
+                            labels={labels}
+                            onClose={requestClose}
+                            room={null}
+                            palette={palette}
+                            testID={testID}
+                          />
+                        </BackFrame>
                       </SettingsHeaderPresentationContext.Provider>
                     </SurfaceLevelProvider>
                   </View>

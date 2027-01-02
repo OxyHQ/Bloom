@@ -29,6 +29,7 @@ import {
   type NativeScrollEvent,
 } from 'react-native';
 import Animated, {
+  type SharedValue,
   useSharedValue,
   useAnimatedStyle,
   useDerivedValue,
@@ -182,7 +183,15 @@ function OnCommit({ onCommit }: { onCommit: () => void }) {
   return null;
 }
 
-export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>) {
+export interface GalleryBackGestureProps {
+  scale: SharedValue<number>;
+  onCommit: () => void;
+}
+
+export function createZoomableMediaGallery(
+  Button: MemoRefComponent<ButtonProps>,
+  BackGesture?: React.ComponentType<GalleryBackGestureProps>,
+) {
   function NavArrow({
     direction,
     onPress,
@@ -378,6 +387,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       const dragX = useSharedValue(0);
       const dragY = useSharedValue(0);
       const dragScale = useSharedValue(1);
+      // Predictive Back previews the fitted end of the flight. Keep the pinch,
+      // drag and measured thumbnail unchanged until Android commits the gesture.
+      const backScale = useSharedValue(1);
       // The media itself is opaque: only the backdrop and chrome fade. It fades
       // only where there is no thumbnail to fly to (or from), and drops to 0 on
       // the frame the fly-back lands, when the thumbnail takes its place.
@@ -419,6 +431,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       const activeIndexRef = useRef(0);
       // True from the first dismiss request until the viewer is actually unmounted.
       const dismissingRef = useRef(false);
+      const flightPendingRef = useRef(false);
 
       // Nothing in the transition is a timer: the open starts from the commit
       // that mounts the overlay and ends in its spring's callback, and the close
@@ -638,6 +651,13 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         if (dismissingRef.current) return;
         dismissingRef.current = true;
         pendingShareFocus.current = null;
+        // Back can arrive before the preview has painted. There is no flight to
+        // reverse yet, and a late onPicture must not hide the thumbnail again.
+        if (flightPendingRef.current) {
+          flightPendingRef.current = false;
+          finalizeDismiss();
+          return;
+        }
         setSettled(false);
         // A zoomed page unzooms on the way home, in step with the flight.
         zoomScale.value = withSpring(1, CLOSE_SPRING);
@@ -667,6 +687,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         });
       }, [
         activeFit,
+        finalizeDismiss,
         flyHome,
         items,
         measureThumb,
@@ -686,9 +707,8 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       // was hidden and the media had flown a frame or two before its first
       // pixel was drawn: a hole where the avatar was, then a photo already on
       // its way.
-      const flightPendingRef = useRef(false);
       const startOpenFlight = useCallback(() => {
-        if (!flightPendingRef.current) return;
+        if (!flightPendingRef.current || openingGenerationRef.current !== ratios.generation) return;
         flightPendingRef.current = false;
         const generation = openingGenerationRef.current;
         const settle = () => {
@@ -718,7 +738,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
                 landed,
               )
             : withSpring(1, OPEN_SPRING, landed);
-      }, [flight, hiddenThumbIndex, mediaOpacity]);
+      }, [flight, hiddenThumbIndex, mediaOpacity, ratios.generation]);
 
       // The overlay is committed (see `OnCommit`). Seat the pager on the opened
       // page now that it exists: `contentOffset` alone is not honoured on web
@@ -807,6 +827,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
           dragX.value = 0;
           dragY.value = 0;
           dragScale.value = 1;
+          backScale.value = 1;
           flightPendingRef.current = true;
 
           setSettled(false);
@@ -817,6 +838,7 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         [
           SCREEN_WIDTH,
           SCREEN_HEIGHT,
+          backScale,
           dragScale,
           dragX,
           dragY,
@@ -909,9 +931,10 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         () => {
           const dragDistance = Math.sqrt(dragX.value ** 2 + dragY.value ** 2);
           const dragDim = Math.max(0, 1 - dragDistance / (SCREEN_HEIGHT * MAX_DRAG_FRACTION));
-          return flight.value * dragDim;
+          const backDim = 2 * backScale.value - 1;
+          return flight.value * dragDim * backDim;
         },
-        IS_WEB ? [dragX, dragY, flight, SCREEN_HEIGHT] : undefined,
+        IS_WEB ? [backScale, dragX, dragY, flight, SCREEN_HEIGHT] : undefined,
       );
       const backdropStyle = useAnimatedStyle(
         () => ({ opacity: backdropProgress.value }),
@@ -926,17 +949,29 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
       const mediaStyle = useAnimatedStyle(
         () => {
           const t = flight.value;
+          const fittedScale = dragScale.value * (reduceMotion ? 1 : backScale.value);
           return {
             opacity: mediaOpacity.value,
             transform: [
               { translateX: originX.value + (dragX.value - originX.value) * t },
               { translateY: originY.value + (dragY.value - originY.value) * t },
-              { scale: originScale.value + (dragScale.value - originScale.value) * t },
+              { scale: originScale.value + (fittedScale - originScale.value) * t },
             ],
           };
         },
         IS_WEB
-          ? [dragScale, dragX, dragY, flight, mediaOpacity, originScale, originX, originY]
+          ? [
+              backScale,
+              dragScale,
+              dragX,
+              dragY,
+              flight,
+              mediaOpacity,
+              originScale,
+              originX,
+              originY,
+              reduceMotion,
+            ]
           : undefined,
       );
 
@@ -1314,6 +1349,9 @@ export function createZoomableMediaGallery(Button: MemoRefComponent<ButtonProps>
         // dismiss. The viewer is a Portal, not an RN `Modal`, so without it nothing
         // consumed the press and back finished the whole app.
         <OverlayRoot style={styles.modalContainer} onRequestClose={handleDismiss} modal>
+          {BackGesture && Platform.OS === 'android' && (
+            <BackGesture scale={backScale} onCommit={handleDismiss} />
+          )}
           {adaptive && Platform.OS === 'web' && (
             <GalleryKeyboard
               panelRef={panelRef}

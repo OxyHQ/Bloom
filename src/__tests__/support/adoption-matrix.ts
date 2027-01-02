@@ -347,6 +347,11 @@ export const CLASSIFICATION: Record<string, Record<string, Classification>> = {
     'agent-chat': { verdict: 'does-not-apply', reason: BARE_INPUT },
     'chat-composer': { verdict: 'does-not-apply', reason: BARE_INPUT },
     'chat-list': { verdict: 'does-not-apply', reason: BARE_INPUT },
+    'chat-people': {
+      verdict: 'does-not-apply',
+      reason:
+        'A story poll names its own radio group from the author’s question. Selecting an option answers that poll directly, independently of any enclosing form.',
+    },
     command: { verdict: 'does-not-apply', reason: BARE_INPUT },
     'home-search': { verdict: 'does-not-apply', reason: BARE_INPUT },
     sidebar: { verdict: 'does-not-apply', reason: BARE_INPUT },
