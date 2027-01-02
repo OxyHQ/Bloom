@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { isValidElement, memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -12,6 +12,27 @@ import {
   useChatScreenPaint,
 } from './shared';
 import type { ChatSplitLayoutProps } from './types';
+
+/** Preserve the three-pane breakpoint and its content until the track exits.
+ * A keyed thread switch must never carry the previous profile into the next chat. */
+function useInfoPanel(info: ReactNode, conversation: ReactNode, breakpoint: number) {
+  const owner = isValidElement(conversation) ? conversation.key : null;
+  const [slot, setSlot] = useState<{
+    owner: typeof owner;
+    content: ReactNode;
+    breakpoint: number;
+  }>();
+  const release = useCallback(() => setSlot(undefined), []);
+
+  if (info) {
+    if (slot?.content !== info || slot.owner !== owner || slot.breakpoint !== breakpoint) {
+      setSlot({ owner, content: info, breakpoint });
+    }
+  } else if (slot && slot.owner !== owner) {
+    setSlot(undefined);
+  }
+  return { content: slot?.content, breakpoint: slot?.breakpoint ?? breakpoint, release };
+}
 
 /** Chat-domain slots delegate geometry, retention and resizing to the shared panel compositor. */
 export function createChatSplitLayout({
@@ -60,9 +81,10 @@ export function createChatSplitLayout({
       }),
       [paint.page],
     );
+    const inspector = useInfoPanel(info, children, breakpoint);
     const selected = pane === 'info' && !info ? 'conversation' : pane;
     const collapseBelow =
-      compact === true ? Number.MAX_SAFE_INTEGER : compact === false ? 0 : breakpoint;
+      compact === true ? Number.MAX_SAFE_INTEGER : compact === false ? 0 : inspector.breakpoint;
 
     return (
       <View
@@ -104,9 +126,11 @@ export function createChatSplitLayout({
             >
               {children}
             </AppShellPanel>
-            {info ? (
+            {inspector.content ? (
               <AppShellPanel
                 id="info"
+                visible={!!info}
+                onExitComplete={inspector.release}
                 appearance="plain"
                 scroll="content"
                 keepMounted
@@ -115,7 +139,7 @@ export function createChatSplitLayout({
                 maxWidth={infoWidth}
                 testID={testID ? `${testID}-info` : undefined}
               >
-                {info}
+                {inspector.content}
               </AppShellPanel>
             ) : null}
           </AppShellPanels>

@@ -925,6 +925,87 @@ describe('ChatSplitLayout', () => {
     expect(presented('split-list')).toBe(false);
   });
 
+  describe('closing the inspector', () => {
+    const css = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
+    beforeEach(() => {
+      Object.defineProperty(globalThis, 'CSS', {
+        value: { supports: (name: string) => name === 'container-type' },
+        configurable: true,
+      });
+    });
+    afterEach(() => {
+      if (css) Object.defineProperty(globalThis, 'CSS', css);
+      else Reflect.deleteProperty(globalThis, 'CSS');
+    });
+
+    function renderThread(open: boolean, id = 'a') {
+      mount(
+        <ChatSplitLayout
+          compact
+          list={panes.list}
+          pane={open ? 'info' : 'conversation'}
+          info={open ? panes.info : undefined}
+          testID="split"
+        >
+          <ChatDateHeader key={id} label={id} placement="inline" testID="pane-convo" />
+        </ChatSplitLayout>,
+      );
+    }
+
+    function beginExit() {
+      renderThread(true);
+      const panel = byTestId('split-info');
+      let finish!: () => void;
+      const motion = {
+        transitionProperty: 'flex-basis',
+        effect: { target: panel },
+        playState: 'running',
+        finished: new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      };
+      panel.getAnimations = () =>
+        motion.playState === 'running' ? [motion as unknown as Animation] : [];
+      renderThread(false);
+      return async () => {
+        motion.playState = 'finished';
+        await act(async () => finish());
+      };
+    }
+
+    it('disables the outgoing pane, then releases it when its own track finishes', async () => {
+      const finish = beginExit();
+      const conversation = byTestId('pane-convo');
+      expect(maybeTestId('pane-info')).not.toBeNull();
+      expect(presented('split-info')).toBe(false);
+      await finish();
+      expect(maybeTestId('split-info')).toBeNull();
+      expect(byTestId('pane-convo')).toBe(conversation);
+    });
+
+    it('ignores the previous exit if the inspector reopens', async () => {
+      const finish = beginExit();
+      const info = byTestId('pane-info');
+      renderThread(true);
+      await finish();
+      expect(byTestId('pane-info')).toBe(info);
+    });
+
+    it('drops the outgoing profile immediately when the thread key changes', async () => {
+      const finish = beginExit();
+      renderThread(false, 'b');
+      expect(maybeTestId('pane-info')).toBeNull();
+      await finish();
+      expect(byTestId('pane-convo').textContent).toBe('b');
+    });
+
+    it('does not wait for a clock when the track has no exit animation', () => {
+      renderThread(true);
+      renderThread(false);
+      expect(maybeTestId('pane-info')).toBeNull();
+    });
+  });
+
   it('drops the grip when resizing is off', () => {
     mount(
       <ChatSplitLayout compact={false} resizable={false} list={panes.list} testID="split">

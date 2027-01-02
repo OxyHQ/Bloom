@@ -571,6 +571,10 @@ export interface AppShellPanelProps {
   /** Names the panel for `AppShellPanels`' `show` and `useAppShellPanel()`. */
   id?: string;
   children?: ReactNode;
+  /** In AppShellPanels, visibility independent of responsive eligibility. */
+  visible?: boolean;
+  /** Actual exit completion; release payload after visible becomes false. Reopening cancels it. */
+  onExitComplete?: () => void;
   /** Mount inline content even before it becomes visible; hidden content stays inactive. Floating sheets retain their surface lifecycle. */
   keepMounted?: boolean;
   /** Chrome that spans the panel above its content (a page header, a toolbar). */

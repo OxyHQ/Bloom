@@ -45,10 +45,6 @@ export interface AppShellPanelDefinition extends Omit<AppShellPanelProps, 'child
   reorderable?: boolean;
   /** Human-readable panel name used by the reorder handle and announcements. */
   reorderLabel?: string;
-  /** Explicit semantic visibility, independent of responsive eligibility. */
-  visible?: boolean;
-  /** Actual exit completion; release payload after visible becomes false. Reopening cancels it. */
-  onExitComplete?: () => void;
   /** Vertical resize gestures stop at measured content; initial layout stays unchanged. */
   resizeMaxHeight?: 'content';
   content?: ReactNode;
