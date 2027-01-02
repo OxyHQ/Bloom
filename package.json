@@ -88,6 +88,25 @@
         "default": "./lib/commonjs/surface/index.js"
       }
     },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./src/suggestion-stack/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/suggestion-stack/index.web.d.ts",
+        "import": "./lib/module/suggestion-stack/index.web.js",
+        "require": "./lib/commonjs/suggestion-stack/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./lib/module/suggestion-stack/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/suggestion-stack/index.d.ts",
+        "default": "./lib/commonjs/suggestion-stack/index.js"
+      }
+    },
     "./blur": {
       "react-native": {
         "types": "./lib/typescript/module/blur/index.d.ts",
@@ -4518,6 +4537,9 @@
       ],
       "surface": [
         "./lib/typescript/module/surface/index.d.ts"
+      ],
+      "suggestion-stack": [
+        "./lib/typescript/module/suggestion-stack/index.d.ts"
       ],
       "blur": [
         "./lib/typescript/module/blur/index.d.ts"

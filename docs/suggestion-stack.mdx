@@ -1,0 +1,44 @@
+---
+title: Suggestion stack
+description: Present welcome cards that expand in the screen’s scroll area.
+---
+
+# Suggestion stack
+
+`SuggestionStack` centers a greeting and a stack of suggested actions above the composer. Scroll or activate the cover to read the cards in order. Choosing an action folds the stack and passes its ID to the host, which can put a draft in the editor and focus it.
+
+```tsx
+import { SuggestionStack, type SuggestionStackItem } from '@oxy.so/bloom/suggestion-stack';
+
+function Welcome({ items, draft, insert, recent }: {
+  items: readonly SuggestionStackItem[];
+  draft: string;
+  insert: (id: string) => void;
+  recent: React.ReactNode;
+}) {
+  return (
+    <SuggestionStack
+      greeting="Welcome back"
+      subtitle="What would you like to explore?"
+      items={items}
+      onSelect={insert}
+      actionDisabled={draft.length > 0}
+      footer={recent}
+    />
+  );
+}
+```
+
+Each entry supplies a stable `id`, a decorative `icon`, `title`, `body` and `actionLabel`. A single suggestion selects directly from the cover unless there is a footer or actions are disabled. With `actionDisabled`, people can still read all the cards and use the footer without replacing their draft.
+
+## Layout
+
+Place the stack directly inside a bounded `Screen` or `AiChatContainer`. It uses the screen’s header and footer measurements and shares its scroll area. Put related content such as recent conversations in `footer` so it scrolls with the open cards. `onReadingChange` reports when the first card’s leading edge leaves or reenters the viewport.
+
+In a non-scrolling sheet without its own screen, set `embedded` and give the stack the remaining height above the composer. It will own that viewport and ignore the screen underneath. If a header overlaps the cards, pass its height as `topInset`. Avoid wrapping the stack in an additional scroll view.
+
+## Interaction and custom content
+
+People can activate the cover with a keyboard or screen reader. The first visible action or heading receives focus when the stack opens explicitly. Hidden details stay out of the tab order. The stack respects reduced motion and lets the host retain focus in the editor after selection.
+
+Use `renderHeading` for a custom welcome and `renderSummary` for the non-interactive content of the cover. `renderDetail` receives the entry, its guarded selection callback and a `SuggestionDetailAccessibility` state. Honor `hidden`, `focusOnReveal` and `actionDisabled` in custom controls, and call the supplied selection callback so the stack closes correctly.
