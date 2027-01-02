@@ -126,14 +126,10 @@ const COLOR_TRANSITION_MS = animation.duration.fast;
 /** The pill hover layer, `transition-opacity duration-200 ease-out`. */
 const HOVER_FADE_MS = 200;
 
-/**
- * How long after an animated selection a re-measured trigger keeps animating
- * instead of snapping. A selection changes the label WEIGHT (regular → medium),
- * which resizes the trigger a frame after the slide started; snapping on that
- * report would cut the slide off mid-flight. Covers the longer of the two
- * timings.
- */
-const SELECTION_SETTLE_MS = GLIDE_MAX;
+type IndicatorPlacement = TriggerLayout & {
+  value: string;
+  until: number;
+};
 
 /**
  * Fraction of the distance to the neighbour a drag must cover before releasing
@@ -509,7 +505,11 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   const indicatorX = useMotionValue(0);
   // Right edge for an underline, width for a pill.
   const indicatorExtent = useMotionValue(0);
-  const lastCenter = useRef(0);
+  const clipRef = useRef<HTMLElement>(null);
+  const fillRef = useRef<HTMLElement>(null);
+  // The last destination that actually had geometry, even if the newly
+  // selected tab is still waiting for its first layout.
+  const placementRef = useRef<IndicatorPlacement | null>(null);
   // Starts hidden: a strip whose active trigger has not been measured yet must
   // not flash an underline at the origin on its first frame.
   const indicatorOpacity = useMotionValue(0);
@@ -545,7 +545,6 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // measured `x`, which is the only ordering that survives a reorder.
   const triggerMeasuresRef = useRef(new Map<string, TriggerMeasure>());
   const remeasureScheduledRef = useRef(false);
-  const indicatorPlacedRef = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const edges = useHorizontalScrollEdges();
   const { offsetForCenter, webRtl } = edges;
@@ -554,10 +553,6 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   // because the layout callback below must see the latest selection without
   // being re-created — and therefore re-firing — on every selection change.
   const selectedValueRef = useRef<string | undefined>(value);
-
-  // Until when a re-measure of the selection should keep animating rather than
-  // snap — see `SELECTION_SETTLE_MS`.
-  const settleUntilRef = useRef(0);
 
   // Mirroring moves every trigger without necessarily resizing one. Discard
   // the old physical positions before either selection path can scroll to one.
@@ -568,29 +563,59 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
     measuredRtl.current = webRtl;
     triggerLayoutsRef.current = {};
     remeasureScheduledRef.current = false;
-    settleUntilRef.current = 0;
+    placementRef.current = null;
   }, [webRtl]);
 
   const moveIndicator = useCallback(
-    (target: TriggerLayout, animate: boolean) => {
+    (tabValue: string, target: TriggerLayout) => {
+      const previous = placementRef.current;
+      const now = Date.now();
+      const selecting = previous !== null && previous.value !== tabValue;
+      const moving = previous !== null && now < previous.until;
+      const animate = !reducedMotion && (selecting || moving);
+      // A changed label weight can move the destination back a pixel. An
+      // interruption can also arrive before we reach the previous selection.
+      // The leading edge must follow the *painted* position in either case.
+      const center = target.x + target.width / 2;
+      let origin = previous ? previous.x + previous.width / 2 : center;
+      if (moving && isUnderline && animate) {
+        if (IS_WEB) {
+          const clip = clipRef.current?.getBoundingClientRect?.();
+          const fill = fillRef.current?.getBoundingClientRect?.();
+          if (clip && fill && clip.width > 0) origin = (fill.left - clip.left + clip.width) / 2;
+        } else {
+          origin = (getMotionValue(indicatorX) + getMotionValue(indicatorExtent)) / 2;
+        }
+      }
+      const distance = center - origin;
+      // Keep a correction inside the original selection's settle window.
+      const correcting = moving && !selecting;
+      const duration = isUnderline
+        ? correcting
+          ? previous.until - now
+          : Math.min(GLIDE_MAX, GLIDE_MIN + Math.abs(distance) / 10)
+        : PILL_TIMING.duration;
+      placementRef.current = { ...target, value: tabValue, until: animate ? now + duration : 0 };
       const extent = isUnderline ? target.x + target.width : target.width;
       if (isUnderline) {
-        const center = target.x + target.width / 2;
-        const distance = center - lastCenter.current;
-        lastCenter.current = center;
-        if (animate && !reducedMotion) {
-          const duration = Math.min(GLIDE_MAX, GLIDE_MIN + Math.abs(distance) / 10);
-          const left = distance >= 0 ? TRAIL : LEAD;
-          const right = distance >= 0 ? LEAD : TRAIL;
-          animateMotionValue(indicatorX, target.x, { ...left, duration });
-          animateMotionValue(indicatorExtent, extent, { ...right, duration });
+        if (animate) {
+          const left = distance > 0 ? TRAIL : LEAD;
+          const right = distance < 0 ? TRAIL : LEAD;
+          // Reanimated reuses the old start time for an unchanged endpoint.
+          // Giving that edge the shorter remaining duration would skip ahead.
+          if (!correcting || previous.x !== target.x) {
+            animateMotionValue(indicatorX, target.x, { ...left, duration });
+          }
+          if (!correcting || previous.x + previous.width !== extent) {
+            animateMotionValue(indicatorExtent, extent, { ...right, duration });
+          }
         } else {
           setMotionValue(indicatorX, target.x);
           setMotionValue(indicatorExtent, extent);
         }
       } else {
-        animateMotionValue(indicatorX, target.x, PILL_TIMING, !animate || reducedMotion);
-        animateMotionValue(indicatorExtent, extent, PILL_TIMING, !animate || reducedMotion);
+        animateMotionValue(indicatorX, target.x, PILL_TIMING, !animate);
+        animateMotionValue(indicatorExtent, extent, PILL_TIMING, !animate);
       }
       // Reveal only while something IS selected. Geometry keeps arriving while
       // a non-tab sibling route is showing — the measurement pass below is
@@ -598,8 +623,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       // would re-assert a tab the reader has left. Read from the closure rather
       // than a ref: a ref written in an effect is still stale at this point,
       // because a child's effect runs before its parent's.
-      if (!hasSelection) return;
-      animateMotionValue(indicatorOpacity, 1, HIGHLIGHT_FADE, reducedMotion);
+      if (hasSelection) animateMotionValue(indicatorOpacity, 1, HIGHLIGHT_FADE, reducedMotion);
+      return animate;
     },
     [indicatorX, indicatorExtent, indicatorOpacity, hasSelection, reducedMotion, isUnderline],
   );
@@ -620,7 +645,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   const revealMeasuredSelection = () => {
     const selected = selectedValueRef.current;
     const target = selected === undefined ? undefined : triggerLayoutsRef.current[selected];
-    if (hasSelection && target) revealTrigger(target, false);
+    if (hasSelection && target)
+      revealTrigger(target, Date.now() < (placementRef.current?.until ?? 0));
   };
 
   const applySelection = useCallback(
@@ -628,11 +654,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       const target = triggerLayoutsRef.current[tabValue];
       // Not measured yet — `reportTriggerLayout` places it on arrival.
       if (!target) return;
-      const animate = indicatorPlacedRef.current;
-      if (animate) settleUntilRef.current = Date.now() + SELECTION_SETTLE_MS;
-      moveIndicator(target, animate);
+      const animate = moveIndicator(tabValue, target);
       revealTrigger(target, animate);
-      indicatorPlacedRef.current = true;
     },
     [moveIndicator, revealTrigger],
   );
@@ -641,14 +664,14 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
    * Record where a trigger is, from whichever source measured it, and keep the
    * underline glued to it.
    *
-   * Placement here never animates: the tab did not become SELECTED, it MOVED,
-   * and it moved instantly because nothing animates a strip's reflow. Sliding
-   * the underline across would read as a selection change that never happened.
+   * Ordinary reflow snaps in place. A measurement can also finish a pending
+   * selection or adjust one still in flight.
    */
   const applyTriggerLayout = useCallback(
     (tabValue: string, layout: TriggerLayout) => {
       // A measurement requested before the switch can finish afterwards.
-      if (measuredRtl.current !== webRtl) return;
+      // A hidden strip can report zero through onLayout as well as measure.
+      if (measuredRtl.current !== webRtl || layout.width <= 0) return;
       const previous = triggerLayoutsRef.current[tabValue];
       // Unchanged geometry must be a no-op, not a re-place: a measurement pass
       // runs after every render, and re-placing would cancel a selection slide
@@ -658,14 +681,9 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       }
       triggerLayoutsRef.current[tabValue] = layout;
       if (tabValue !== selectedValueRef.current) return;
-      // The one exception: a selection that is still sliding. Selecting changes
-      // the label's weight, so the trigger re-reports a new width a frame into
-      // the slide — retarget it rather than cutting it off.
-      moveIndicator(layout, Date.now() < settleUntilRef.current);
-      revealTrigger(layout, false);
-      indicatorPlacedRef.current = true;
+      applySelection(tabValue);
     },
-    [moveIndicator, revealTrigger, webRtl],
+    [applySelection, webRtl],
   );
 
   /**
@@ -689,13 +707,8 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
   const remeasureTriggers = useCallback(() => {
     for (const [tabValue, measure] of triggerMeasuresRef.current) {
       measure((layout) => {
-        // A strip that is mounted but not laid out — a `display: none` ancestor
-        // on web, an unmeasured subtree on native — measures as zero, and a
-        // trigger cannot genuinely be zero-wide (it always carries horizontal
-        // padding). Recording that would collapse the underline and throw away
-        // the real geometry, so the last known position stands until it is on
-        // screen again.
-        if (layout.width <= 0) return;
+        // Ignore late responses from a removed or replaced trigger.
+        if (triggerMeasuresRef.current.get(tabValue) !== measure) return;
         applyTriggerLayout(tabValue, layout);
       });
     }
@@ -804,8 +817,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
 
   // Nothing is focused — fade out where it stands. Position is deliberately
   // untouched: see `TabsProps.hasSelection`. Placing this AFTER the controlled
-  // effect is what lets a later re-selection snap back rather than travel,
-  // because `indicatorPlacedRef` is left alone here.
+  // effect leaves the last placement available when a tab regains focus.
   useEffect(() => {
     if (hasSelection) return;
     animateMotionValue(indicatorOpacity, 0, HIGHLIGHT_FADE, reducedMotion);
@@ -1000,10 +1012,12 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
     translateX: isUnderline ? undefined : travelX,
   });
   const startMotion = useMotionStyle(isUnderline ? { translateX: travelX } : {});
+  const clipNode = useMemo(() => mergeRefs([indicatorMotion.ref, clipRef]), [indicatorMotion.ref]);
+  const fillNode = useMemo(() => mergeRefs([startMotion.ref, fillRef]), [startMotion.ref]);
 
   const indicator = (
     <MotionWrapper
-      ref={indicatorMotion.ref}
+      ref={IS_WEB ? clipNode : indicatorMotion.ref}
       pointerEvents="none"
       testID={testID ? `${testID}-indicator` : undefined}
       style={[
@@ -1029,7 +1043,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
     >
       {isUnderline ? (
         <MotionWrapper
-          ref={startMotion.ref}
+          ref={IS_WEB ? fillNode : startMotion.ref}
           testID={testID ? `${testID}-indicator-start` : undefined}
           style={[
             {
