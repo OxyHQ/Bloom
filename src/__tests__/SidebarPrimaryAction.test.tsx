@@ -38,6 +38,7 @@ it.each([
     });
     const fab = tree.UNSAFE_root.findByType((Fab as unknown as { type: React.ComponentType }).type);
     expect(fab.props.label).toBe('New post');
+    expect(fab.props.shape).toBe('circle');
     const button = tree.getByLabelText('New post');
     expect(tree.getAllByLabelText('New post')).toHaveLength(1);
     expect(button.props.accessibilityRole).toBe('button');
