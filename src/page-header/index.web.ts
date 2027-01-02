@@ -23,3 +23,6 @@ export type { PageHeaderTitleInputProps } from './types';
 
 export { HeaderActions } from './HeaderActions.web';
 export type { HeaderAction, HeaderActionsProps } from './types';
+
+export { AssistantButton } from './AssistantButton.web';
+export type { AssistantButtonProps } from './assistant/types';
