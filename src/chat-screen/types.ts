@@ -405,6 +405,8 @@ export interface ChatInfoPanelProps {
   name?: string;
   /** `@handle`, a phone number — drawn under the name. */
   handle?: string;
+  /** A contact or group action directly beneath the identity, above the bio and action row. */
+  identityAccessory?: ReactNode;
   /** A short description. */
   bio?: string;
   /** A third line under the bio — "last seen recently", "created 12 March". */
