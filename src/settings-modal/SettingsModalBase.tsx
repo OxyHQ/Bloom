@@ -88,6 +88,7 @@ import { useContainerWidth } from '../hooks/use-container-width';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { BREAKPOINTS } from '../styles/breakpoints';
 import { useTouchInput } from '../styles/pointer';
+import { ROW_TRAILING_STYLE } from '../floating/constants';
 import { CompactPageFocus } from './CompactPageFocus';
 import type { WindowControlsRoom } from '../window/types';
 import { useWindow } from '../window/use-window';
@@ -1622,7 +1623,7 @@ export function createSettings(
           {item.label}
         </Text>
         {showChevron ? (
-          <View style={rtl ? styles.railChevronRtl : undefined}>
+          <View style={[ROW_TRAILING_STYLE, rtl && styles.railChevronRtl]}>
             <RiArrowRightSLine width={20} height={20} fill={palette.iconSecondary} />
           </View>
         ) : null}
@@ -1981,8 +1982,10 @@ export function createSettings(
     railSearchCompact: {
       paddingBottom: 12,
     },
+    // Keep the label beside the glyph even when RNW gives a Latin title
+    // its own LTR direction in an RTL row. The trailing chevron takes the gap.
     railLabel: {
-      flex: 1,
+      flexShrink: 1,
       minWidth: 0,
     },
     content: {

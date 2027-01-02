@@ -132,6 +132,8 @@ it('mirrors the row chevrons and logical rail insets on an RTL page', () => {
   const arrow = element('dialog-nav-profile').lastElementChild;
   expect(arrow).toBeTruthy();
   expect(getComputedStyle(arrow as Element).transform).toContain('scaleX(-1)');
+  // The spare space belongs to the arrow, leaving a Latin label at its icon.
+  expect(getComputedStyle(arrow as Element).marginRight).toBe('auto');
 });
 
 it('commits the removal before handing off the modal, and cancels a superseded handoff', () => {
