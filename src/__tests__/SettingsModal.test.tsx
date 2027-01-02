@@ -102,7 +102,7 @@ function flush() {
 }
 
 describe('SettingsModal shell', () => {
-  it('keeps the regular geometry: 871×614 panel, radius 24, 274 rail with p 10 and a right hairline', () => {
+  it('keeps the regular geometry: 871×614 panel, radius 24, 274 rail with p 10 and a trailing hairline', () => {
     const { getByTestId } = renderWithTheme(<Controlled />);
     flush();
     const panel = resolvedStyle(getByTestId('settings').props.style);
@@ -110,7 +110,7 @@ describe('SettingsModal shell', () => {
     expect(panel.width).toBeLessThanOrEqual(871);
     expect(panel.height).toBeLessThanOrEqual(614);
     const rail = resolvedStyle(getByTestId('settings-rail').props.style);
-    expect(rail).toMatchObject({ width: 274, borderRightWidth: 1 });
+    expect(rail).toMatchObject({ width: 274, borderEndWidth: 1 });
     const railContent = resolvedStyle(getByTestId('settings-rail').props.contentContainerStyle);
     expect(railContent).toMatchObject({ padding: 10, gap: 20 });
     expect(getByTestId('settings-header')).toBeTruthy();

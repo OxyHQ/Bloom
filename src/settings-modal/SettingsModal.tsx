@@ -22,6 +22,9 @@ function SettingsBackFrame(props: SettingsBackFrameProps) {
       />
       {page ? (
         <SurfaceBackPage
+          // Replacing a subpage invalidates the old gesture, just as leaving
+          // the page for the section list does.
+          key={props.pageKey}
           open={open}
           enabled={enabled}
           onRequestClose={onRequestClose}
