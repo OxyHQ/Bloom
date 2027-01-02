@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import * as Pointer from '../styles/pointer';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { RiBold } from '../icons/remix/RiBold';
 import { NoteEditorHeader, NoteEditorToolbar } from '../note-editor';
@@ -93,9 +94,9 @@ const action = (key: string, extra: Partial<NoteEditorAction> = {}): NoteEditorA
 });
 
 describe('toolbarCapacity', () => {
-  it('counts a group as border + n items + (n-1) hairlines', () => {
+  it('counts the item widths and the hairlines between them', () => {
     const item = TOOLBAR_ITEM_SIZE.md;
-    // Exactly three items wide: 2 + 3*34 + 2 = 106.
+    // The outline is painted inside the group.
     const three = TOOLBAR_GROUP_BORDER + 3 * item + 2;
     expect(toolbarCapacity(three)).toBe(3);
     expect(toolbarCapacity(three - 1)).toBe(2);
@@ -164,7 +165,7 @@ describe('the toolbar row', () => {
 
   it('collapses to a fused overflow item once it has been measured', () => {
     mount(<NoteEditorToolbar actions={TEN} accessibilityLabel="Formatting" testID="tb" />);
-    // Five items' worth: 2 + 5*34 + 4 = 176. The `…` costs one, so four draw.
+    // The overflow trigger occupies the fifth slot.
     layout('tb', TOOLBAR_GROUP_BORDER + 5 * TOOLBAR_ITEM_SIZE.md + 4);
     expect(byTestId('tb-more')).toBeTruthy();
     expect(maybe('tb-k3')).not.toBeNull();
@@ -182,20 +183,45 @@ describe('the toolbar row', () => {
     expect(maybe('tb-k9')).not.toBeNull();
   });
 
-  it('survives 360 — ten actions still fit, fourteen collapse', () => {
-    mount(<NoteEditorToolbar actions={TEN} accessibilityLabel="Formatting" testID="tb" />);
-    layout('tb', 360);
-    // 2 + 10*34 + 9 = 351, so a ten-action toolbar is whole on a phone.
-    expect(maybe('tb-more')).toBeNull();
-    expect(maybe('tb-k9')).not.toBeNull();
-
-    const FOURTEEN = Array.from({ length: 14 }, (_, i) => action(`k${i}`));
-    mount(<NoteEditorToolbar actions={FOURTEEN} accessibilityLabel="Formatting" testID="tb" />);
-    layout('tb', 360);
+  it('fits exactly eight default controls and seven dividers in 295 px with a pointer', () => {
+    const actions = TEN.slice(0, 8);
+    mount(<NoteEditorToolbar actions={actions} accessibilityLabel="Formatting" testID="tb" />);
+    layout('tb', 294);
+    expect(maybe('tb-k6')).toBeNull();
     expect(byTestId('tb-more')).toBeTruthy();
-    expect(maybe('tb-k8')).not.toBeNull();
-    expect(maybe('tb-k9')).toBeNull();
+    layout('tb', 295);
+    expect(byTestId('tb-k7')).toBeTruthy();
+    expect(maybe('tb-more')).toBeNull();
   });
+
+  it.each(['sm', 'md'] as const)(
+    'reserves the full web touch target for %s and its overflow',
+    (size) => {
+      const pointer = jest.spyOn(Pointer, 'useTouchInput').mockReturnValue(true);
+      try {
+        const actions = TEN.slice(0, 8);
+        mount(
+          <NoteEditorToolbar
+            size={size}
+            actions={actions}
+            accessibilityLabel="Formatting"
+            testID="tb"
+          />,
+        );
+        layout('tb', 320);
+        expect(byTestId('tb-k5')).toBeTruthy();
+        expect(maybe('tb-k6')).toBeNull();
+        expect(byTestId('tb-more').getAttribute('aria-haspopup')).toBe('menu');
+        layout('tb', 358);
+        expect(maybe('tb-k7')).toBeNull();
+        layout('tb', 359);
+        expect(byTestId('tb-k7')).toBeTruthy();
+        expect(maybe('tb-more')).toBeNull();
+      } finally {
+        pointer.mockRestore();
+      }
+    },
+  );
 
   it('names the overflow trigger and marks it as opening a menu', () => {
     mount(<NoteEditorToolbar actions={TEN} accessibilityLabel="Formatting" testID="tb" />);

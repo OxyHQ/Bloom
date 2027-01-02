@@ -73,10 +73,14 @@ row's last item, so the toolbar stays one object at every width.
 toolbar in a 420px side panel of a 1440px desktop collapses exactly as it does on
 a phone. A window-width breakpoint leaves that panel overflowing with no error.
 
-The arithmetic is `toolbarCapacity(width, size)`, exported and pure: a solid
-`Button.Group` is `1px border + n items + (n-1) hairlines + 1px border`, so every
-item after the first costs `item + 1`. `splitToolbarActions` then applies the two
-rules that are the whole design:
+`toolbarCapacity(width, size)` returns how many controls fit at the default
+density with a fine pointer. Each icon uses the width of its square button and
+each divider adds 1 px. The group paints its edge inside that width. The live
+toolbar also accounts for density, floating controls and touch. Eight default
+controls occupy 295 px with a mouse and 359 px on a touch browser. At 320 px
+the touch layout keeps six actions inline and moves the other two into the menu.
+
+`splitToolbarActions` uses these rules.
 
 - **`alwaysVisible` never collapses.** Pinned actions are drawn first and are
   never candidates for the menu, so a toolbar whose author pinned six of them at

@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button } from '../button';
 import { ComposerAttachmentStrip } from '../chat-composer/ComposerAttachmentStrip';
+import { useDirectionProps } from '../hooks/use-is-rtl';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { RiAttachment2 } from '../icons/remix/RiAttachment2';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
@@ -90,6 +91,7 @@ export function MailComposeSurface({
   useEffect(() => {
     adoptStyleSheet(MAIL_COMPOSE_STYLE_ID, MAIL_COMPOSE_CSS);
   }, []);
+  const direction = useDirectionProps();
   const geo = MAIL_COMPOSE_GEOMETRY;
   const docked = variant === 'docked';
   const customFrame = StyleSheet.flatten(style);
@@ -120,8 +122,8 @@ export function MailComposeSurface({
         alignItems: 'center',
         gap: 4,
         height: geo.barHeight,
-        paddingLeft: geo.paddingHorizontal,
-        paddingRight: 8,
+        paddingInlineStart: geo.paddingHorizontal,
+        paddingInlineEnd: 8,
         borderBottomWidth: folded ? 0 : 1,
         borderBottomColor: hairlineOn(theme, fill),
       }}
@@ -174,10 +176,14 @@ export function MailComposeSurface({
     </View>
   );
 
+  // A reply in a thread has no bounded height. Use the editor's natural
+  // basis there, and let the same body shrink to the available space in a
+  // full-screen sheet. The surrounding thread or editor owns scrolling.
+  const flexible = { flexGrow: 1, flexShrink: 1, minHeight: 0, minWidth: 0 };
   const body = (
     <>
       {header}
-      <View style={{ flex: 1, minHeight: 0 }} testID={testID ? `${testID}-body` : undefined}>
+      <View style={flexible} testID={testID ? `${testID}-body` : undefined}>
         {children}
       </View>
       {(attachments ?? []).length > 0 ? (
@@ -196,8 +202,10 @@ export function MailComposeSurface({
         </View>
       )}
       <View
+        testID={testID ? `${testID}-footer` : undefined}
         style={{
           flexDirection: 'row',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: 8,
           paddingTop: 10,
@@ -234,20 +242,33 @@ export function MailComposeSurface({
             testID={testID ? `${testID}-attach` : undefined}
           />
         )}
-        {footer}
-        <View style={{ flex: 1 }} />
-        {onDiscard === undefined ? null : (
-          <Button
-            appearance="plain"
-            tone="neutral"
-            iconOnly
-            icon={RiDeleteBinLine}
-            size={geo.action}
-            iconSize={geo.actionGlyph}
-            accessibilityLabel={text.discard}
-            onPress={onDiscard}
-            testID={testID ? `${testID}-discard` : undefined}
-          />
+        {footer === undefined && onDiscard === undefined ? null : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexGrow: 1,
+              flexWrap: 'wrap',
+              gap: 8,
+              maxWidth: '100%',
+            }}
+          >
+            {footer}
+            {onDiscard === undefined ? null : (
+              <Button
+                appearance="plain"
+                tone="neutral"
+                iconOnly
+                style={{ marginInlineStart: 'auto' }}
+                icon={RiDeleteBinLine}
+                size={geo.action}
+                iconSize={geo.actionGlyph}
+                accessibilityLabel={text.discard}
+                onPress={onDiscard}
+                testID={testID ? `${testID}-discard` : undefined}
+              />
+            )}
+          </View>
         )}
       </View>
     </>
@@ -256,6 +277,7 @@ export function MailComposeSurface({
   return (
     <SurfaceLevelProvider level={docked ? layer.level : parentLevel} fill={fill}>
       <View
+        {...direction}
         accessibilityLabel={accessibilityLabel ?? heading}
         style={[
           docked
@@ -266,7 +288,7 @@ export function MailComposeSurface({
                 borderRadius: geo.radius,
                 overflow: 'hidden',
               }
-            : { flex: 1, minHeight: 0 },
+            : flexible,
           style,
           {
             backgroundColor: docked ? 'transparent' : customFill == null ? 'transparent' : fill,

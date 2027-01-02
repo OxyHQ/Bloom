@@ -11,9 +11,8 @@ import type { NoteEditorAction, NoteEditorToolbarProps, NoteSaveState } from './
 /**
  * How many `Button.Group` items fit in `width`.
  *
- * A solid group is `1px border + n items + (n-1) hairlines + 1px border`, so
- * every item after the first costs `item + 1` and the first costs `item + 2`.
- * Solved for `n` and floored — a fractional item is not an item.
+ * The first item consumes its own width. Each following item consumes
+ * that width plus the hairline separating it from the previous item.
  *
  * Returns 0 for a width that cannot hold one, which is a real case at the
  * bottom of a split pane and not something to clamp away.
@@ -22,7 +21,10 @@ export function toolbarCapacity(
   width: number,
   size: NonNullable<NoteEditorToolbarProps['size']> = 'md',
 ): number {
-  const item = TOOLBAR_ITEM_SIZE[size];
+  return capacityForItemWidth(width, TOOLBAR_ITEM_SIZE[size]);
+}
+
+export function capacityForItemWidth(width: number, item: number): number {
   const usable = width - TOOLBAR_GROUP_BORDER + TOOLBAR_DIVIDER;
   return Math.max(0, Math.floor(usable / (item + TOOLBAR_DIVIDER)));
 }
