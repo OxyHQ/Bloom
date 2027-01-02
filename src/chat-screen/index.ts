@@ -4,6 +4,7 @@ export { ChatEmptyState } from './ChatEmptyState';
 export { ChatHeader } from './ChatHeader';
 export { ChatInfoPanel } from './ChatInfoPanel';
 export { ChatSplitLayout } from './ChatSplitLayout';
+export { ChatViewport } from './ChatViewport';
 export { PinnedMessageBar } from './PinnedMessageBar';
 export { JumpToMentionButton, ScrollToBottomButton } from './ScrollToBottomButton';
 export {
@@ -38,6 +39,7 @@ export type {
   ChatPane,
   ChatPinnedMessage,
   ChatSplitLayoutProps,
+  ChatViewportProps,
   JumpToMentionButtonProps,
   PinnedMessageBarProps,
   ScrollToBottomButtonProps,

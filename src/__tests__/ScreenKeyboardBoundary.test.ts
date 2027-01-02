@@ -77,8 +77,22 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])(
+  'keeps the web chat viewport free of native keyboard code (extensions: %s)',
+  (extensions) => {
+    const graph = dependencyGraph('chat-screen/ChatViewport.web.tsx', extensions);
+    expect(graph.packages).toContain('react-native');
+    expect(graph.packages).not.toContain(PEER);
+    expect(graph.files).not.toContain(join(SRC, 'screen/keyboard-components.ts'));
+  },
+);
+
 it('retains the optional integration in the native entry points', () => {
-  for (const entry of ['screen/Screen.tsx', 'screen/ScreenScrollView.tsx']) {
+  for (const entry of [
+    'chat-screen/ChatViewport.tsx',
+    'screen/Screen.tsx',
+    'screen/ScreenScrollView.tsx',
+  ]) {
     expect(dependencyGraph(entry, false).packages).toContain(PEER);
   }
 });

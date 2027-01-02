@@ -4,6 +4,9 @@ import type { ScrollView, ScrollViewProps, ViewProps } from 'react-native';
 export interface ScreenKeyboardComponents {
   /** The controller's window coordinate space, including its native resize events. */
   useWindowDimensions?: () => { width: number; height: number };
+  KeyboardAvoidingView: ComponentType<
+    ViewProps & { enabled?: boolean; automaticOffset: boolean; behavior: 'padding' }
+  >;
   KeyboardAwareScrollView: ComponentType<
     ScrollViewProps &
       RefAttributes<ComponentRef<typeof ScrollView>> & {
@@ -17,7 +20,7 @@ export interface ScreenKeyboardComponents {
 
 let components: ScreenKeyboardComponents | undefined;
 
-/** Resolve the optional native integration only when a Screen requests keyboard following. */
+/** Resolve the optional native integration only when a screen or chat follows the keyboard. */
 export function getScreenKeyboardComponents(): ScreenKeyboardComponents {
   if (components) return components;
   if (typeof require === 'function') {
@@ -33,6 +36,6 @@ export function getScreenKeyboardComponents(): ScreenKeyboardComponents {
     }
   }
   throw new Error(
-    'Screen bottomBarKeyboardBehavior="follow" requires react-native-keyboard-controller and its KeyboardProvider.',
+    'Following the keyboard requires react-native-keyboard-controller and its KeyboardProvider.',
   );
 }
