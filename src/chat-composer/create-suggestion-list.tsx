@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { View, type ScrollView } from 'react-native';
 import { ScrollArea } from '../layout/ScrollArea';
 import { BloomScope } from '../appearance';
@@ -120,6 +120,13 @@ export function createSuggestionList({
         <SuggestionBody {...props} />
       </BloomScope>
     );
+  }
+
+  // Keep dismissal local to this opening. A new batch of results or a fresh
+  // caret rect must not reclaim Back. Hiding the list unmounts this owner.
+  function LocalPanel(props: SuggestionPanelProps) {
+    const [open, setOpen] = useState(true);
+    return open ? <SuggestionPanel {...props} onOpenChange={setOpen} /> : null;
   }
 
   function SuggestionBody({
@@ -307,9 +314,10 @@ export function createSuggestionList({
         )}
       </View>
     );
-    if (anchor)
+    if (anchor) {
+      const Panel = onOpenChange ? SuggestionPanel : LocalPanel;
       return (
-        <SuggestionPanel
+        <Panel
           anchor={anchor}
           open={open}
           onOpenChange={onOpenChange}
@@ -322,8 +330,9 @@ export function createSuggestionList({
           scrollRef={scrollRef}
         >
           {body}
-        </SuggestionPanel>
+        </Panel>
       );
+    }
     return (
       <Surface
         style={[{ borderRadius: PANEL_RADIUS, padding: density.panelPadding }, style]}
