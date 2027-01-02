@@ -264,6 +264,30 @@ describe('VirtualList (web)', () => {
     },
   );
 
+  it('keeps focused header controls when changing list keys but resets the row model', () => {
+    const adapter = { useScreenContentId: () => '/topic', useScreenFocusEffect: () => {} };
+    const ui = (feed: string) => (
+      <ScrollRestorationProvider adapter={adapter}>
+        <VirtualList<Row>
+          restorationKey={feed}
+          data={[{ id: 'a', label: feed }]}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <span>{item.label}</span>}
+          ListHeaderComponent={<button type="button">Select feed</button>}
+        />
+      </ScrollRestorationProvider>
+    );
+    const c = mount(ui('First row'));
+    const header = getByText(c, 'Select feed');
+    const oldRow = getByText(c, 'First row');
+    header.focus();
+    mount(ui('Second row'));
+    expect(getByText(c, 'Select feed')).toBe(header);
+    expect(document.activeElement).toBe(header);
+    expect(oldRow.isConnected).toBe(false);
+    expect(getByText(c, 'Second row')).toBeTruthy();
+  });
+
   it('supports a thunk slot for the header', () => {
     const c = mount(
       <VirtualList<Row>

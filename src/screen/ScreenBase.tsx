@@ -104,6 +104,7 @@ export function createScreen(
       : kind === 'table' || kind === 'collection'
         ? 'content'
         : 'auto',
+    scrollRestorationKey,
     headerPlacement = 'inset',
     bottomBarPlacement,
     bottomBar,
@@ -416,6 +417,7 @@ export function createScreen(
       document,
       shellInset + reservedTop + reservedBottom,
       !parentScreen && !parentViewport ? host : undefined,
+      scrollRestorationKey,
     );
     const scrollbarTarget = useMemo(
       () => ({ current: { getScrollableNode: () => viewport.scrollRef.current } }),

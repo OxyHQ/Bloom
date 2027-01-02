@@ -1,4 +1,5 @@
 import { createContext, useContext, type RefObject, type ReactNode } from 'react';
+import type { ScrollOffsetStore } from '../scroll/store';
 import type { ProfileColor } from '../theme/color-presets';
 import type { ScrollMetrics } from '../layout/scroll-metrics';
 import type { SharedValue } from 'react-native-reanimated';
@@ -71,6 +72,7 @@ export interface ScreenViewportValue {
   metrics: ScrollMetrics;
   active: boolean;
   scrollTo(options: { x?: number; y?: number; animated?: boolean }): void;
+  listRestoration?: { store: ScrollOffsetStore; id: string };
   /** Internal natural-content measurement, independent of the viewport's flex fill. */
   contentRef?: RefObject<unknown>;
   setIntrinsicContentHeight?: (source: object, height: number | null) => void;

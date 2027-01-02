@@ -197,3 +197,21 @@ describe('in-memory list measurement lifecycle', () => {
     expect(store.readMeasurements('c\0feed')).toBeUndefined();
   });
 });
+
+it('only reads an active layout on demand and ignores late cleanup from the previous screen', () => {
+  const store = new ScrollOffsetStore();
+  const key = deriveScrollKey('home', 'latest')!;
+  const old = jest.fn(() => ({ columns: 1, items: [] }));
+  const next = jest.fn(() => ({ columns: 2, items: [] }));
+  const leaveOld = store.registerMeasurements(key, old);
+  expect(old).not.toHaveBeenCalled();
+  expect(store.readMeasurements(key)?.columns).toBe(1);
+  const leaveNext = store.registerMeasurements(key, next);
+  leaveOld();
+  expect(old).toHaveBeenCalledTimes(1);
+  expect(store.readMeasurements(key)?.columns).toBe(2);
+  store.clear();
+  leaveNext();
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(store.readMeasurements(key)).toBeUndefined();
+});

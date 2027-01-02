@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { Platform } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
+import { ScrollOffsetStore } from '../scroll/store';
 import { animateMotion } from '../motion/recipes';
 import type { useScrollRestoration as UseScrollRestoration } from '../scroll/use-scroll-restoration';
 import type { ScrollRestorationTarget } from '../scroll/types';
@@ -23,6 +24,18 @@ import type { ScrollMetrics } from '../layout/scroll-metrics';
 // not clear the next Screen's measurement.
 const intrinsicOwners = new WeakMap<ScrollMetrics, object>();
 
+interface ViewportOwner {
+  documentFlow: boolean;
+  active: boolean;
+  offset: number;
+  contentId: string | null;
+  listRestoration?: ScreenViewportValue['listRestoration'];
+}
+
+// A panel can survive a change of navigator that remounts its Screen.
+// Keep only the most recent active owner, scoped to that panel's lifetime.
+const panelOwners = new WeakMap<object, ViewportOwner>();
+
 const useNoContentId = () => null;
 
 /** Observes the existing owner for chrome/restoration; never computes layout styles. */
@@ -32,13 +45,15 @@ export function useScreenViewportBinding(
   documentFlow: boolean,
   reserved: number,
   host?: ScreenHostValue,
+  scrollRestorationKey?: string,
 ) {
   const restoration = useOptionalScrollRestorationContext();
   const useContentId =
     Platform.OS === 'web'
       ? (restoration?.adapter.useScreenContentId ?? useNoContentId)
       : useNoContentId;
-  const contentId = useContentId();
+  const routeContentId = useContentId();
+  const contentId = scrollRestorationKey ?? routeContentId;
   const ownRef = useRef<unknown>(null);
   const scrollRef = enabled && host?.scrollRef ? host.scrollRef : ownRef;
   const contentRef = useRef<unknown>(null);
@@ -87,25 +102,32 @@ export function useScreenViewportBinding(
     };
   }, [enabled, screen.active, intrinsicScope, metrics]);
   const reducedMotion = usePrefersReducedMotion();
-  const owner = useRef<{
-    documentFlow: boolean;
-    active: boolean;
-    offset: number;
-    contentId: string | null;
-  } | null>(null);
+  const owner = useRef<ViewportOwner | null>(null);
+  const listRestoration = useMemo(() => {
+    if (!web || !enabled || !host?.scrollRef || !scrollRestorationKey) return;
+    const previous = panelOwners.get(host.scrollRef)?.listRestoration;
+    if (previous?.id === scrollRestorationKey) return previous;
+    return { store: new ScrollOffsetStore(), id: scrollRestorationKey };
+  }, [web, enabled, host?.scrollRef, scrollRestorationKey]);
   // A layout change can clamp the outgoing document before it dispatches its
   // scroll event. Transfer the last live offset, before paint, rather than
   // reading that now-collapsed owner or relying on a route navigation event.
   useLayoutEffect(() => {
     if (!enabled || !web || typeof window === 'undefined') return;
-    const previous = owner.current;
+    const shared = scrollRestorationKey ? host?.scrollRef : undefined;
+    // A retained but blurred screen may lose its host to another route in
+    // this commit. Only discard a record which still belongs to this screen.
+    if (!screen.active && shared && panelOwners.get(shared) === owner.current) {
+      panelOwners.delete(shared);
+    }
+    const previous = owner.current ?? (shared ? panelOwners.get(shared) : undefined);
     const element = scrollRef.current as HTMLElement | null;
     const target = documentFlow ? window : element;
     let releaseHandoff: (() => void) | undefined;
     if (
       previous &&
       previous.contentId === contentId &&
-      previous.documentFlow !== documentFlow &&
+      (previous.documentFlow !== documentFlow || !owner.current) &&
       previous.active &&
       screen.active
     ) {
@@ -117,6 +139,7 @@ export function useScreenViewportBinding(
       else if (element) element.scrollTop = previous.offset;
     }
     owner.current = {
+      listRestoration,
       contentId,
       documentFlow,
       active: screen.active,
@@ -124,12 +147,26 @@ export function useScreenViewportBinding(
         (target ? readScrollOwnerHandoff(target) : undefined) ??
         (documentFlow ? window.scrollY : (element?.scrollTop ?? 0)),
     };
+    if (screen.active && host?.scrollRef) {
+      if (shared) panelOwners.set(shared, owner.current);
+      else panelOwners.delete(host.scrollRef);
+    }
     // A newly mounted router sidecar can focus on a later commit. Retain the
     // transfer for this active owner lifetime instead of expiring it during
     // the first passive phase. Departure, blur and unmount release it; unrelated
     // screen/metrics renders do not. Restoration consumes it at most once.
     return releaseHandoff;
-  }, [enabled, web, documentFlow, screen.active, scrollRef, contentId]);
+  }, [
+    enabled,
+    web,
+    documentFlow,
+    screen.active,
+    scrollRef,
+    contentId,
+    host?.scrollRef,
+    scrollRestorationKey,
+    listRestoration,
+  ]);
   useEffect(() => {
     if (!enabled || !web || !screen.active || typeof window === 'undefined') return;
     const element = scrollRef.current as HTMLElement | null;
@@ -170,6 +207,7 @@ export function useScreenViewportBinding(
   }, [enabled, web, screen, documentFlow, reserved, metrics, reducedMotion]);
   const value = useMemo<ScreenViewportValue>(
     () => ({
+      listRestoration,
       kind: !web ? 'native' : documentFlow ? 'document' : 'element',
       scrollRef: documentFlow ? null : scrollRef,
       metrics,
@@ -195,7 +233,15 @@ export function useScreenViewportBinding(
         }
       },
     }),
-    [web, documentFlow, metrics, screen.active, scrollRef, setIntrinsicContentHeight],
+    [
+      web,
+      documentFlow,
+      metrics,
+      screen.active,
+      scrollRef,
+      setIntrinsicContentHeight,
+      listRestoration,
+    ],
   );
   // The screen's own viewport answers a reselect, as the page: a list scrolling
   // inside it wins.

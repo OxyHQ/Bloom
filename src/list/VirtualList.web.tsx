@@ -149,23 +149,58 @@ function packGrid<T>(
 }
 
 type RestorableListProps<T> = VirtualListProps<T> & {
-  measurementRestoration?: { store: ScrollOffsetStore; key: string };
+  measurementRestoration?: { store: ScrollOffsetStore; key: string; shared: boolean };
 };
 
 function VirtualListWebInner<T>(
   props: RestorableListProps<T>,
   ref: React.ForwardedRef<VirtualListHandle>,
 ) {
+  const { style, contentContainerStyle, testID, ListHeaderComponent, ListHeaderComponentStyle } =
+    props;
+  const flatStyle = StyleSheet.flatten(style);
+  const flatContentStyle = resolveNativeWebStyle(StyleSheet.flatten(contentContainerStyle));
+  const intrinsicRef = React.useRef<HTMLDivElement | null>(null);
+  const slot = renderSlot(ListHeaderComponent);
+  const rowKey =
+    props.restorationKey === undefined
+      ? undefined
+      : JSON.stringify([
+          props.measurementRestoration?.key ?? props.restorationKey,
+          props.numColumns ?? 1,
+        ]);
+
+  // Tabs and filters in the scrolling header control which rows we show.
+  // Reset only the measurement model on a list change, keeping the controls
+  // mounted so they retain keyboard focus and selection motion.
+  return (
+    <View style={[{ minHeight: 0 }, flatStyle]} testID={testID}>
+      <div ref={intrinsicRef} style={flatContentStyle}>
+        {slot && ListHeaderComponentStyle ? (
+          <View style={ListHeaderComponentStyle}>{slot}</View>
+        ) : (
+          slot
+        )}
+        <VirtualRows key={rowKey} {...props} forwardedRef={ref} intrinsicRef={intrinsicRef} />
+      </div>
+    </View>
+  );
+}
+
+function VirtualRows<T>({
+  forwardedRef: ref,
+  intrinsicRef,
+  ...props
+}: RestorableListProps<T> & {
+  forwardedRef: React.ForwardedRef<VirtualListHandle>;
+  intrinsicRef: React.RefObject<HTMLDivElement | null>;
+}) {
   const {
     data,
     renderItem,
     keyExtractor,
-    ListHeaderComponent,
-    ListHeaderComponentStyle,
     ListEmptyComponent,
     ListFooterComponent,
-    style,
-    contentContainerStyle,
     estimatedItemSize,
     overscan,
     onEndReached,
@@ -173,7 +208,6 @@ function VirtualListWebInner<T>(
     stickyHeaderIndices,
     numColumns = 1,
     overrideItemLayout,
-    testID,
     measurementRestoration,
   } = props;
 
@@ -253,13 +287,12 @@ function VirtualListWebInner<T>(
   // `scrollMargin` is its offset from the top of the scrolled content
   // (everything above the rows), so virtual offsets map to scroll offsets.
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
-  const intrinsicRef = React.useRef<HTMLDivElement | null>(null);
   const publishIntrinsic = useIntrinsicContentHeight();
   const [scrollMargin, setScrollMargin] = React.useState(0);
   const measureIntrinsic = React.useCallback(() => {
     const content = intrinsicRef.current;
     if (content) publishIntrinsic?.(content.offsetHeight, content);
-  }, [publishIntrinsic]);
+  }, [publishIntrinsic, intrinsicRef]);
 
   const measureScrollMargin = React.useCallback(() => {
     const node = wrapperRef.current;
@@ -330,18 +363,16 @@ function VirtualListWebInner<T>(
           ? window.scrollY
           : 0,
   });
-  React.useLayoutEffect(
-    () => () => {
-      if (!measurementRestoration) return;
-      const items = virtualizer.takeSnapshot();
-      if (items.length)
-        measurementRestoration.store.saveMeasurements(measurementRestoration.key, {
-          columns: numColumns,
-          items,
-        });
-    },
-    [measurementRestoration, virtualizer, numColumns],
-  );
+  React.useLayoutEffect(() => {
+    if (!measurementRestoration) return;
+    const { store, key, shared } = measurementRestoration;
+    const snapshot = () => ({ columns: numColumns, items: virtualizer.takeSnapshot() });
+    if (shared) return store.registerMeasurements(key, snapshot);
+    return () => {
+      const measured = snapshot();
+      if (measured.items.length) store.saveMeasurements(key, measured);
+    };
+  }, [measurementRestoration, virtualizer, numColumns]);
 
   // Re-sync the list origin after mount and resize, including Activity effect
   // resumes. Do not clear row measurements: unchanged boxes do not produce new
@@ -372,7 +403,15 @@ function VirtualListWebInner<T>(
       window.removeEventListener('resize', measureScrollMargin);
       observer?.disconnect();
     };
-  }, [measureScrollMargin, measureIntrinsic, publishIntrinsic, scroller, scrollElement, hasRows]);
+  }, [
+    measureScrollMargin,
+    measureIntrinsic,
+    intrinsicRef,
+    publishIntrinsic,
+    scroller,
+    scrollElement,
+    hasRows,
+  ]);
 
   React.useImperativeHandle(ref, () => {
     const scrollOwner = (top: number, animated?: boolean) => {
@@ -428,30 +467,19 @@ function VirtualListWebInner<T>(
     };
   }, [measureElement, active]);
 
-  const flatStyle = StyleSheet.flatten(style);
-  const flatContentStyle = resolveNativeWebStyle(StyleSheet.flatten(contentContainerStyle));
-
   const renderCell = (index: number) => {
     const item = items[index];
     return item !== undefined && renderItem ? renderItem({ item, index }) : null;
   };
 
-  const slot = renderSlot(ListHeaderComponent);
-  const header =
-    slot && ListHeaderComponentStyle ? <View style={ListHeaderComponentStyle}>{slot}</View> : slot;
   const footer = renderSlot(ListFooterComponent);
-
-  if (count === 0) {
+  if (count === 0)
     return (
-      <View style={[{ minHeight: 0 }, flatStyle]} testID={testID}>
-        <div ref={intrinsicRef} style={flatContentStyle}>
-          {header}
-          {renderSlot(ListEmptyComponent)}
-          {footer}
-        </div>
-      </View>
+      <>
+        {renderSlot(ListEmptyComponent)}
+        {footer}
+      </>
     );
-  }
 
   const virtualItems = virtualizer.getVirtualItems();
   const endMarker = onEndReached ? <div ref={endRef} aria-hidden style={END_MARKER_STYLE} /> : null;
@@ -469,76 +497,70 @@ function VirtualListWebInner<T>(
   let flowEnd = 0;
 
   return (
-    <View style={[{ minHeight: 0 }, flatStyle]} testID={testID}>
-      {/* Like FlatList's, the content container wraps the header, the rows and
-          the footer, so its padding (a Screen's header and bar clearance) clears
-          the whole list rather than the rows alone. */}
-      <div ref={intrinsicRef} style={flatContentStyle}>
-        {header}
-        {/* A column, so a sticky row's top margin never collapses through it. */}
-        <div
-          ref={wrapperRef}
-          style={{
-            height: spacerHeight,
-            width: '100%',
-            position: 'relative',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          {virtualItems.map((virtualRow) => {
-            if (items[firstItemOf(virtualRow.index)] === undefined) return null;
-            const offset = virtualRow.start - virtualizer.options.scrollMargin;
-            let placement: CSSProperties;
-            if (stickyRows.includes(virtualRow.index)) {
-              // In flow at its own offset, so `position: sticky` pins it at the
-              // header's edge once scrolled past, over the rows that follow.
-              placement = {
-                position: 'sticky',
-                top: stickyTop,
-                marginTop: offset - flowEnd,
-                flexShrink: 0,
-                zIndex: Z_INDEX.raised,
-              };
-              flowEnd = offset + virtualRow.size;
-            } else {
-              placement = {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                transform: `translateY(${offset}px)`,
-              };
-            }
-            const cells = grid?.[virtualRow.index];
-            return (
-              <div
-                key={virtualRow.key}
-                ref={getRowRef(String(virtualRow.key))}
-                data-index={virtualRow.index}
-                style={{
-                  ...placement,
-                  width: '100%',
-                  ...(cells ? { display: 'flex', flexDirection: 'row' } : null),
-                }}
-              >
-                {cells
-                  ? cells.map((cell) => (
-                      <div
-                        key={itemKey(cell.index)}
-                        style={{ width: `${(cell.span / numColumns) * 100}%` }}
-                      >
-                        {renderCell(cell.index)}
-                      </div>
-                    ))
-                  : renderCell(virtualRow.index)}
-              </div>
-            );
-          })}
-        </div>
-        {footer}
-        {endMarker}
+    <>
+      {/* A column, so a sticky row's top margin never collapses through it. */}
+      <div
+        ref={wrapperRef}
+        style={{
+          height: spacerHeight,
+          width: '100%',
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {virtualItems.map((virtualRow) => {
+          if (items[firstItemOf(virtualRow.index)] === undefined) return null;
+          const offset = virtualRow.start - virtualizer.options.scrollMargin;
+          let placement: CSSProperties;
+          if (stickyRows.includes(virtualRow.index)) {
+            // In flow at its own offset, so `position: sticky` pins it at the
+            // header's edge once scrolled past, over the rows that follow.
+            placement = {
+              position: 'sticky',
+              top: stickyTop,
+              marginTop: offset - flowEnd,
+              flexShrink: 0,
+              zIndex: Z_INDEX.raised,
+            };
+            flowEnd = offset + virtualRow.size;
+          } else {
+            placement = {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              transform: `translateY(${offset}px)`,
+            };
+          }
+          const cells = grid?.[virtualRow.index];
+          return (
+            <div
+              key={virtualRow.key}
+              ref={getRowRef(String(virtualRow.key))}
+              data-index={virtualRow.index}
+              style={{
+                ...placement,
+                width: '100%',
+                ...(cells ? { display: 'flex', flexDirection: 'row' } : null),
+              }}
+            >
+              {cells
+                ? cells.map((cell) => (
+                    <div
+                      key={itemKey(cell.index)}
+                      style={{ width: `${(cell.span / numColumns) * 100}%` }}
+                    >
+                      {renderCell(cell.index)}
+                    </div>
+                  ))
+                : renderCell(virtualRow.index)}
+            </div>
+          );
+        })}
       </div>
-    </View>
+      {footer}
+      {endMarker}
+    </>
   );
 }
 
@@ -584,21 +606,23 @@ function RestoredVirtualList<T>({
   forwardedRef: React.ForwardedRef<VirtualListHandle>;
 }) {
   const contentId = context.adapter.useScreenContentId();
-  const key = deriveScrollKey(contentId, props.restorationKey);
+  const shared = useScreenViewport()?.listRestoration;
+  const key = deriveScrollKey(shared?.id ?? contentId, props.restorationKey);
+  const store = shared?.store ?? context.store;
   const measurementRestoration = React.useMemo(
-    () => (key ? { store: context.store, key } : undefined),
-    [context.store, key],
+    () => (key ? { store, key, shared: !!shared } : undefined),
+    [store, key, shared],
   );
   return props.screen ? (
     <ScreenVirtualList
-      key={JSON.stringify([key, props.numColumns ?? 1])}
+      key={contentId}
       {...props}
       forwardedRef={forwardedRef}
       measurementRestoration={measurementRestoration}
     />
   ) : (
     <PlainVirtualList
-      key={JSON.stringify([key, props.numColumns ?? 1])}
+      key={contentId}
       {...props}
       ref={forwardedRef}
       measurementRestoration={measurementRestoration}
