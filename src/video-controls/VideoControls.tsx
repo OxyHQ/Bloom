@@ -22,6 +22,7 @@ import { EdgeScrim } from '../page-header/EdgeScrim';
 import { FullscreenAnchor } from '../portal/fullscreen';
 import { clamp } from '../styles/clamp';
 import { IS_WEB } from '../styles/platform';
+import { webDataSet } from '../styles/web-data';
 import { useTouchInput } from '../styles/pointer';
 import { pointerEventsStyles } from '../styles/pointer-events';
 import { Surface } from '../surface';
@@ -56,6 +57,7 @@ const MOUSE_LEAVE_MS = 600;
 const DOUBLE_TAP_MS = 300;
 const LOADING_MS = 400;
 const JUMP = 10;
+type Feedback = 'play' | 'pause' | 'back' | 'forward';
 
 function useVisibleControls(playing: boolean, held: boolean) {
   const [reader, setReader] = useState(false);
@@ -167,7 +169,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const [drag, setDrag] = useState<number | null>(null);
   const [sleep, setSleep] = useState<SleepTimer>('off');
   const [busy, setBusy] = useState(false);
-  const [jump, setJump] = useState(0);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const loading = !!(waiting && !failed && !ended);
   const { visible, reveal, hide, mouseInside } = useVisibleControls(
     playing,
     !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
@@ -207,13 +210,13 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   play.current = onPlayingChange;
 
   useEffect(() => {
-    if (!waiting) {
+    if (!loading) {
       setBusy(false);
       return;
     }
     const timer = setTimeout(() => setBusy(true), LOADING_MS);
     return () => clearTimeout(timer);
-  }, [waiting]);
+  }, [loading]);
   useEffect(() => {
     if (typeof sleep !== 'number') return;
     const timer = setTimeout(() => {
@@ -246,8 +249,14 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     if (props.fullscreen || opensPicture) reveal();
     return cancelTap;
   }, [props.fullscreen, opensPicture, reveal, cancelTap]);
-  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(jumpTimer.current), []);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(feedbackTimer.current), []);
+  function flash(action: Feedback) {
+    setFeedback(action);
+    clearTimeout(feedbackTimer.current);
+    const duration = action === 'back' || action === 'forward' ? 520 : 450;
+    feedbackTimer.current = setTimeout(() => setFeedback(null), duration);
+  }
   const seek = useCallback(
     (seconds: number) => {
       if (duration && Number.isFinite(seconds)) onSeek(clamp(seconds, 0, duration));
@@ -257,9 +266,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const jumpBy = (dir: number) => {
     if (!duration) return;
     seek(time + dir * JUMP);
-    setJump(dir);
-    clearTimeout(jumpTimer.current);
-    jumpTimer.current = setTimeout(() => setJump(0), 520);
+    flash(dir < 0 ? 'back' : 'forward');
     reveal();
   };
   const replay = () => {
@@ -272,6 +279,10 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     else onPlayingChange(!playing);
     reveal();
   };
+  function toggleWithFeedback() {
+    flash(playing && !ended ? 'pause' : 'play');
+    toggle();
+  }
   const touchPress = useRef<boolean | null>(null);
   function focusPicture() {
     (root.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
@@ -298,7 +309,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const click = event.nativeEvent as unknown as MouseEvent;
     if (IS_WEB && !(touchPress.current ?? touch)) {
       focusPicture();
-      toggle();
+      toggleWithFeedback();
       if (click.detail === 2) props.onFullscreenChange?.(!props.fullscreen);
       return;
     }
@@ -333,7 +344,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       if (isTextEntry(event.target) || event.target.closest('input, [role~="textbox"]')) return;
       if (key.startsWith('arrow') && !event.target.closest('button, [role="button"]')) return;
     }
-    if (key === ' ' || key === 'k') toggle();
+    if (key === ' ' || key === 'k') toggleWithFeedback();
     else if (key === 'm') toggleSound();
     else if (key === 'arrowleft' || key === 'j') jumpBy(-1);
     else if (key === 'arrowright' || key === 'l') jumpBy(1);
@@ -379,6 +390,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
           ref={root}
           {...webProps}
           accessibilityLabel={IS_WEB ? words.controls : undefined}
+          aria-busy={loading && busy}
           testID={props.testID}
           style={[styles.root, IS_WEB && !focusing && styles.pointerFocus]}
           onLayout={(e) => {
@@ -402,6 +414,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
             <>
               <Pressable
                 testID={props.testID && `${props.testID}-picture`}
+                {...(props.fullscreen && !visible ? webDataSet({ bloomVideoIdle: '' }) : null)}
                 tabIndex={IS_WEB ? -1 : undefined}
                 accessible={false}
                 focusable={false}
@@ -528,25 +541,41 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   </View>
                 </>
               )}
-              {busy && !ended && (
+              {busy && loading && (
                 <View style={[styles.center, pointerEventsStyles.none]}>
                   <SpinnerIcon size={36} color="white" />
                 </View>
               )}
-              {jump !== 0 && (
+              {!busy && !ended && (feedback === 'play' || feedback === 'pause') && (
+                <View style={[styles.center, pointerEventsStyles.none]}>
+                  <View
+                    key={feedback}
+                    aria-hidden
+                    {...webDataSet({ bloomVideoPulse: feedback })}
+                    style={styles.pulse}
+                  >
+                    {feedback === 'play' ? (
+                      <OxyPlayFill width={32} height={32} fill="white" />
+                    ) : (
+                      <OxyPauseFill width={32} height={32} fill="white" />
+                    )}
+                  </View>
+                </View>
+              )}
+              {(feedback === 'back' || feedback === 'forward') && (
                 <View
                   style={[
                     styles.center,
                     pointerEventsStyles.none,
-                    { left: jump < 0 ? '0%' : '50%', width: '50%' },
+                    { left: feedback === 'back' ? '0%' : '50%', width: '50%' },
                   ]}
                 >
                   <Text
                     style={styles.message}
                     accessibilityLiveRegion="polite"
-                    accessibilityLabel={jump < 0 ? words.skipBack : words.skipForward}
+                    accessibilityLabel={feedback === 'back' ? words.skipBack : words.skipForward}
                   >
-                    {jump < 0 ? '−10' : '+10'}
+                    {feedback === 'back' ? '−10' : '+10'}
                   </Text>
                 </View>
               )}
@@ -614,6 +643,14 @@ const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, ...surfaceFillVars('var(--background)') },
   pointerFocus: { outlineWidth: 0 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  pulse: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+  },
   recovery: { alignSelf: 'center' },
   message: {
     color: 'white',

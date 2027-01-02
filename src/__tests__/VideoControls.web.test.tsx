@@ -150,6 +150,45 @@ it('shortens the idle timeout after the mouse leaves and restores the normal del
   act(() => jest.advanceTimersByTime(3100));
   expect(by('Seek')).toBeTruthy();
 });
+
+it('confirms mouse and playback shortcuts with a short decorative glyph, leaving buttons and touch alone', () => {
+  mount({ testID: 'player' });
+  const picture = host.querySelector<HTMLElement>('[data-testid="player-picture"]');
+  const cue = () => host.querySelector('[data-bloom-video-pulse]');
+  expect(cue()).toBeNull();
+  mouse(by('Play'), 'click');
+  expect(cue()).toBeNull();
+  mouse(picture, 'pointerdown');
+  mouse(picture, 'click');
+  expect(cue()?.getAttribute('data-bloom-video-pulse')).toBe('play');
+  expect(cue()?.getAttribute('aria-hidden')).toBe('true');
+  act(() => jest.advanceTimersByTime(310));
+  mount({ playing: true, testID: 'player' });
+  key(by('Video controls'), 'k');
+  act(() => jest.advanceTimersByTime(240));
+  expect(cue()?.getAttribute('data-bloom-video-pulse')).toBe('pause');
+  act(() => jest.advanceTimersByTime(211));
+  expect(cue()).toBeNull();
+  const touch = new MouseEvent('pointerdown', { bubbles: true });
+  Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+  act(() => picture?.dispatchEvent(touch));
+  mouse(picture, 'click');
+  expect(cue()).toBeNull();
+  expect(onPlayingChange.mock.calls).toEqual([[true], [true], [false]]);
+});
+
+it('announces prolonged buffering only while the spinner is visible and clears it on recovery', () => {
+  const group = () => by('Video controls');
+  mount({ playing: true, waiting: true });
+  act(() => jest.advanceTimersByTime(399));
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
+  act(() => jest.advanceTimersByTime(1));
+  expect(group()?.getAttribute('aria-busy')).toBe('true');
+  mount({ failed: true, waiting: true });
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
+  mount({ playing: true });
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
+});
 it('switches the back-button clearance with document direction while keeping the physical seek axis', async () => {
   const dir = document.documentElement.dir;
   const cue = () => host.querySelector('[data-testid="video-overlay"]');
