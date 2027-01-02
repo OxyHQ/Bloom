@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { AppShell } from '../app-shell';
+import { ChatSplitLayout } from '../chat-screen';
 import { splitPairSpans } from '../app-shell/panel-layout';
 import type { AppShellPanelLayout } from '../app-shell/panel-layout-types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -52,6 +53,48 @@ const LAYOUTS: Record<string, AppShellPanelLayout> = {
 function atWidth(tree: HostNode, width: number): HostNode {
   return { ...tree, props: { ...tree.props, style: [tree.props.style, { width }] } };
 }
+
+it('keeps full reading bounds for inactive chat pages through info and back', () => {
+  mockWindowSize({ width: 390, height: 844 });
+  const renderPage = (pane: 'list' | 'conversation' | 'info') => (
+    <BloomThemeProvider mode="light" colorPreset="teal">
+      <View testID="root" style={{ width: 390, height: 844 }}>
+        <ChatSplitLayout
+          compact
+          testID="chat"
+          pane={pane}
+          list={<View testID="inbox" style={{ flex: 1 }} />}
+          info={pane === 'info' ? <View testID="detail" style={{ flex: 1 }} /> : undefined}
+        >
+          <View testID="thread" style={{ flex: 1 }} />
+        </ChatSplitLayout>
+      </View>
+    </BloomThemeProvider>
+  );
+  const screen = render(renderPage('conversation'));
+  for (const pane of ['info', 'conversation', 'list', 'conversation'] as const) {
+    screen.rerender(renderPage(pane));
+    const tree = findHost(screen.toJSON(), 'root');
+    if (!tree) throw new Error('Missing chat host');
+    expect(findHost(tree, 'chat-conversation')?.props).toMatchObject({
+      pointerEvents: pane === 'conversation' ? 'auto' : 'none',
+      accessibilityElementsHidden: pane !== 'conversation',
+    });
+    // A keyboard changes available height without changing the selected pane.
+    for (const [width, height] of [
+      [390, 844],
+      [390, 504],
+      [600, 504],
+    ] as const) {
+      const sized = { ...tree, props: { ...tree.props, style: { width, height } } };
+      const boxes = yoga.layout(sized, width === 600);
+      expect(boxes.get('chat-panels')).toMatchObject({ width, height });
+      for (const id of pane === 'info' ? ['inbox', 'thread', 'detail'] : ['inbox', 'thread']) {
+        expect(boxes.get(id)).toMatchObject({ width, height });
+      }
+    }
+  }
+});
 
 describe.each(Object.entries(LAYOUTS))('%s', (_, layout) => {
   it.each([1440, 1280, 1180, 1100, 1000])(
