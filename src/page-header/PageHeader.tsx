@@ -237,7 +237,8 @@ function PageHeaderComponent({
   // Animated styles only arrive from an embedded panel and are only used by the animated host.
   const HeaderView = (embedded ? Animated.View : View) as typeof Animated.View;
   const actionHost = useState(createHeaderActionsHost)[0];
-  const actionGeometry = useRef({ width: 0, leading: 0 });
+  const actionGeometry = useRef({ width: 0, leading: 0, host: 0 });
+  const [hostPresent, setHostPresent] = useState(false);
   const startRef = useRef<ComponentRef<typeof View>>(null);
   const [nativeLeadingPresent, setNativeLeadingPresent] = useState(false);
   const common = useCommonMessages();
@@ -372,9 +373,20 @@ function PageHeaderComponent({
           actionGeometry.current.leading -
           (hasTitle ? MIN_CENTERED_TITLE_WIDTH + START_GAP : 0) -
           ROW_GAP;
-    actionHost.setWidth(budget);
+    // A panel can supply an action which itself renders nothing (e.g. a
+    // hidden deck handle). Charge the group and its gap only while visible.
+    const hostWidth = actionGeometry.current.host;
+    actionHost.setWidth(budget - (hostWidth > 0 ? hostWidth + actionGap : 0));
   };
-  useLayoutEffect(updateActionBudget, [
+  useLayoutEffect(() => {
+    if (!hostActions) {
+      actionGeometry.current.host = 0;
+      setHostPresent(false);
+    }
+    updateActionBudget();
+  }, [
+    hostActions,
+    actionGap,
     titleAlign,
     titleVisual,
     title,
@@ -430,6 +442,8 @@ function PageHeaderComponent({
     compact,
     navigationPresentation,
     windowRoom,
+    sideInset,
+    actionGap,
   ]);
   const onLeadingLayout = (e: LayoutChangeEvent) => {
     actionGeometry.current.leading = e.nativeEvent.layout.width;
@@ -504,15 +518,31 @@ function PageHeaderComponent({
       ? screenActions({ compact: actionsCompact, spacious: actionsSpacious })
       : screenActions;
   const actions = hostActions ? (
-    <>
-      {resolvedActions}
+    <View
+      style={[styles.actions, { gap: hostPresent ? actionGap : 0 }]}
+      testID={testID ? `${testID}-action-groups` : undefined}
+    >
+      {resolvedActions ? (
+        <View style={[styles.actions, { gap: actionGap }]}>{resolvedActions}</View>
+      ) : null}
       <View
         testID={testID ? `${testID}-host-actions` : undefined}
         style={[styles.actions, { gap: actionGap }]}
+        onLayout={(event) => {
+          const width = event.nativeEvent.layout.width;
+          const geometry = actionGeometry.current;
+          if (geometry.host === width) return;
+          const present = width > 0;
+          if (present !== geometry.host > 0) setHostPresent(present);
+          geometry.host = width;
+          updateActionBudget();
+        }}
       >
-        {hostActions}
+        <HeaderActionsHostContext.Provider value={null}>
+          {hostActions}
+        </HeaderActionsHostContext.Provider>
       </View>
-    </>
+    </View>
   ) : (
     resolvedActions
   );
