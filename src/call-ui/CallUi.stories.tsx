@@ -249,13 +249,14 @@ export const IncomingBanner: Story = {
 export const IncomingScreens: StoryObj<{
   answerMode: 'buttons' | 'slide';
   mode: 'voice' | 'video';
+  showPhoto: boolean;
 }> = {
-  args: { answerMode: 'buttons', mode: 'video' },
+  args: { answerMode: 'buttons', mode: 'video', showPhoto: false },
   argTypes: {
     answerMode: { control: 'inline-radio', options: ['buttons', 'slide'] },
     mode: { control: 'inline-radio', options: ['voice', 'video'] },
   },
-  render: function IncomingStory({ answerMode, mode }) {
+  render: function IncomingStory({ answerMode, mode, showPhoto }) {
     const [result, setResult] = useState<string | null>(null);
     return (
       <AppShell variant="canvas" header={null}>
@@ -268,6 +269,7 @@ export const IncomingScreens: StoryObj<{
           <IncomingCallScreen
             name="Ana Restrepo"
             avatar={PHOTO('ana', 400, 400)}
+            poster={showPhoto ? PHOTO('ana', 800, 1200) : undefined}
             mode={mode}
             answerMode={answerMode}
             onAccept={() => setResult('Call accepted')}

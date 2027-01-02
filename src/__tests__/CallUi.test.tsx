@@ -64,6 +64,7 @@ import {
   resolveCallStatusLine,
 } from '../call-ui';
 import { SLIDE_ANSWER_THRESHOLD, slideAnswers } from '../call-ui/shared';
+import { ImageResolverProvider } from '../image-resolver';
 import type { GroupCallParticipant } from '../call-ui/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -595,6 +596,119 @@ describe('IncomingCallBanner', () => {
 });
 
 describe('IncomingCallScreen', () => {
+  it('moves the real button, rejects an early drag and answers only once past the threshold', () => {
+    const answer = jest.fn();
+    mount(
+      <IncomingCallScreen
+        name="Lee"
+        answerMode="slide"
+        poster="/call.jpg"
+        onAccept={answer}
+        testID="s"
+      />,
+    );
+    const track = byTestId('s-track') as HTMLElement & {
+      __reactLayoutHandler: (event: unknown) => void;
+    };
+    const knob = byTestId('s-knob');
+    act(() => track.__reactLayoutHandler({ nativeEvent: { layout: { width: 264, height: 64 } } }));
+    let stamp = 0;
+    function mouse(type: string, x: number) {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: 20,
+        buttons: type === 'mouseup' ? 0 : 1,
+        detail: 1,
+      });
+      stamp += 16;
+      Object.defineProperty(event, 'timeStamp', { value: stamp });
+      act(() => {
+        knob.dispatchEvent(event);
+      });
+    }
+    function drag(to: number) {
+      mouse('mousedown', 20);
+      mouse('mousemove', 28);
+      mouse('mousemove', to);
+      expect(knob.parentElement?.style.transform).toContain(`${to - 20}px`);
+      mouse('mouseup', to);
+      mouse('click', to);
+    }
+    drag(139);
+    expect(answer).not.toHaveBeenCalled();
+    drag(140);
+    expect(answer).toHaveBeenCalledTimes(1);
+    // A keyboard / assistive click after a drag remains an independent press.
+    press(knob);
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves the large caller photo, retaining one named action for each operation', () => {
+    const resolve = jest.fn(() => '/portrait.jpg');
+    const actions: string[] = [];
+    mount(
+      <ImageResolverProvider value={resolve}>
+        <IncomingCallScreen
+          name="Ana"
+          poster="portrait"
+          answerMode="slide"
+          mode="video"
+          onAccept={() => actions.push('accept')}
+          onDecline={() => actions.push('decline')}
+          onMessage={() => actions.push('message')}
+          onRemind={() => actions.push('remind')}
+          labels={{ accept: 'Responder', decline: 'Rechazar', video: 'Videollamada' }}
+          testID="s"
+        />
+      </ImageResolverProvider>,
+    );
+    expect(resolve).toHaveBeenCalledWith('portrait', 'large');
+    expect(byTestId('s-poster')).toBeTruthy();
+    expect(maybe('s-avatar')).toBeNull();
+    expect(text(byTestId('s-name'))).toBe('Ana');
+    expect(text(byTestId('s-subtitle'))).toBe('Videollamada');
+    expect(byTestId('s-knob').getAttribute('aria-label')).toBe('Responder');
+    expect(container.querySelectorAll('[aria-label="Rechazar"]')).toHaveLength(1);
+    expect(actions).toEqual([]);
+    for (const id of ['knob', 'decline', 'message', 'remind']) press(byTestId(`s-${id}`));
+    expect(actions).toEqual(['accept', 'decline', 'message', 'remind']);
+  });
+
+  it('falls back to the caller avatar for unresolved or failed photos and retries a different photo', () => {
+    const incoming = (photo: string) => (
+      <IncomingCallScreen
+        name="Ana"
+        poster={photo}
+        onAccept={() => {}}
+        onDecline={() => {}}
+        testID="s"
+      />
+    );
+    mount(incoming('unknown-id'));
+    expect(byTestId('s-avatar')).toBeTruthy();
+    expect(maybe('s-poster')).toBeNull();
+    const loader = document.createElement('img');
+    const image = jest.spyOn(window, 'Image').mockImplementation(() => loader);
+    try {
+      mount(incoming('/missing-photo.png'));
+      expect(byTestId('s-poster')).toBeTruthy();
+      act(() => {
+        loader.dispatchEvent(new Event('error'));
+      });
+      expect(maybe('s-poster')).toBeNull();
+      expect(byTestId('s-avatar')).toBeTruthy();
+      mount(incoming('/other-person.jpg'));
+      expect(byTestId('s-poster')).toBeTruthy();
+      expect(maybe('s-avatar')).toBeNull();
+      expect(byTestId('s-accept')).toBeTruthy();
+      expect(byTestId('s-decline')).toBeTruthy();
+    } finally {
+      image.mockRestore();
+    }
+  });
+
   it('answers on a PRESS as well as a drag — the accessible path is the same control', () => {
     const accepted: number[] = [];
     mount(

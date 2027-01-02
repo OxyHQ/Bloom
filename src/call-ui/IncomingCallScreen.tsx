@@ -1,6 +1,7 @@
 import { IS_WEB } from '../styles/platform';
+import type { WebCssStyle } from '../styles/web-view-style';
 import React, { memo, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,6 +12,8 @@ import Animated, {
 
 import { ScrollArea } from '../layout/ScrollArea';
 import { Avatar } from '../avatar/Avatar';
+import { BloomImage } from '../image';
+import { isImageUrl, useImageResolver } from '../image-resolver';
 import { Button } from '../button';
 import { useMeasuredSizeClass } from '../hooks/use-width-class';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
@@ -23,7 +26,7 @@ import { Text } from '../typography';
 import { useMessages } from '../locale/messages';
 import { CallControlButton } from './CallControls';
 import { CallEndGlyph } from './glyphs';
-import { CallStageBackdrop } from './parts';
+import { CallScrim, CallStageBackdrop } from './parts';
 import { CALL_UI_MESSAGES } from './messages';
 import { CALL_UI_RADIUS, resolveCallPaint, slideAnswers, type CallPaint } from './shared';
 import type { IncomingCallScreenProps } from './types';
@@ -54,10 +57,12 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
 const AVATAR_SIZE = 132;
 const NO_WIDTH_THRESHOLDS: readonly number[] = [];
+const POSTER_WIDTH_THRESHOLDS = [540] as const;
 const IDENTITY_HEIGHT_THRESHOLDS = [480] as const;
 const TRACK_HEIGHT = 64;
 const KNOB = 56;
 const TRACK_PADDING = (TRACK_HEIGHT - KNOB) / 2;
+const AT_REST = { offset: 0, progress: 0 };
 const HINT_PERIOD_MS = 1400;
 
 function SlideHint({ paint, reduced }: { paint: CallPaint; reduced: boolean }) {
@@ -120,6 +125,7 @@ function IncomingCallScreenComponent({
   name,
   avatar,
   avatarVariant,
+  poster,
   mode = 'voice',
   subtitle,
   accentColor,
@@ -135,8 +141,19 @@ function IncomingCallScreenComponent({
 }: IncomingCallScreenProps) {
   const { messages } = useMessages(CALL_UI_MESSAGES);
   const directionProps = useDirectionProps();
-  const textStart = useIsRtl() ? 'right' : 'left';
-  const stage = useMeasuredSizeClass(NO_WIDTH_THRESHOLDS, IDENTITY_HEIGHT_THRESHOLDS);
+  const rtl = useIsRtl();
+  const textStart = rtl ? 'right' : 'left';
+  const resolve = useImageResolver();
+  const photo = poster && (isImageUrl(poster) ? poster : resolve?.(poster, 'large'));
+  const [failed, setFailed] = useState<string>();
+  const visiblePhoto = photo && failed !== photo ? photo : undefined;
+  const stage = useMeasuredSizeClass(
+    visiblePhoto ? POSTER_WIDTH_THRESHOLDS : NO_WIDTH_THRESHOLDS,
+    IDENTITY_HEIGHT_THRESHOLDS,
+  );
+  const wide = stage.width >= POSTER_WIDTH_THRESHOLDS[0];
+  const photoSlider = visiblePhoto && answerMode === 'slide';
+  const sign = rtl ? -1 : 1;
   const short = stage.height < IDENTITY_HEIGHT_THRESHOLDS[0];
   const theme = useTheme();
   const paint = useMemo(() => resolveCallPaint(theme, accentColor), [theme, accentColor]);
@@ -144,8 +161,10 @@ function IncomingCallScreenComponent({
   const l = { ...messages.incoming, ...labels };
   const line = subtitle ?? (mode === 'video' ? l.video : l.voice);
 
-  const [offset, setOffset] = useState(0);
+  const [{ offset, progress }, move] = useState(AT_REST);
   const travel = useRef(0);
+  const origin = useRef(0);
+  const dragged = useRef(false);
   const onTrackLayout = (event: LayoutChangeEvent) => {
     travel.current = Math.max(0, event.nativeEvent.layout.width - KNOB - TRACK_PADDING * 2);
   };
@@ -153,19 +172,33 @@ function IncomingCallScreenComponent({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        // A press must still reach the knob's `onPress`, so the responder only
-        // claims the gesture once it has actually MOVED.
-        onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4,
-        onPanResponderMove: (_event, gesture) => {
-          setOffset(Math.min(travel.current, Math.max(0, gesture.dx)));
+        // Pressable installs its own responder. Its parent captures a horizontal
+        // move, leaving taps and keyboard activation to the button.
+        onStartShouldSetPanResponderCapture: (event) => {
+          dragged.current = false;
+          // PanResponder resets dx at grant, after the first move. Measure
+          // from touch-down so a fast swipe has the same threshold as a slow one.
+          origin.current = event.nativeEvent.pageX;
+          return false;
         },
-        onPanResponderRelease: (_event, gesture) => {
-          if (slideAnswers(gesture.dx, travel.current)) onAccept?.();
-          setOffset(0);
+        onMoveShouldSetPanResponderCapture: (_event, gesture) =>
+          Math.abs(gesture.dx) > Math.max(4, Math.abs(gesture.dy)),
+        onPanResponderGrant: () => {
+          dragged.current = true;
         },
-        onPanResponderTerminate: () => setOffset(0),
+        onPanResponderMove: (event) => {
+          const distance = (event.nativeEvent.pageX - origin.current) * sign;
+          const offset = Math.min(travel.current, Math.max(0, distance));
+          move({ offset: sign * offset, progress: travel.current ? offset / travel.current : 0 });
+        },
+        onPanResponderRelease: (event) => {
+          if (slideAnswers((event.nativeEvent.pageX - origin.current) * sign, travel.current))
+            onAccept?.();
+          move(AT_REST);
+        },
+        onPanResponderTerminate: () => move(AT_REST),
       }),
-    [onAccept],
+    [onAccept, sign],
   );
 
   const answer =
@@ -184,32 +217,57 @@ function IncomingCallScreenComponent({
           paddingLeft: TRACK_PADDING,
           gap: 10,
           overflow: 'hidden',
+          ...(photoSlider
+            ? { alignSelf: 'center', width: '100%', maxWidth: wide ? 332 : 272 }
+            : null),
         }}
         testID={testID ? `${testID}-track` : undefined}
       >
-        <Pressable
+        <View
           {...panResponder.panHandlers}
-          role="button"
-          accessibilityLabel={l.accept}
-          onPress={onAccept}
           style={{
-            width: KNOB,
-            height: KNOB,
-            borderRadius: KNOB / 2,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: paint.accept,
+            zIndex: 1,
             transform: [{ translateX: offset }],
+            ...(IS_WEB ? ({ touchAction: 'pan-y' } as WebCssStyle) : null),
           }}
-          testID={testID ? `${testID}-knob` : undefined}
         >
-          <RiPhoneFill width={26} height={26} fill={paint.onAccept} />
-        </Pressable>
-        <SlideHint paint={paint} reduced={reduced} />
+          <Pressable
+            role="button"
+            accessibilityLabel={l.accept}
+            onPress={(event) => {
+              // A browser can synthesise a click on the moving knob when the
+              // pointer is released. A keyboard press has no click count.
+              if (
+                IS_WEB &&
+                dragged.current &&
+                'detail' in event.nativeEvent &&
+                event.nativeEvent.detail
+              )
+                return;
+              onAccept?.();
+            }}
+            style={{
+              width: KNOB,
+              height: KNOB,
+              borderRadius: KNOB / 2,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: paint.accept,
+            }}
+            testID={testID ? `${testID}-knob` : undefined}
+          >
+            <RiPhoneFill width={26} height={26} fill={paint.onAccept} />
+          </Pressable>
+        </View>
+        {photoSlider ? null : <SlideHint paint={paint} reduced={reduced} />}
         <Text
           variant="body-medium"
-          numberOfLines={1}
-          style={{ color: paint.onStageMuted, flex: 1 }}
+          numberOfLines={2}
+          style={{
+            color: paint.onStageMuted,
+            flex: 1,
+            ...(photoSlider ? { opacity: progress > 0.13 ? 0 : 1 } : null),
+          }}
         >
           {l.slideToAnswer}
         </Text>
@@ -241,11 +299,10 @@ function IncomingCallScreenComponent({
       </View>
     );
 
-  // `slide` has no decline affordance of its own — a track you drag one way
-  // cannot also be the way you refuse — so the decline moves down here beside
-  // the other quiet actions rather than disappearing.
+  // The photo layout has a dedicated decline button above the slider.
+  // The avatar layout groups decline with the other secondary actions.
   const secondary = [
-    answerMode !== 'slide' || onDecline === undefined ? null : (
+    answerMode !== 'slide' || photoSlider || onDecline === undefined ? null : (
       <StageAction
         key="decline"
         icon={CallEndGlyph}
@@ -293,56 +350,86 @@ function IncomingCallScreenComponent({
       ]}
       testID={testID}
     >
-      <CallStageBackdrop paint={paint} />
+      {visiblePhoto ? (
+        <>
+          <BloomImage
+            key={visiblePhoto}
+            source={visiblePhoto}
+            contentFit={wide ? 'contain' : 'cover'}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            accessible={false}
+            alt=""
+            cachePolicy="memory"
+            recyclingKey={visiblePhoto}
+            onError={() => setFailed(visiblePhoto)}
+            testID={testID ? `${testID}-poster` : undefined}
+          />
+          <CallScrim paint={paint} edge="top" height={short ? 175 : 295} opacity={0.9} />
+          <CallScrim paint={paint} edge="bottom" height={short ? 195 : 320} opacity={0.92} />
+        </>
+      ) : (
+        <CallStageBackdrop paint={paint} />
+      )}
       <ScrollArea
         style={{ flex: 1, minHeight: 0 }}
         testID={testID ? `${testID}-identity-scroll` : undefined}
         contentContainerStyle={{
           flexGrow: 1,
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: visiblePhoto ? 'flex-start' : 'center',
           gap: 20,
           paddingTop: short ? 16 : 48,
           paddingRight: 24,
-          paddingBottom: 24,
+          paddingBottom: visiblePhoto && short ? 8 : 24,
           paddingLeft: 24,
         }}
       >
         <View
           style={{
-            flexDirection: short ? 'row' : 'column',
+            flexDirection: short && !visiblePhoto ? 'row' : 'column',
             alignItems: 'center',
             gap: 20,
             maxWidth: '100%',
           }}
         >
-          <Avatar
-            source={avatar}
-            variant={avatarVariant}
-            name={name}
-            size={AVATAR_SIZE}
-            testID={testID ? `${testID}-avatar` : undefined}
-          />
+          {visiblePhoto ? null : (
+            <Avatar
+              source={avatar}
+              variant={avatarVariant}
+              name={name}
+              size={AVATAR_SIZE}
+              testID={testID ? `${testID}-avatar` : undefined}
+            />
+          )}
           <View
             style={{
-              alignItems: short ? 'flex-start' : 'center',
+              alignItems: short && !visiblePhoto ? 'flex-start' : 'center',
+              flexDirection: visiblePhoto ? 'column-reverse' : 'column',
               gap: 6,
               minWidth: 0,
+              maxWidth: '100%',
               flexShrink: 1,
             }}
           >
             <Text
               testID={testID ? `${testID}-name` : undefined}
-              variant="title-1-semibold"
-              numberOfLines={1}
-              style={{ color: paint.onStage, textAlign: short ? textStart : 'center' }}
+              variant={visiblePhoto && !short ? 'display-4-bold' : 'title-1-semibold'}
+              numberOfLines={visiblePhoto ? 2 : 1}
+              style={{
+                color: paint.onStage,
+                textAlign: short && !visiblePhoto ? textStart : 'center',
+              }}
             >
               {name}
             </Text>
             <Text
-              variant="body-medium"
+              variant={visiblePhoto ? 'headline-medium' : 'body-medium'}
               numberOfLines={1}
-              style={{ color: paint.onStageMuted, textAlign: short ? textStart : 'center' }}
+              style={{
+                color: visiblePhoto ? paint.onStage : paint.onStageMuted,
+                textAlign: short && !visiblePhoto ? textStart : 'center',
+              }}
               testID={testID ? `${testID}-subtitle` : undefined}
             >
               {line}
@@ -356,12 +443,27 @@ function IncomingCallScreenComponent({
         style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
         testID={testID ? `${testID}-controls-scroll` : undefined}
         contentContainerStyle={{
-          gap: 20,
+          gap: visiblePhoto && short ? 8 : 20,
           paddingRight: 24,
-          paddingBottom: 40,
+          paddingBottom: visiblePhoto && short ? 12 : 40,
           paddingLeft: 24,
         }}
       >
+        {photoSlider && onDecline ? (
+          <View style={{ alignSelf: 'center' }}>
+            <Button
+              tone="danger"
+              appearance="solid"
+              size="lg"
+              leadingIcon={CallEndGlyph}
+              accessibilityLabel={l.decline}
+              onPress={onDecline}
+              testID={testID ? `${testID}-decline` : undefined}
+            >
+              {l.decline}
+            </Button>
+          </View>
+        ) : null}
         {answer}
         {secondary.length === 0 ? null : (
           <View
