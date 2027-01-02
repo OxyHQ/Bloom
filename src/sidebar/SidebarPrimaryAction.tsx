@@ -39,6 +39,7 @@ export function SidebarPrimaryAction({
       <Fab
         testID={testID ?? 'sidebar-primary-action'}
         size="md"
+        shape="circle"
         icon={action.icon}
         label={action.label}
         collapsed={rail || collapsed}
