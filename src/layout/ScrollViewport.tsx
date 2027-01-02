@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, type PropsWithChildren } from 'react';
 import { SwipeRowScrollContext } from '../swipe-row/context';
 import { webDataSet } from '../styles/web-data';
 import { ScrollMetricsContext, useScrollMetricsValue } from './scroll-metrics';
@@ -22,6 +22,38 @@ const AnimatedViewport = Animated.createAnimatedComponent(ScrollView);
  * control takes. A caller's own value wins.
  */
 const PERSIST_TAPS = 'handled' as const;
+
+/**
+ * Android's horizontal native view draws both fading edges even at zero
+ * scroll range. Constrain its content to the viewport and let the child
+ * animate inside it. No scroll registration, responders or focus targets.
+ */
+export function InertEdgeViewport({ width, children }: PropsWithChildren<{ width: number }>) {
+  return (
+    <ScrollView
+      horizontal
+      scrollEnabled={false}
+      disableScrollViewPanResponder
+      keyboardShouldPersistTaps="always"
+      showsHorizontalScrollIndicator={false}
+      overScrollMode="never"
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+      contentContainerStyle={{
+        width: '100%',
+        height: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+      }}
+      fadingEdgeLength={width}
+    >
+      {children}
+    </ScrollView>
+  );
+}
 
 /** One native scroll owner; animated handlers stay on the UI thread. */
 export function ScrollViewport(props: ScrollAreaProps) {

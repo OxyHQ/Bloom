@@ -18,6 +18,8 @@ const EDGE_EPSILON = 2;
 export const SCROLL_EDGE_FADE_WIDTH = 24;
 
 export interface ScrollEdgeMaskProps extends ViewProps {
+  /** Width of each active alpha ramp. Narrow labels need less than a full strip. */
+  edgeWidth?: number;
   start?: boolean;
   end?: boolean;
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Text } from '../../typography/Typography';
-import { FADE, FOCUS } from './motion';
+import { FADE, FOCUS, READING_EDGE_PERCENT } from './motion';
 import type { CaptionProps } from './types';
 
 const center: CSSProperties = {
@@ -56,7 +56,7 @@ export function Caption({
       });
   }, [from, travel, rtl, reveal]);
   const edge = travel
-    ? 'linear-gradient(to right,transparent,#000 9%,#000 91%,transparent)'
+    ? `linear-gradient(to right,transparent,#000 ${READING_EDGE_PERCENT}%,#000 ${100 - READING_EDGE_PERCENT}%,transparent)`
     : undefined;
   const content = (
     <Text

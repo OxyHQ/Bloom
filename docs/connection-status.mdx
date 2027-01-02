@@ -33,11 +33,15 @@ The three messages default to Bloom's own strings in the app's language
 ("No internet connection", "Reconnecting…", "Back online" in English; see
 [Locale](/docs/locale)); a message prop replaces its string.
 
-## "Back online" is only shown to someone who saw the outage
+## Dismissing a connection notice
 
-The restored toast is suppressed unless an outage toast was actually up. A
-"Back online" that appears on its own is confusing — the user never knew
-anything was wrong, and the message implies they missed something.
+The offline notice stays visible until the connection returns or the reader
+closes it. Use the close button or swipe to reach controls beneath it. Closing
+the notice hides the remaining updates for this outage, including the recovery
+message. The next outage gets a fresh notice.
+
+When the network first reports that it is online, Bloom only shows “Back
+online” if an outage notice is still open.
 
 ## The delay is the point
 

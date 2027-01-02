@@ -7,6 +7,7 @@ export const FADE = 150;
 export const FOCUS = 770;
 export const RESIZE = 240;
 export const READING_LIMIT = 240;
+export const READING_EDGE_PERCENT = 9;
 
 export const SPECTRUM = [
   [-0.3, '#8872a7', '#a38ac8', 0],
@@ -79,6 +80,8 @@ export function readingRoute(
   return {
     from,
     travel,
+    // Android's native fadingEdgeLength takes integer dp.
+    edgeWidth: travel ? Math.max(1, Math.round((width * READING_EDGE_PERCENT) / 100)) : 0,
     hold: travel ? 1300 + travel + 1100 : 2300 + Math.min(1600, Array.from(text).length * 35),
   };
 }
@@ -94,6 +97,25 @@ export interface SpectrumProps {
 
 export const OUTSET = 0.57;
 export const RADIUS = 0.5 + OUTSET;
+
+/**
+ * Adjacent translucent SVG rects lose alpha when both antialias a shared
+ * boundary. Snap each segment in physical pixels, then map it back into
+ * the original viewBox so the rotating field keeps its centre.
+ */
+export function spectrumMask(width: number, height: number, scale: number) {
+  const capPixels = Math.round(RADIUS * height * scale);
+  const railPixels = Math.round((width - height) * scale);
+  const pixels = 2 * capPixels + railPixels;
+  const box = width + 2 * OUTSET * height;
+  const units = box / pixels;
+  return {
+    box,
+    inset: (width - pixels / scale) / 2,
+    cap: capPixels * units,
+    rail: railPixels * units,
+  };
+}
 
 // Both caps use the same distance field. Between them the field is a pair of
 // straight rails mirrored at the centre line.
