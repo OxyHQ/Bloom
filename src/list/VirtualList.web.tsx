@@ -148,8 +148,9 @@ function packGrid<T>(
   return rows;
 }
 
+type MeasurementTarget = { store: ScrollOffsetStore; key: string };
 type RestorableListProps<T> = VirtualListProps<T> & {
-  measurementRestoration?: { store: ScrollOffsetStore; key: string; shared: boolean };
+  measurementRestoration?: { route?: MeasurementTarget; panel?: MeasurementTarget };
 };
 
 function VirtualListWebInner<T>(
@@ -166,7 +167,9 @@ function VirtualListWebInner<T>(
     props.restorationKey === undefined
       ? undefined
       : JSON.stringify([
-          props.measurementRestoration?.key ?? props.restorationKey,
+          props.measurementRestoration?.panel?.key ??
+            props.measurementRestoration?.route?.key ??
+            props.restorationKey,
           props.numColumns ?? 1,
         ]);
 
@@ -319,8 +322,14 @@ function VirtualRows<T>({
   // Seed before the first virtual range and before scroll restoration runs.
   // The outer boundary remounts only when restoration identity changes.
   const [initialMeasurements] = React.useState(() => {
-    const snapshot = measurementRestoration?.store.readMeasurements(measurementRestoration.key);
-    return snapshot?.columns === numColumns ? snapshot.items : [];
+    const { panel, route } = measurementRestoration ?? {};
+    // A live panel handoff is newer than the receiving navigator's history.
+    // After a visit to another screen that handoff has deliberately expired.
+    const snapshot =
+      panel?.store.readMeasurements(panel.key) ?? route?.store.readMeasurements(route.key);
+    return snapshot?.columns === numColumns && snapshot.panelKey === panel?.key
+      ? snapshot.items
+      : [];
   });
 
   const estimate = estimatedItemSize ?? DEFAULT_ESTIMATED_ITEM_SIZE;
@@ -365,12 +374,18 @@ function VirtualRows<T>({
   });
   React.useLayoutEffect(() => {
     if (!measurementRestoration) return;
-    const { store, key, shared } = measurementRestoration;
-    const snapshot = () => ({ columns: numColumns, items: virtualizer.takeSnapshot() });
-    if (shared) return store.registerMeasurements(key, snapshot);
+    const { route, panel } = measurementRestoration;
+    const snapshot = () => ({
+      columns: numColumns,
+      items: virtualizer.takeSnapshot(),
+      panelKey: panel?.key,
+    });
+    const release = panel?.store.registerMeasurements(panel.key, snapshot);
     return () => {
-      const measured = snapshot();
-      if (measured.items.length) store.saveMeasurements(key, measured);
+      // Share one snapshot with the offset's history entry. A superseded
+      // panel owner returns nothing and must not overwrite a newer layout.
+      const measured = release ? release() : snapshot();
+      if (measured?.items.length) route?.store.saveMeasurements(route.key, measured);
     };
   }, [measurementRestoration, virtualizer, numColumns]);
 
@@ -607,11 +622,17 @@ function RestoredVirtualList<T>({
 }) {
   const contentId = context.adapter.useScreenContentId();
   const shared = useScreenViewport()?.listRestoration;
-  const key = deriveScrollKey(shared?.id ?? contentId, props.restorationKey);
-  const store = shared?.store ?? context.store;
+  const routeKey = deriveScrollKey(contentId, props.restorationKey);
+  const panelKey = shared && deriveScrollKey(shared.id, props.restorationKey);
   const measurementRestoration = React.useMemo(
-    () => (key ? { store, key, shared: !!shared } : undefined),
-    [store, key, shared],
+    () =>
+      routeKey || panelKey
+        ? {
+            route: routeKey ? { store: context.store, key: routeKey } : undefined,
+            panel: shared && panelKey ? { store: shared.store, key: panelKey } : undefined,
+          }
+        : undefined,
+    [context.store, routeKey, shared, panelKey],
   );
   return props.screen ? (
     <ScreenVirtualList
