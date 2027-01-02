@@ -51,6 +51,7 @@ import {
 } from './shared';
 import type { SuggestionList as SuggestionListComponent } from './SuggestionList';
 import type { ChatComposerProps } from './types';
+import { useDraftInput } from './use-draft-input';
 import { useChatComposerWebCss } from './web-hooks';
 import { useMessages } from '../locale/messages';
 import { CHAT_COMPOSER_MESSAGES } from './messages';
@@ -205,6 +206,7 @@ export function createChatComposer({
       onChange: onValueChange,
     });
 
+    const { onSubmit, onChangeText, onSelectionChange } = useDraftInput(text, setText);
     const localRef = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setFieldRef = useCallback(
       (node: ComponentRef<typeof TextInput> | null) => {
@@ -255,9 +257,10 @@ export function createChatComposer({
 
     const submit = useCallback(() => {
       if (disabled || !sendEnabled) return;
+      if (onSubmit && localRef.current?.isFocused()) onSubmit(text);
       onSend?.(text);
       if (value === undefined) setText('');
-    }, [disabled, sendEnabled, onSend, text, value, setText]);
+    }, [disabled, sendEnabled, onSend, onSubmit, text, value, setText]);
 
     const openSuggestions = !!suggestions && suggestions.length > 0;
 
@@ -449,7 +452,8 @@ export function createChatComposer({
                     multiline
                     editable={!disabled}
                     value={text}
-                    onChangeText={setText}
+                    onSelectionChange={onSelectionChange}
+                    onChangeText={onChangeText}
                     onKeyPress={onKeyPress}
                     onContentSizeChange={onContentSizeChange}
                     onFocus={onFocus}
