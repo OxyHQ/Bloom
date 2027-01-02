@@ -36,7 +36,7 @@ describe('BottomSheet web fork (RN-Web Modal-orphan fix)', () => {
 
   it('native shell keeps RN <Modal> + keyboard-controller', () => {
     const native = read('bottom-sheet/BottomSheet.tsx');
-    expect(native).toMatch(/import \{ Modal[^}]*\} from 'react-native'/);
+    expect(native).toMatch(/import \{[^}]*\bModal\b[^}]*\} from 'react-native'/);
     expect(native).toContain('react-native-keyboard-controller');
     expect(native).toMatch(/BottomSheetBase/);
   });

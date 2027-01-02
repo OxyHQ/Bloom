@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { BackHandler, Modal, Platform, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
 import { SafeAreaFrameContext } from 'react-native-safe-area-context';
 
@@ -18,6 +18,7 @@ import { mockWindowSize } from './support/window-size';
 jest.mock('react-native', () => ({
   __esModule: true,
   ...jest.requireActual('../../__mocks__/react-native'),
+  Keyboard: { dismiss: jest.fn(), isVisible: jest.fn(() => false) },
   UIManager: {
     getViewManagerConfig: jest.fn((name) => (name === 'BloomPredictiveOverlayBack' ? {} : null)),
   },
@@ -664,6 +665,28 @@ describe('In-dialog navigation', () => {
     frame('commit');
     expect(back).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['bottom', 'center'] as const)(
+    'dismisses the IME before the nested page in a %s dialog',
+    (placement) => {
+      const back = jest.fn();
+      const tree = render(
+        wrapper(
+          <Dialog open placement={placement} header={{ title: 'Edit', onBack: back }}>
+            <TextInput />
+          </Dialog>,
+        ),
+      );
+      const request = () => tree.UNSAFE_getByType(Modal).props.onRequestClose();
+      jest.mocked(Keyboard.isVisible).mockReturnValueOnce(true);
+      act(request);
+      expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+      expect(back).not.toHaveBeenCalled();
+      act(request);
+      expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+      expect(back).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('keeps native Back and a single step when motion is disabled', () => {
     jest.mocked(Motion.usePrefersReducedMotion).mockReturnValue(true);
