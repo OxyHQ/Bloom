@@ -2,6 +2,7 @@ import type { ImageSource } from '../shapes';
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
+import type { TextFieldInputProps } from '../text-field/types';
 import type { PresenceStatus } from '../chat-indicators/types';
 
 /**
@@ -196,6 +197,8 @@ export interface StoryViewerProps {
   reactionPickerOpen?: boolean;
   onReactionPickerChange?: (open: boolean) => void;
   onReplyFocusChange?: (focused: boolean) => void;
+  /** Focus the built-in private reply field, for example from a reveal sticker. */
+  replyInputRef?: TextFieldInputProps['inputRef'];
   replyMaxLength?: number;
   replySending?: boolean;
   /** Freezes the progress bar for a hold, an open menu, or a pause action. */

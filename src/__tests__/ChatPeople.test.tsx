@@ -13,7 +13,8 @@ import { List, ListItem } from '../list';
 import { Badge } from '../badge';
 import { Button } from '../button/index.web';
 import type React from 'react';
-import { act } from 'react';
+import { act, createRef } from 'react';
+import type { TextInput } from 'react-native';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
@@ -1017,6 +1018,33 @@ describe('StoryViewer', () => {
     render('Hi', false, true);
     press(byTestId('v-send'));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a prompt focus the private reply without sending or keeping a stale target', () => {
+    const reply = createRef<TextInput>();
+    const send = jest.fn();
+    const focus = jest.fn();
+    const render = (enabled: boolean) =>
+      mount(
+        <StoryViewer
+          stories={stories}
+          index={0}
+          name="S"
+          time="now"
+          replyInputRef={reply}
+          onReplyChange={enabled ? () => {} : undefined}
+          onReplySend={send}
+          onReplyFocusChange={focus}
+          testID="v"
+        />,
+      );
+    render(true);
+    act(() => reply.current?.focus());
+    expect(document.activeElement).toBe(byTestId('v-reply'));
+    expect(focus).toHaveBeenCalledWith(true);
+    expect(send).not.toHaveBeenCalled();
+    render(false);
+    expect(reply.current).toBeNull();
   });
 
   it('passes the index straight to the strip', () => {
