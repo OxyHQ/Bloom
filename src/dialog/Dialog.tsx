@@ -1,6 +1,10 @@
 import { IS_WEB } from '../styles/platform';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { WindowSafeAreaInsetsContext, NO_CONSUMED_SAFE_AREA } from '../layout/safe-area-ownership';
+import {
+  WindowSafeAreaInsetsContext,
+  SafeAreaConsumedContext,
+  NO_CONSUMED_SAFE_AREA,
+} from '../layout/safe-area-ownership';
 import { Portal } from '../portal';
 import { HeaderActions } from '../page-header/HeaderActions';
 import {
@@ -830,6 +834,25 @@ function SideSheet({
   const { paintFill, publishedFill: surfaceFill } = material;
   if (!mounted) return null;
 
+  // Paint to the edge. Only inset the panel's contents, including its
+  // absolutely positioned header and fixed footer. A flush body without
+  // Dialog chrome (e.g. the fullscreen player) manages its own safe area.
+  const ownsSafeArea =
+    presentation !== 'custom' && (header != null || (!fullscreen && contentPadding > 0));
+  // At the far edge, both the gutter and any spare width already clear
+  // the cutout. Explicit offsets can also clear part or all of an inset.
+  const farGap = Math.max(0, viewportWidth - sideWidth - anchorInset);
+  const left = Math.max(0, windowInsets.left - (edge === 'left' ? anchorInset : farGap));
+  const right = Math.max(0, windowInsets.right - (edge === 'right' ? anchorInset : farGap));
+  const safePadding = ownsSafeArea
+    ? {
+        paddingTop: Math.max(0, windowInsets.top - insetTop),
+        paddingBottom: Math.max(0, windowInsets.bottom - insetBottom),
+        paddingInlineStart: rtl ? right : left,
+        paddingInlineEnd: rtl ? left : right,
+      }
+    : undefined;
+
   // The drawer uses the PAGE token as its tint and nominal surface for its
   // content: anything inside it that has to be opaque in "the colour I am on"
   // gets the drawer's, not that of whatever surface it was opened from. The
@@ -891,6 +914,7 @@ function SideSheet({
               presentation === 'custom' ? { position: 'absolute' } : sideStyles.panel,
               { backgroundColor: 'transparent', pointerEvents: 'auto', ...material.vars },
               panelGeometry,
+              safePadding,
               panelAnimatedStyle,
               panelStyle,
               style,
@@ -906,41 +930,45 @@ function SideSheet({
                 radius={panelRadius}
               />
             )}
-            <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
-              {header ? (
-                // Nav-header mode on a side drawer: a static titled bar (the drawer body
-                // has no Dialog scroll offset to drive a collapse) over content inset
-                // below the bar.
-                <View
-                  style={{ flex: 1, minHeight: 0, borderRadius: panelRadius, overflow: 'hidden' }}
-                >
-                  <DialogNavHeader
-                    Actions={HeaderActions}
-                    controller={headerController}
-                    header={header}
-                    onDismiss={onHeaderDismiss}
-                    collapse={false}
-                  />
-                  <DialogNavBarSpacer controller={headerController} header={header} />
-                  <DialogHeaderProvider controller={headerController}>
+            <SafeAreaConsumedContext.Provider
+              value={ownsSafeArea ? windowInsets : NO_CONSUMED_SAFE_AREA}
+            >
+              <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
+                {header ? (
+                  // Nav-header mode on a side drawer: a static titled bar (the drawer body
+                  // has no Dialog scroll offset to drive a collapse) over content inset
+                  // below the bar.
+                  <View
+                    style={{ flex: 1, minHeight: 0, borderRadius: panelRadius, overflow: 'hidden' }}
+                  >
+                    <DialogNavHeader
+                      Actions={HeaderActions}
+                      controller={headerController}
+                      header={header}
+                      onDismiss={onHeaderDismiss}
+                      collapse={false}
+                    />
+                    <DialogNavBarSpacer controller={headerController} header={header} />
+                    <DialogHeaderProvider controller={headerController}>
+                      {surfaceChildren}
+                    </DialogHeaderProvider>
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      padding: contentPadding,
+                      flex: presentation === 'custom' || fullscreen || !scrollable ? 1 : undefined,
+                      minHeight: 0,
+                      borderRadius: panelRadius,
+                      overflow: presentation === 'custom' ? 'visible' : 'hidden',
+                    }}
+                  >
                     {surfaceChildren}
-                  </DialogHeaderProvider>
-                </View>
-              ) : (
-                <View
-                  style={{
-                    padding: contentPadding,
-                    flex: presentation === 'custom' || fullscreen || !scrollable ? 1 : undefined,
-                    minHeight: 0,
-                    borderRadius: panelRadius,
-                    overflow: presentation === 'custom' ? 'visible' : 'hidden',
-                  }}
-                >
-                  {surfaceChildren}
-                </View>
-              )}
-              {footer != null && <View style={{ flexShrink: 0 }}>{footer}</View>}
-            </SurfaceLevelProvider>
+                  </View>
+                )}
+                {footer != null && <View style={{ flexShrink: 0 }}>{footer}</View>}
+              </SurfaceLevelProvider>
+            </SafeAreaConsumedContext.Provider>
           </AnimatedView>
         </OverlayRoot>
       </SafeAreaInsetsContext.Provider>

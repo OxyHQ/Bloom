@@ -74,8 +74,9 @@ export function DialogBody({
   return (
     // A dialog is its own screen: chrome inside it claims THIS surface's top
     // edge and follows THIS surface's scroller, not the page's underneath
-    // (`layout/screen-scope.tsx`).
-    <ScreenScope>
+    // (`layout/screen-scope.tsx`). The outer overlay reset inherited
+    // occupancy. Keep any safe edges the dialog's own frame has handled.
+    <ScreenScope inheritSafeArea>
       {title ? (
         // Bloom's `Text`, not react-native's: the raw one renders in whatever
         // font the platform picks and takes no theme colour, so every dialog
@@ -145,7 +146,7 @@ function DesktopDialogBody({
   const theme = useTheme();
   const labels = resolveLabelColors(theme);
   return (
-    <ScreenScope>
+    <ScreenScope inheritSafeArea>
       {icon != null ? (
         <View
           testID="bloom-dialog-icon"
