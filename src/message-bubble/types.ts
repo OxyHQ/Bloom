@@ -97,8 +97,13 @@ export interface MessageBubbleProps {
   direction: MessageDirection;
   /** Default `'single'`. See {@link MessagePosition}. */
   position?: MessagePosition;
-  /** 'rounded' keeps all four corners round throughout the run, including its final bubble. */
-  shape?: 'grouped' | 'rounded';
+  /**
+   * `rounded` keeps four round corners. `balloon` uses a curved point on the
+   * last text in a run, an outside sender and a floating single reaction.
+   */
+  shape?: 'grouped' | 'rounded' | 'balloon';
+  /** Play the arrival once on mount for a newly inserted message. Omit for history. */
+  entering?: boolean;
   /** The message text. Ignored when `children` is given. */
   text?: string;
   /** Arbitrary bubble content, in place of `text`. */
@@ -124,7 +129,7 @@ export interface MessageBubbleProps {
    * way to override.
    */
   metaOverlay?: boolean;
-  /** Draws the notch on the small corner. Off by default. */
+  /** Draw a point at the end of a run. Defaults to true for balloons. */
   tail?: boolean;
   /** The sender line above the text, in groups. */
   senderName?: string;

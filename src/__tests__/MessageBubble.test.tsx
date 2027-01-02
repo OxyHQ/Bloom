@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import { ImageMessage } from '../message-media';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useTheme } from '../theme/use-theme';
 import type { Theme } from '../theme/types';
@@ -999,5 +1000,206 @@ describe('standalone emoji', () => {
       expect(bubbleBox('outgoing').querySelector('[data-bloom-emoji-message]')).toBeNull();
       expect(getComputedStyle(bubbleBox('outgoing')).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
     }
+  });
+});
+
+describe('balloon conversation', () => {
+  it.each(['incoming', 'outgoing'] as const)('keeps just one point in a %s run', (direction) => {
+    for (const position of ['single', 'first', 'middle', 'last'] as const) {
+      mount(
+        <MessageBubble
+          direction={direction}
+          shape="balloon"
+          position={position}
+          text="Hello"
+          senderName="Ana"
+        />,
+      );
+      const face = bubbleBox(direction);
+      expect(radii(face)).toEqual(['20px', '20px', '20px', '20px']);
+      expect(getComputedStyle(face).borderTopWidth).toBe('0px');
+      expect(face.textContent).toBe('Hello');
+      expect(container.textContent).toContain('Ana');
+      const end = position === 'single' || position === 'last';
+      expect(container.querySelectorAll('svg')).toHaveLength(end ? 1 : 0);
+      if (end) {
+        const path = container.querySelector('path');
+        expect(path?.getAttribute('d')).toContain(direction === 'incoming' ? 'M22 0H6' : 'M0 0H16');
+        expect(normalise(path?.getAttribute('fill') ?? '')).toBe(
+          normalise(getComputedStyle(face).backgroundColor),
+        );
+      }
+    }
+  });
+
+  it('does not paint a caption band under a bled photo, even with an empty attachment name', () => {
+    for (const text of [undefined, '']) {
+      mount(
+        <MessageBubble
+          direction="outgoing"
+          shape="balloon"
+          media={<div>Photo</div>}
+          mediaFit="bleed"
+          text={text}
+        />,
+      );
+      const face = bubbleBox('outgoing');
+      expect(face.children).toHaveLength(1);
+      expect(container.querySelector('svg')).toBeNull();
+      expect(getComputedStyle(face).paddingBottom).toBe('8px');
+      expect(getComputedStyle(face.children[0] as HTMLElement).marginBottom).toBe('-8px');
+    }
+  });
+
+  it('keeps the media and animation host mounted while delivery and reactions change', () => {
+    const show = (entering: boolean, count: number) =>
+      mount(
+        <MessageBubble
+          entering={entering}
+          pending={entering}
+          direction="outgoing"
+          shape="balloon"
+          media={<video data-testid="player" muted />}
+          reactions={count ? [{ emoji: '❤️', count }] : []}
+        />,
+      );
+    show(true, 0);
+    const arrival = container.querySelector('[data-bloom-message-arrival="outgoing"]');
+    expect(arrival).not.toBeNull();
+    const player = byTestId('player');
+    for (const count of [1, 2, 1, 0]) {
+      show(false, count);
+      expect(byTestId('player')).toBe(player);
+      expect(container.querySelector('[data-bloom-message-arrival]')).toBe(arrival);
+      expect(!!container.querySelector('[data-bloom-balloon-reaction]')).toBe(count === 1);
+      if (count === 2) expect(container.textContent).toContain('2');
+    }
+  });
+
+  it('never admits a history row on a later render and routes single-reaction taps once', () => {
+    const open = jest.fn();
+    const react = jest.fn();
+    const bubble = (entering: boolean) => (
+      <MessageBubble
+        direction="incoming"
+        shape="balloon"
+        text="Great"
+        entering={entering}
+        reactions={[{ emoji: '🔥', count: 1 }]}
+        onAddReaction={open}
+        onToggleReaction={react}
+      />
+    );
+    mount(bubble(false));
+    mount(bubble(true));
+    expect(container.querySelector('[data-bloom-message-arrival]')).toBeNull();
+    const target = container.querySelector<HTMLElement>(
+      '[data-bloom-balloon-reaction] [role="button"]',
+    );
+    expect(target?.getAttribute('aria-label')).toContain('🔥');
+    act(() => target?.click());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(react).not.toHaveBeenCalled();
+  });
+
+  it.each(['text', 'photo'])(
+    'cancels only the compatibility click after a held %s opens the message menu',
+    (kind) => {
+      jest.useFakeTimers();
+      try {
+        const hold = jest.fn();
+        const tap = jest.fn();
+        const photo = kind === 'photo';
+        mount(
+          <MessageBubble
+            shape="balloon"
+            direction="incoming"
+            text={photo ? undefined : 'Morning'}
+            media={
+              photo ? (
+                <ImageMessage source={{ uri: 'blob:fixture' }} testID="picture" onPress={tap} />
+              ) : undefined
+            }
+            onLongPress={hold}
+            onPress={photo ? undefined : tap}
+          />,
+        );
+        const target = photo
+          ? byTestId('picture-frame')
+          : container.querySelector<HTMLElement>('[data-bloom-message-press]');
+        if (!target) throw new Error('Missing touch target');
+        const finger = { identifier: 1, pageX: 22, pageY: 30, target };
+        const touch = (type: 'touchstart' | 'touchend' | 'touchcancel') => {
+          const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            changedTouches: [finger],
+            touches: type === 'touchstart' ? [finger] : [],
+          });
+          act(() => {
+            target.dispatchEvent(event);
+          });
+          return event;
+        };
+        touch('touchstart');
+        act(() => jest.advanceTimersByTime(750));
+        expect(hold).toHaveBeenCalledTimes(1);
+        // Chrome hit-tests the generated click against the new backdrop.
+        // Its destination never saw RNW's long press on the original target.
+        expect(touch('touchend').defaultPrevented).toBe(true);
+        touch('touchstart');
+        expect(touch('touchend').defaultPrevented).toBe(false);
+        act(() => target.click());
+        expect(tap).toHaveBeenCalledTimes(1);
+        touch('touchstart');
+        act(() => jest.advanceTimersByTime(750));
+        expect(hold).toHaveBeenCalledTimes(2);
+        expect(touch('touchcancel').defaultPrevented).toBe(false);
+        touch('touchstart');
+        expect(touch('touchend').defaultPrevented).toBe(false);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it('keeps drag selection, but stops a second mouse down from cancelling quick reactions', () => {
+    const react = jest.fn();
+    mount(
+      <MessageBubble direction="incoming" shape="balloon" text="Two words" onDoublePress={react} />,
+    );
+    const target = container.querySelector<HTMLElement>('[data-bloom-message-press]');
+    if (!target) throw new Error('Missing message anchor');
+    const down = (detail: number) =>
+      target.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail }),
+      );
+    act(() => {
+      expect(down(1)).toBe(true);
+      target.click();
+      expect(down(2)).toBe(false);
+      target.click();
+      expect(down(1)).toBe(true);
+    });
+    expect(react).toHaveBeenCalledTimes(1);
+    mount(<MessageBubble direction="incoming" shape="balloon" text="Two words" onPress={react} />);
+    expect(down(2)).toBe(true);
+  });
+
+  it('gives the message its own keyboard menu without intercepting links', () => {
+    const open = jest.fn();
+    mount(
+      <MessageBubble shape="balloon" direction="incoming" onContextMenu={open}>
+        <a href="#profile">Link</a>
+      </MessageBubble>,
+    );
+    const target = container.querySelector<HTMLElement>('[data-bloom-message-press]');
+    act(() => {
+      target
+        ?.querySelector('a')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      target?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }),
+      );
+    });
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

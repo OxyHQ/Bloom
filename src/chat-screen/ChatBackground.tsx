@@ -1,6 +1,7 @@
 import type React from 'react';
 import { memo } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { EdgeScrim } from '../page-header/EdgeScrim';
 import { BloomImage } from '../image';
 import { useSvgIdPrefix } from '../styles/svg-id';
 import Svg, { Defs, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
@@ -183,6 +184,7 @@ function GradientLayer({ colors }: { colors: string[] }) {
  */
 function ChatBackgroundComponent({
   variant = 'plain',
+  edgeFade,
   source,
   overlayOpacity,
   tint,
@@ -235,6 +237,20 @@ function ChatBackgroundComponent({
         </>
       ) : null}
       {children}
+      {edgeFade &&
+        (['top', 'bottom'] as const).map((edge) =>
+          edgeFade === 'both' || edgeFade === edge ? (
+            <View
+              key={edge}
+              pointerEvents="none"
+              aria-hidden
+              testID={testID ? `${testID}-edge-${edge}` : undefined}
+              style={{ position: 'absolute', [edge]: 0, left: 0, right: 0, height: 16 }}
+            >
+              <EdgeScrim edge={edge} color={paint.page} />
+            </View>
+          ) : null,
+        )}
     </View>
   );
 }

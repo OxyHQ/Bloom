@@ -7,6 +7,7 @@
  */
 import { createContext, useContext } from 'react';
 
+import type { DropdownMenuProps } from './types';
 import type { ViewRef } from '../styles/native-refs';
 import type { OverlayShellContextValue } from '../floating/types';
 import type { LensContentProvider, MenuLens } from '../floating/lens/use-lens-menu';
@@ -20,7 +21,7 @@ export interface DropdownMenuContextValue extends OverlayShellContextValue {
   lensHost?: DropdownMenuLens;
   /** Set when a `Content` the root cannot see (rendered by a component of the owner's) may hand it its rows. */
   lensContent?: LensContentProvider;
-  activation?: 'click' | 'hover';
+  activation?: DropdownMenuProps['activation'];
   onPrimaryOpenChange?: (open: boolean) => void;
   panelRef?: React.RefObject<ViewRef | null>;
   hover?: {

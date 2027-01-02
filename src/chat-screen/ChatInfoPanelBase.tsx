@@ -11,7 +11,7 @@ import {
   useSurfaceLevelValue,
 } from '../styles/surface-levels';
 import { memo, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { BloomImage } from '../image';
 
 import { AvatarPresence } from '../chat-indicators/AvatarPresence';
@@ -57,47 +57,6 @@ function SectionTitle({ children, paint }: { children: string; paint: ChatScreen
 }
 
 /**
- * One tile in the action row. A tile is a button that draws its own label, so
- * ARIA names it from its contents; `accessibilityLabel` is for the case where
- * the visible word is not the whole action ("Mute" → "Mute this conversation").
- */
-function ActionTile({ action, paint }: { action: ChatInfoAction; paint: ChatScreenPaint }) {
-  const Icon = action.icon;
-  const negative = action.tone === 'negative';
-  const tint = negative ? paint.destructive : paint.accentColor;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={action.accessibilityLabel ?? action.label}
-      disabled={action.disabled}
-      onPress={action.onPress}
-      testID={`chat-info-action-${action.key}`}
-      style={{
-        // 56, not 64: five tiles at 64 plus their gaps overflow a 380 pane by a
-        // few pixels, and the fifth wraps onto a row of its own.
-        minWidth: 56,
-        flexGrow: 1,
-        flexBasis: 0,
-        alignItems: 'center',
-        gap: 4,
-        paddingTop: 10,
-        paddingBottom: 10,
-        paddingLeft: 4,
-        paddingRight: 4,
-        borderRadius: 14,
-        backgroundColor: negative ? paint.destructiveSubtle : paint.accentSubtle,
-        opacity: action.disabled ? 0.5 : 1,
-      }}
-    >
-      <Icon width={20} height={20} fill={tint} />
-      <Text variant="caption-1-medium" numberOfLines={1} style={{ color: tint }}>
-        {action.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/**
  * The profile / group panel: who this is, what you can do with them, what you
  * have shared, and the two or three things you will regret doing by accident.
  *
@@ -132,6 +91,40 @@ export function createChatInfoPanel({
   Button: typeof import('../button')['Button'];
   ListItem: typeof import('../list')['ListItem'];
 }) {
+  function ActionTile({ action, paint }: { action: ChatInfoAction; paint: ChatScreenPaint }) {
+    const Icon = action.icon;
+    const negative = action.tone === 'negative';
+    // One named control and a visual caption. Keep every icon on the same
+    // baseline even when a translation wraps to a second line.
+    return (
+      <View style={{ minWidth: 56, flex: 1, alignItems: 'center', gap: 4 }}>
+        <Button
+          iconOnly
+          icon={<Icon width={24} height={24} fill={negative ? paint.destructive : paint.text} />}
+          size={52}
+          tone={negative ? 'danger' : 'neutral'}
+          appearance="subtle"
+          accessibilityLabel={action.accessibilityLabel ?? action.label}
+          disabled={action.disabled}
+          onPress={action.onPress}
+          testID={`chat-info-action-${action.key}`}
+        />
+        <Text
+          aria-hidden
+          variant="caption-1-medium"
+          numberOfLines={2}
+          style={{
+            textAlign: 'center',
+            color: negative ? paint.destructive : paint.text,
+            opacity: action.disabled ? 0.5 : 1,
+          }}
+        >
+          {action.label}
+        </Text>
+      </View>
+    );
+  }
+
   function ChatInfoPanelComponent(props: ChatInfoPanelProps) {
     const paint = useChatScreenPaint();
     const { messages } = useMessages(CHAT_SCREEN_MESSAGES);
@@ -152,6 +145,7 @@ export function createChatInfoPanel({
       avatarSize,
       name,
       handle,
+      identityAccessory,
       bio,
       meta,
       actions,
@@ -265,7 +259,7 @@ export function createChatInfoPanel({
             )}
             {name ? (
               <Text
-                variant="title-2-semibold"
+                variant="title-1-bold"
                 accessibilityRole="header"
                 style={{ color: paint.text, textAlign: 'center' }}
               >
@@ -280,6 +274,7 @@ export function createChatInfoPanel({
                 {handle}
               </Text>
             ) : null}
+            {identityAccessory}
             {bio ? (
               <Text
                 variant="body-regular"
@@ -303,7 +298,10 @@ export function createChatInfoPanel({
             style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
-              gap: 8,
+              gap: 4,
+              alignSelf: 'center',
+              width: '100%',
+              maxWidth: 452,
               paddingLeft: 16,
               paddingRight: 16,
             }}

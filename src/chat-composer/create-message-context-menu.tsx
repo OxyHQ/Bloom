@@ -49,6 +49,8 @@ export function createMessageContextMenu({
 }) {
   function MessageContextMenu({
     children,
+    trigger = 'press',
+    align,
     open,
     defaultOpen,
     onOpenChange,
@@ -70,9 +72,20 @@ export function createMessageContextMenu({
     const showReactions = reactions !== false && reactions.length > 0;
 
     return (
-      <DropdownMenu open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-        <DropdownMenuContent label={label} minWidth={224} style={style} testID={testID}>
+      <DropdownMenu
+        activation={trigger === 'manual' ? 'manual' : 'click'}
+        open={open}
+        defaultOpen={defaultOpen}
+        onOpenChange={onOpenChange}
+      >
+        <DropdownMenuTrigger asChild={trigger === 'press'}>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent
+          align={align}
+          label={label}
+          minWidth={224}
+          style={style}
+          testID={testID}
+        >
           {showReactions ? (
             <View style={{ paddingBottom: 4 }}>
               <ReactionPicker

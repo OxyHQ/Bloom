@@ -29,6 +29,7 @@ import {
   ComposerBanner,
   ComposerEmojiButton,
   EmojiPicker,
+  MessageContextMenu,
   ReactionPicker,
   SuggestionList,
   VoiceRecorder,
@@ -1437,4 +1438,31 @@ describe('ComposerIconButton shared web Button', () => {
     expect(onPress).not.toHaveBeenCalled();
     expect(onPressIn).not.toHaveBeenCalled();
   });
+});
+
+it('leaves a manual message anchor in the layout without claiming taps or keys', () => {
+  const press = jest.fn();
+  const request = jest.fn();
+  const host = mount(
+    <MessageContextMenu
+      trigger="manual"
+      align="end"
+      open={false}
+      onOpenChange={request}
+      items={[{ id: 'copy', label: 'Copy' }]}
+    >
+      <button type="button" onClick={press}>
+        Voice note
+      </button>
+    </MessageContextMenu>,
+  );
+  const button = host.querySelector('button');
+  if (!button) throw new Error('Lost message');
+  expect(button.parentElement?.closest('button, [role="button"], [aria-haspopup]')).toBeNull();
+  act(() => {
+    button.click();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  expect(press).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled();
 });

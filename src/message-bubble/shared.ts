@@ -1,4 +1,4 @@
-import { surfaceFillOn, hairlineOn, surfaceTextOn } from '../styles/surface-levels';
+import { surfaceFillOn, surfaceTextOn } from '../styles/surface-levels';
 import type { DimensionValue } from 'react-native';
 
 import { ACCENT_TABLE, colorRamp, resolveButtonRamps } from '../button/shared';
@@ -38,6 +38,10 @@ const AA = 4.5;
  *   maxWidth     78%   of the transcript
  */
 export const BUBBLE_RADIUS = 18;
+export const BALLOON_RADIUS = 20;
+export const BALLOON_POINT = 4;
+/** Space inside the row, opposite the point. Subtract it when sizing full-bleed media. */
+export const BALLOON_GUTTER = 24;
 export const BUBBLE_TAIL_RADIUS = 4;
 export const BUBBLE_PADDING_X = 12;
 export const BUBBLE_PADDING_Y = 7;
@@ -76,13 +80,14 @@ export function bubbleRadii(
   position: MessagePosition = 'single',
   shape: MessageBubbleProps['shape'] = 'grouped',
 ): BubbleRadii {
+  const radius = shape === 'balloon' ? BALLOON_RADIUS : BUBBLE_RADIUS;
   const cut = shape === 'grouped' && hasTail(position);
   const outgoing = direction === 'outgoing';
   return {
-    borderTopLeftRadius: BUBBLE_RADIUS,
-    borderTopRightRadius: BUBBLE_RADIUS,
-    borderBottomLeftRadius: cut && !outgoing ? BUBBLE_TAIL_RADIUS : BUBBLE_RADIUS,
-    borderBottomRightRadius: cut && outgoing ? BUBBLE_TAIL_RADIUS : BUBBLE_RADIUS,
+    borderTopLeftRadius: radius,
+    borderTopRightRadius: radius,
+    borderBottomLeftRadius: cut && !outgoing ? BUBBLE_TAIL_RADIUS : radius,
+    borderBottomRightRadius: cut && outgoing ? BUBBLE_TAIL_RADIUS : radius,
   };
 }
 
@@ -309,22 +314,6 @@ function legibleInk(surface: string, ink: string, ratio: number): string {
   return ink;
 }
 
-/** The on-colour for `fill`: the theme's own, white, or near-black — best first. */
-function onFill(fill: string, theme: Theme, nearBlack: string): string {
-  const candidates = [theme.colors.primaryForeground, 'rgb(255 255 255)', nearBlack];
-  let best = candidates[0] ?? 'rgb(255 255 255)';
-  let bestRatio = 0;
-  for (const candidate of candidates) {
-    const ratio = contrastRatio(fill, candidate);
-    if (ratio >= AA) return candidate;
-    if (ratio > bestRatio) {
-      best = candidate;
-      bestRatio = ratio;
-    }
-  }
-  return best;
-}
-
 /** One side of the transcript, fully painted. */
 export interface BubbleSidePaint {
   fill: string;
@@ -371,7 +360,7 @@ export interface MessageBubblePaint {
   muted: string;
 }
 
-export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
+export function resolveMessageBubblePaint(theme: Theme, balloon = false): MessageBubblePaint {
   const { accent } = resolveButtonRamps(theme);
   const { colors } = theme;
   const dark = theme.isDark;
@@ -379,7 +368,7 @@ export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
 
   const outgoingFill = colors.primary;
   const onOutgoing = colors.primaryForeground;
-  const incomingFill = colors.card;
+  const incomingFill = balloon ? colors.backgroundSecondary : colors.card;
   const onIncoming = colors.text;
   // A tint toward the ink is visible even on white or black bubbles. When
   // that tint would wash out the text, shade away from it instead.
@@ -404,7 +393,7 @@ export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
     fill: incomingFill,
     // Light mode only: a card on a near-white page needs an edge, a neutral-800
     // bubble on a neutral-950 page already has one.
-    border: dark ? undefined : colors.borderLight,
+    border: balloon || dark ? undefined : colors.borderLight,
     text: onIncoming,
     meta: surfaceTextOn(theme, incomingFill).textTertiary,
     accent: dark ? accent[400] : accent[600],

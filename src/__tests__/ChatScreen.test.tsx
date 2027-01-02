@@ -402,6 +402,25 @@ describe('PinnedMessageBar', () => {
 // ---------------------------------------------------------------------------
 
 describe('ChatBackground', () => {
+  it('only extends the fixed edges requested by a transcript and keeps the same content', () => {
+    let timeline: HTMLElement | undefined;
+    for (const edgeFade of [undefined, 'top', 'bottom', 'both'] as const) {
+      mount(
+        <ChatBackground edgeFade={edgeFade} testID="thread">
+          <div data-testid="timeline" />
+        </ChatBackground>,
+      );
+      expect(Boolean(maybeTestId('thread-edge-top'))).toBe(
+        edgeFade === 'top' || edgeFade === 'both',
+      );
+      expect(Boolean(maybeTestId('thread-edge-bottom'))).toBe(
+        edgeFade === 'bottom' || edgeFade === 'both',
+      );
+      timeline ??= byTestId('timeline');
+      expect(byTestId('timeline')).toBe(timeline);
+    }
+  });
+
   it('draws only the layer its variant asks for', () => {
     mount(<ChatBackground variant="plain" testID="bg" />);
     expect(maybeTestId('chat-background-pattern')).toBeNull();
@@ -724,22 +743,37 @@ describe('ChatInfoPanel', () => {
     expect(maybeTestId('pane-files')).not.toBeNull();
   });
 
-  it('names every action tile and paints a negative one in the error colour', () => {
+  it('places the identity action before the round controls and separates their captions', () => {
+    const call = jest.fn();
     mount(
       <ChatInfoPanel
         name="Ana"
+        handle="@ana"
+        identityAccessory={<button type="button">Edit group</button>}
         actions={[
-          { key: 'call', label: 'Call', icon: RiPhoneLine },
+          {
+            key: 'call',
+            label: 'Call',
+            accessibilityLabel: 'Call Ana',
+            icon: RiPhoneLine,
+            onPress: call,
+          },
           { key: 'report', label: 'Report', icon: RiSpamLine, tone: 'negative' },
         ]}
         testID="panel"
       />,
     );
-    expect(byTestId('chat-info-action-call').getAttribute('aria-label')).toBe('Call');
+    const phone = byTestId('chat-info-action-call');
+    expect(phone.getAttribute('aria-label')).toBe('Call Ana');
+    expect(phone.textContent).not.toContain('Call');
+    expect(phone.nextElementSibling?.textContent).toBe('Call');
+    expect(container.textContent).toContain('Ana@anaEdit groupCallReport');
+    act(() => phone.click());
+    expect(call).toHaveBeenCalledTimes(1);
     const report = byTestId('chat-info-action-report');
-    expect(normalise(getComputedStyle(report).backgroundColor)).toBe(
-      normalise(paint().destructiveSubtle),
-    );
+    const label = report.nextElementSibling;
+    if (!label) throw new Error('Missing report caption');
+    expect(normalise(getComputedStyle(label).color)).toBe(normalise(paint().destructive));
   });
 
   it('draws destructive rows in the negative tone, each named', () => {

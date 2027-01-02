@@ -19,8 +19,11 @@ import type {
 
 export type DropdownMenuProps = React.PropsWithChildren<
   OverlayOpenProps & {
-    /** Hover/focus previews preserve the trigger's primary click; arrows enter the menu. Native uses long press. */
-    activation?: 'click' | 'hover';
+    /**
+     * Hover preserves the trigger's primary click. Manual anchors a controlled
+     * menu to its children without claiming their gestures or keyboard focus.
+     */
+    activation?: 'click' | 'hover' | 'manual';
     openDelay?: number;
     closeDelay?: number;
     /**

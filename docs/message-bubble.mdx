@@ -88,6 +88,36 @@ lozenges. `MessageGroup` and `MessageList` compute `position` for you;
 With the default shape, `tail` draws the notch on the cut corner. It is off by default and drawn OUTSIDE
 the bubble box, so turning it on re-lays out nothing.
 
+### Conversation balloons
+
+Use `shape="balloon"` for a transcript with a point on the last text of each
+run. Supply `position` from `bubblePositions` and pass the sender on the first
+message. The sender is a separate line. Each face has four round corners. A
+single reaction sits above the opposite corner, and grouped reactions keep
+their counts below the message. The message reserves `BALLOON_GUTTER` in its
+own width so the whole reaction stays tappable. Deduct that constant when
+sizing media with an explicit width.
+
+Pass `entering` only on the first mount of a new message. Outgoing messages
+lift from the composer and incoming messages settle a shorter distance.
+History, restored lists and jumps should omit the flag. Reduced motion skips
+the animation. Keep the same React key when delivery or reactions change.
+
+```tsx
+<MessageBubble
+  shape="balloon"
+  direction="incoming"
+  position="single"
+  senderName={sender}
+  text={message}
+  entering={justArrived}
+  reactions={reactions}
+  onLongPress={openActions}
+  onContextMenu={openActions}
+  onAddReaction={openReactions}
+/>
+```
+
 ### The media slot has two fits
 
 ```tsx

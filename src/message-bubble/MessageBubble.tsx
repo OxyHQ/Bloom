@@ -1,5 +1,6 @@
-import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { Pressable, View } from 'react-native';
+import type React from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { type GestureResponderEvent, type KeyDownEvent, Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -15,8 +16,20 @@ import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import { BubbleTail, ForwardedLine, MessageText, MetaRow, ReplyQuote, RetryButton } from './parts';
 import {
+  BalloonReaction,
+  BubbleTail,
+  ForwardedLine,
+  MessageText,
+  MetaRow,
+  ReactionRow,
+  ReplyQuote,
+  RetryButton,
+} from './parts';
+import {
+  BALLOON_GUTTER,
+  BALLOON_POINT,
+  BALLOON_RADIUS,
   BUBBLE_PADDING_X,
   BUBBLE_PADDING_Y,
   BUBBLE_RADIUS,
@@ -35,6 +48,8 @@ import {
   TAIL_WIDTH,
 } from './shared';
 import { MESSAGE_BUBBLE_MESSAGES } from './messages';
+import { useWindowWidthClass } from '../hooks/use-width-class';
+import { arrivalCSS, nativeArrival } from './arrival';
 import { ReactionDock } from './ReactionDock';
 import { SwipeToReply } from './SwipeToReply';
 import { standaloneEmojiText } from './standalone-emoji';
@@ -99,17 +114,31 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 /** How long the jump flash stays up before it fades. */
 const FLASH_HOLD_MS = 700;
 const FLASH_FADE_MS = 500;
+const BUBBLE_WEB_STYLES = MESSAGE_BUBBLE_CSS + arrivalCSS;
+const BALLOON_DESKTOP = [865];
+
+/** Only the adaptive face needs a size subscription. */
+function BalloonFace({ style, ...props }: React.ComponentProps<typeof View>) {
+  const compact = useWindowWidthClass(BALLOON_DESKTOP) === 0;
+  return (
+    <View
+      {...props}
+      style={[compact && { minWidth: 48, minHeight: 48, justifyContent: 'center' }, style]}
+    />
+  );
+}
 
 function MessageBubbleComponent({
   direction,
   position = 'single',
   shape = 'grouped',
+  entering = false,
   text,
   children,
   media,
   mediaFit = 'bleed',
   metaOverlay,
-  tail = false,
+  tail = shape === 'balloon',
   senderName,
   senderColorSeed,
   senderColor,
@@ -149,7 +178,8 @@ function MessageBubbleComponent({
   const theme = useTheme();
   const { messages } = useMessages(MESSAGE_BUBBLE_MESSAGES);
   const { messages: indicatorMessages } = useMessages(CHAT_INDICATORS_MESSAGES);
-  const paint = useMemo(() => resolveMessageBubblePaint(theme), [theme]);
+  const balloon = shape === 'balloon';
+  const paint = useMemo(() => resolveMessageBubblePaint(theme, balloon), [theme, balloon]);
   const emojiText =
     children == null && media == null && !deleted ? standaloneEmojiText(text) : undefined;
   // A standalone glyph and its quote/metadata sit on the transcript's surface.
@@ -157,12 +187,16 @@ function MessageBubbleComponent({
   const text_ = resolveLabels(labels, messages);
   const outgoing = direction === 'outgoing';
 
-  if (IS_WEB) adoptStyleSheet(MESSAGE_BUBBLE_STYLE_ID, MESSAGE_BUBBLE_CSS);
+  if (IS_WEB) adoptStyleSheet(MESSAGE_BUBBLE_STYLE_ID, BUBBLE_WEB_STYLES);
 
   // The jump flash: one band, up fast and down slow, and nothing at all under
   // reduced motion — where the band still appears, it just does not animate.
   const flash = useSharedValue(0);
   const reducedMotion = usePrefersReducedMotion();
+  // Capture admission once. Delivery, regrouping and reaction changes must
+  // never replace the row, redraw its media or restart the animation.
+  const [arriving] = useState(entering && !reducedMotion);
+  const Row = arriving && !IS_WEB ? Animated.View : View;
   useEffect(() => {
     if (!highlighted) {
       flash.value = 0;
@@ -182,6 +216,18 @@ function MessageBubbleComponent({
     () => ({ opacity: flash.value }),
     IS_WEB ? [flash] : undefined,
   );
+
+  // A hold can put a menu over the finger. The browser then hit-tests its
+  // compatibility click against the backdrop, outside RNW's original responder.
+  // Cancel that click at its touch source, including holds handed up by media.
+  const consumedHold = useRef(false);
+  const hold =
+    IS_WEB && onLongPress
+      ? () => {
+          consumedHold.current = true;
+          onLongPress();
+        }
+      : onLongPress;
 
   const lastPress = useRef(0);
   const handlePress = (): void => {
@@ -218,10 +264,10 @@ function MessageBubbleComponent({
    */
   const holdsControls =
     media !== undefined ||
-    (reactions !== undefined && reactions.length > 0) ||
-    onRetry !== undefined ||
     onPressReply !== undefined ||
-    onAddReaction !== undefined;
+    (balloon
+      ? children != null || renderEntity != null
+      : !!reactions?.length || onRetry !== undefined || onAddReaction !== undefined);
 
   const metadata = {
     time,
@@ -240,17 +286,17 @@ function MessageBubbleComponent({
 
   const radii = bubbleRadii(direction, position, shape);
   const fill = failed ? mixColors(side.fill, paint.failed, theme.isDark ? 0.3 : 0.22) : side.fill;
-  const mediaOnly =
-    media !== undefined &&
-    text === undefined &&
-    children === undefined &&
-    replyTo === undefined &&
-    !deleted;
+  const mediaOnly = media != null && !text && children == null && replyTo === undefined && !deleted;
   // `bare` only holds for media alone: with text beside it the text needs a
   // surface, so the block is fitted as `bleed` instead.
   const bare = emojiText !== undefined || (mediaFit === 'bare' && mediaOnly);
   const bleed = mediaFit === 'bleed' || (mediaFit === 'bare' && !mediaOnly);
-  const showTail = tail && shape === 'grouped' && hasTail(position) && !bare;
+  const showTail =
+    tail && (shape === 'grouped' || (balloon && media == null)) && hasTail(position) && !bare;
+  const padX = balloon ? 14 : BUBBLE_PADDING_X;
+  const padY = balloon ? 8 : BUBBLE_PADDING_Y;
+  const senderOutside = balloon && !deleted && !!senderName;
+  const pointSpace = balloon && !bare && media == null ? BALLOON_POINT : 0;
   const overlayMeta = metaOverlay ?? (mediaOnly && (bleed || bare));
   const hasMeta =
     !deleted &&
@@ -276,7 +322,9 @@ function MessageBubbleComponent({
 
   const resolvedSenderColor =
     senderColor ??
-    (senderName === undefined ? undefined : senderNameColor(senderColorSeed ?? senderName, theme));
+    (balloon || senderName === undefined
+      ? undefined
+      : senderNameColor(senderColorSeed ?? senderName, theme));
 
   const meta = hasMeta ? (
     <MetaRow
@@ -298,8 +346,9 @@ function MessageBubbleComponent({
     ? { '--bloom-message-ring': paint.focusRing, '--bloom-message-selection': side.quoteFill }
     : {};
 
+  const Face = balloon && !bare && !mediaOnly ? BalloonFace : View;
   const body = (
-    <View
+    <Face
       {...webDataSet({ bloomMessageBubble: direction })}
       style={[
         {
@@ -308,11 +357,11 @@ function MessageBubbleComponent({
           backgroundColor: bare ? 'transparent' : fill,
           borderWidth: bare || side.border === undefined ? 0 : 1,
           borderColor: side.border,
-          paddingTop: bare ? 0 : BUBBLE_PADDING_Y,
-          paddingBottom: bare ? 0 : BUBBLE_PADDING_Y,
-          paddingLeft: bare ? 0 : BUBBLE_PADDING_X,
-          paddingRight: bare ? 0 : BUBBLE_PADDING_X,
-          gap: 2,
+          paddingTop: bare ? 0 : padY,
+          paddingBottom: bare ? 0 : padY,
+          paddingLeft: bare ? 0 : padX,
+          paddingRight: bare ? 0 : padX,
+          gap: balloon ? 4 : 2,
           opacity: pending && !failed ? 0.65 : 1,
           // A bare block keeps its own shape: clipping it to the bubble's radii
           // would round a sticker's corners off.
@@ -324,7 +373,7 @@ function MessageBubbleComponent({
       {forwardedFrom === undefined || deleted ? null : (
         <ForwardedLine text={text_.forwardedFrom(forwardedFrom)} side={side} />
       )}
-      {senderName === undefined || deleted ? null : (
+      {senderName === undefined || deleted || senderOutside ? null : (
         <Text variant="body-2-medium" numberOfLines={1} style={{ color: resolvedSenderColor }}>
           {senderName}
         </Text>
@@ -332,27 +381,25 @@ function MessageBubbleComponent({
       {replyTo === undefined || deleted ? null : (
         <ReplyQuote quote={replyTo} side={side} onPress={onPressReply} label={text_.replyTo} />
       )}
-      {media === undefined || deleted ? null : (
+      {media == null || deleted ? null : (
         <View
           style={{
             marginTop:
               bleed &&
               forwardedFrom === undefined &&
-              senderName === undefined &&
+              (senderName === undefined || senderOutside) &&
               replyTo === undefined
-                ? -BUBBLE_PADDING_Y
+                ? -padY
                 : 0,
-            marginLeft: bleed ? -BUBBLE_PADDING_X : 0,
-            marginRight: bleed ? -BUBBLE_PADDING_X : 0,
-            marginBottom: bleed ? (mediaOnly ? -BUBBLE_PADDING_Y : 2) : 0,
+            marginLeft: bleed ? -padX : 0,
+            marginRight: bleed ? -padX : 0,
+            marginBottom: bleed ? (mediaOnly ? -padY : 2) : 0,
             overflow: 'hidden',
           }}
         >
           {/* The media's own pressables are deeper than the bubble and take the
               touch; they hand the bubble's long press on (message-media `context.ts`). */}
-          <MessageMediaHoldContext.Provider value={onLongPress}>
-            {media}
-          </MessageMediaHoldContext.Provider>
+          <MessageMediaHoldContext.Provider value={hold}>{media}</MessageMediaHoldContext.Provider>
           {overlayMeta && meta !== null ? (
             <View
               style={{
@@ -382,7 +429,7 @@ function MessageBubbleComponent({
         >
           {text_.deleted}
         </Text>
-      ) : (
+      ) : mediaOnly && (overlayMeta || meta === null) ? null : (
         <View
           style={{
             flexDirection: 'row',
@@ -400,9 +447,15 @@ function MessageBubbleComponent({
             >
               {emojiText}
             </Text>
-          ) : children === undefined && text !== undefined ? (
+          ) : children == null && text ? (
             <View style={{ flexShrink: 1 }}>
-              <MessageText text={text} side={side} renderEntity={renderEntity} style={textStyle} />
+              <MessageText
+                balloon={balloon}
+                text={text}
+                side={side}
+                renderEntity={renderEntity}
+                style={textStyle}
+              />
             </View>
           ) : null}
           {overlayMeta || meta === null ? null : (
@@ -410,9 +463,24 @@ function MessageBubbleComponent({
           )}
         </View>
       )}
-    </View>
+    </Face>
   );
 
+  const face = (
+    <>
+      {showTail ? (
+        <BubbleTail balloon={balloon} direction={direction} color={fill} border={side.border} />
+      ) : null}
+      {body}
+    </>
+  );
+  const frame = {
+    alignSelf: outgoing ? 'flex-end' : 'flex-start',
+    maxWidth: '100%',
+    paddingLeft: outgoing ? 0 : pointSpace,
+    paddingRight: outgoing ? pointSpace : 0,
+  } as const;
+  const contextAction = onContextMenu ?? onLongPress;
   const bubble = interactive ? (
     <Pressable
       role={holdsControls ? undefined : 'button'}
@@ -421,52 +489,133 @@ function MessageBubbleComponent({
       aria-pressed={selected === undefined ? undefined : selected}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={handlePress}
-      onLongPress={onLongPress}
-      {...(IS_WEB && onContextMenu !== undefined
+      onLongPress={hold}
+      {...(IS_WEB && onDoublePress
         ? {
+            // Native word selection on the second mouse down cancels RNW's
+            // press. Leave the first down untouched so drag-to-copy still works.
+            onMouseDown: (event: React.MouseEvent) => {
+              if (
+                event.button === 0 &&
+                event.detail === 2 &&
+                Date.now() - lastPress.current < DOUBLE_PRESS_MS
+              ) {
+                event.preventDefault();
+              }
+            },
+          }
+        : null)}
+      {...(IS_WEB && contextAction !== undefined
+        ? {
+            onTouchStart: () => {
+              consumedHold.current = false;
+            },
+            onTouchCancel: () => {
+              consumedHold.current = false;
+            },
+            onTouchEnd: (event: GestureResponderEvent) => {
+              if (consumedHold.current) event.preventDefault();
+              consumedHold.current = false;
+            },
             onContextMenu: (event: { preventDefault?: () => void }) => {
               event.preventDefault?.();
-              onContextMenu();
+              contextAction();
+            },
+            onKeyDown: (event: KeyDownEvent) => {
+              const { key, shiftKey, repeat, isComposing } = event.nativeEvent;
+              if (event.target !== event.currentTarget || repeat || isComposing) return;
+              const menu = key === 'ContextMenu' || (shiftKey && key === 'F10');
+              const activate = !onPress && (key === 'Enter' || key === ' ');
+              if (menu || activate) {
+                event.preventDefault();
+                event.stopPropagation();
+                contextAction();
+              }
             },
           }
         : null)}
       {...webDataSet({ bloomMessagePress: '' })}
       style={{
-        alignSelf: outgoing ? 'flex-end' : 'flex-start',
-        maxWidth: '100%',
-        borderRadius: BUBBLE_RADIUS,
+        ...frame,
+        borderRadius: balloon ? BALLOON_RADIUS : BUBBLE_RADIUS,
       }}
     >
-      {body}
-      {showTail ? <BubbleTail direction={direction} color={fill} border={side.border} /> : null}
+      {face}
     </Pressable>
   ) : (
     <View
       accessible={!exposeChildren}
       accessibilityLabel={exposeChildren ? undefined : name || undefined}
-      style={{ alignSelf: outgoing ? 'flex-end' : 'flex-start', maxWidth: '100%' }}
+      style={frame}
     >
-      {body}
-      {showTail ? <BubbleTail direction={direction} color={fill} border={side.border} /> : null}
+      {face}
     </View>
   );
 
-  const column =
-    reactions?.length && !deleted ? (
-      <ReactionDock
-        reactions={reactions}
-        direction={direction}
-        overlap={emojiText === undefined}
-        onToggle={onToggleReaction}
-        onAdd={onAddReaction}
-        addLabel={text_.addReaction}
-        tailSpace={showTail ? TAIL_WIDTH : 0}
-      >
-        {bubble}
-      </ReactionDock>
-    ) : (
-      bubble
-    );
+  const single = balloon && !deleted && reactions?.length === 1 ? reactions[0] : undefined;
+  const floating =
+    single && (single.count === 1 || single.showCount === false) ? single : undefined;
+  const column = balloon ? (
+    <View
+      style={{
+        maxWidth: '100%',
+        alignItems: outgoing ? 'flex-end' : 'flex-start',
+        paddingTop: floating && !senderOutside ? 16 : 0,
+        // Keep the reaction's hit box inside the measured row on Android.
+        paddingLeft: outgoing ? BALLOON_GUTTER : 0,
+        paddingRight: outgoing ? 0 : BALLOON_GUTTER,
+      }}
+    >
+      {senderOutside ? (
+        <Text
+          aria-hidden
+          variant="caption-1-regular"
+          numberOfLines={1}
+          style={{
+            color: senderColor ?? theme.colors.textSecondary,
+            paddingLeft: 16,
+            marginBottom: 4,
+            maxWidth: '100%',
+          }}
+        >
+          {senderName}
+        </Text>
+      ) : null}
+      {bubble}
+      {floating ? (
+        <BalloonReaction
+          reaction={floating}
+          outgoing={outgoing}
+          onPress={onAddReaction ?? (onToggleReaction && (() => onToggleReaction(floating.emoji)))}
+        />
+      ) : reactions?.length && !deleted ? (
+        <ReactionRow
+          reactions={reactions}
+          paint={paint}
+          direction={direction}
+          overlap={false}
+          onToggle={onToggleReaction}
+          onAdd={onAddReaction}
+          addLabel={text_.addReaction}
+          selectedWord={messages.reactionSelected}
+        />
+      ) : null}
+    </View>
+  ) : reactions?.length && !deleted ? (
+    <ReactionDock
+      reactions={reactions}
+      direction={direction}
+      overlap={emojiText === undefined}
+      onToggle={onToggleReaction}
+      onAdd={onAddReaction}
+      addLabel={text_.addReaction}
+      tailSpace={showTail ? TAIL_WIDTH : 0}
+    >
+      {bubble}
+    </ReactionDock>
+  ) : (
+    bubble
+  );
 
   return (
     <View
@@ -496,8 +645,14 @@ function MessageBubbleComponent({
           flashStyle,
         ]}
       />
-      <View
+      <Row
+        {...(arriving
+          ? IS_WEB
+            ? webDataSet({ bloomMessageArrival: direction })
+            : { entering: nativeArrival[direction] }
+          : null)}
         style={{
+          transformOrigin: arriving ? (outgoing ? 'right bottom' : 'left bottom') : undefined,
           flexDirection: 'row',
           alignItems: 'flex-end',
           gap: 6,
@@ -517,7 +672,7 @@ function MessageBubbleComponent({
         {failed && onRetry !== undefined && !outgoing ? (
           <RetryButton onPress={onRetry} label={text_.retry} color={paint.failed} />
         ) : null}
-      </View>
+      </Row>
     </View>
   );
 }

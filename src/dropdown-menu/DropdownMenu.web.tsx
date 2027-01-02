@@ -8,7 +8,7 @@ import { BloomScope } from '../appearance';
  * two is stated once, as `presentation`.
  */
 import React, { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
-import type { View } from 'react-native';
+import { View } from 'react-native';
 
 import { MENU_TRIGGER_POPUP, MENU_WIDTH } from '../floating/constants';
 import { MenuSurfaceProvider, type MenuSurfaceContextValue } from '../floating/context';
@@ -120,6 +120,7 @@ export function DropdownMenuTrigger({
 }: DropdownMenuTriggerProps) {
   const menu = useDropdownMenu();
   const blocked =
+    menu.activation === 'manual' ||
     disabled === true ||
     (React.isValidElement<{ disabled?: boolean }>(children) && children.props.disabled === true);
   const primaryAction =
@@ -136,6 +137,13 @@ export function DropdownMenuTrigger({
     intent: menu.focusIntent,
   });
 
+  if (menu.activation === 'manual') {
+    return (
+      <View ref={menu.anchorRef} collapsable={false} style={style} testID={testID}>
+        {children}
+      </View>
+    );
+  }
   return (
     <TriggerSlot
       asChild={asChild}

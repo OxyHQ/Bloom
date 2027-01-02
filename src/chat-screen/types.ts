@@ -217,6 +217,8 @@ export interface ChatBackgroundPatternImage {
 }
 
 export interface ChatBackgroundProps {
+  /** Continue a fixed header or composer into the scrolling transcript. Off for overlay chrome. */
+  edgeFade?: 'top' | 'bottom' | 'both';
   /** Default `plain`. */
   variant?: ChatBackgroundVariant;
   /** The wallpaper image. `variant="image"` only. */
@@ -405,6 +407,8 @@ export interface ChatInfoPanelProps {
   name?: string;
   /** `@handle`, a phone number — drawn under the name. */
   handle?: string;
+  /** A contact or group action directly beneath the identity, above the bio and action row. */
+  identityAccessory?: ReactNode;
   /** A short description. */
   bio?: string;
   /** A third line under the bio — "last seen recently", "created 12 March". */

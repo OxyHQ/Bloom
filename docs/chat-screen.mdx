@@ -154,6 +154,8 @@ for one frame is a crash, not a state.
 
 ## `ChatBackground`
 
+Use `edgeFade="both"` for a transcript between a fixed in-flow header and composer. It continues the same PageHeader and PageFooter gradient over the first and last 16 points without taking touches. Keep padding at the list ends so resting messages clear the fade. Use `top` or `bottom` if only one end needs it. Omit it when overlay chrome already draws both ramps.
+
 | prop                        | decides                                                          |
 | --------------------------- | ---------------------------------------------------------------- |
 | `variant`                   | `'plain'` · `'pattern'` · `'gradient'` · `'image'`                |
@@ -323,6 +325,7 @@ claim the enclosing page's chrome or follow its scroll offset.
 | `cover` / `coverSource`, `coverHeight`                    | a banner behind the identity block                  |
 | `avatar` / `avatarSource`, `presence`, `avatarSize`       | the identity mark (96, or 72 over a cover)          |
 | `name`, `handle`, `bio`, `meta`                           | the identity block                                  |
+| `identityAccessory`                                       | an optional item below the name and handle, such as Edit group |
 | `actions`                                                 | the action tile row: `{ key, label, icon, onPress, tone? }` |
 | `settings`, `settingsTitle`                               | the settings block — a SLOT (see below)             |
 | `tabs`, `tab`, `onTabChange`, `defaultTab`                | shared content; each pane's `content` is yours      |
