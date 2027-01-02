@@ -172,6 +172,8 @@ export interface FloatingPanelProps extends FloatingPositionProps {
    * attaches keyboard handling to the rows inside it (`menu-keyboard.ts`).
    */
   panelRef?: (node: ComponentRef<typeof View> | null) => void;
+  /** Animate the change of anchor for an already open panel, on web only. */
+  animateReposition?: boolean;
 }
 
 /**

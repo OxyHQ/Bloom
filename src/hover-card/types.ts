@@ -10,6 +10,12 @@ export interface HoverCardProps extends OverlayOpenProps {
    */
   openDelay?: number;
   /**
+   * Web triggers for the same preview may share the open panel within a
+   * placement boundary. Use the full identity (including account/domain).
+   * Only the original owner opens, renders content and receives open changes.
+   */
+  groupId?: string;
+  /**
    * Milliseconds the card stays up after the pointer leaves the trigger or the
    * card — long enough to cross the gap between them. Web only. Defaults to
    * `150`.

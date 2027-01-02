@@ -7,7 +7,7 @@
  *
  * `openDelay` / `closeDelay` do nothing here: a long press is its own intent.
  */
-import React, { useCallback, useMemo, useRef, type ComponentRef } from 'react';
+import { useCallback, useMemo, useRef, type ComponentRef } from 'react';
 import type { View } from 'react-native';
 
 import { SheetShell } from '../dialog/SheetShell';
@@ -15,6 +15,7 @@ import { TriggerSlot } from '../floating/TriggerSlot';
 import { useSheetOpenBridge } from '../floating/use-sheet-open-bridge';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { HOVER_CARD_TRIGGER_POPUP } from './constants';
+import { HoverCardBody } from './HoverCardPresence';
 import { HoverCardProvider, useHoverCard } from './context';
 import type { HoverCardContentProps, HoverCardProps, HoverCardTriggerProps } from './types';
 import { useMessages } from '../locale/messages';
@@ -89,7 +90,7 @@ export function HoverCardContent({ children, label: labelProp, style }: HoverCar
       onClose={onSheetClose}
       contentStyle={[{ alignItems: 'center' }, style]}
     >
-      {children}
+      <HoverCardBody>{children}</HoverCardBody>
     </SheetShell>
   );
 }

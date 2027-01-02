@@ -3,6 +3,7 @@
 // Re-run `bun run generate:exports` (or any `bun run build`) after
 // changing that barrel or the set of web-forked subpaths.
 
+export { HoverCardPresence } from './HoverCardPresence';
 export { HoverCard, HoverCardTrigger, HoverCardContent } from './HoverCard.web';
 export {
   HOVER_CARD_CLOSE_DELAY,

@@ -27,6 +27,7 @@ import {
   MENU_MOTION_SCALE_FROM,
 } from '../floating/constants';
 import { resolveMenuPalette } from '../floating/menu-palette';
+import { useInteractionState } from '../hooks/use-interaction-state';
 import { useInsideHoverCardSurface } from '../hover-card/context';
 import { RiVerifiedBadgeFill } from '../icons/remix/RiVerifiedBadgeFill';
 import { useImageResolver } from '../image-resolver/context';
@@ -37,53 +38,29 @@ import type { Theme } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import {
+  USER_HOVER_CARD_BORDER,
   USER_HOVER_CARD_CONTENT_WIDTH,
   USER_HOVER_CARD_INSET,
   USER_HOVER_CARD_WIDTH,
 } from './constants';
-import type { UserHoverCardProps } from './types';
+import type { UserHoverCardProps, UserHoverCardStat } from './types';
 import { IS_WEB } from '../styles/platform';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
-/**
- * A profile hover card, built from Bloom's existing component vocabulary:
- *
- *   panel    the floating menu surface (`menu-palette.ts`): radius 16, 1px
- *            one outline, background/primary;
- *            286 wide, p15 — 256 of inner width (`USER_HOVER_CARD_CONTENT_WIDTH`)
- *   cover    optional, full-bleed 88 tall, clipped to the panel's inner radius
- *            (15), background/tertiary under the image (the ai-profile card)
- *   avatar   48, the ported `Avatar` (initials disc when no photo); over a cover
- *            it wears a 3px ring of the panel colour and overlaps the edge by half
- *   action   pinned top-right, centred on the avatar's visible band
- *   name     headline-medium text-primary + 16px `RiVerifiedBadgeFill` accent-500
- *   handle   body-regular text-secondary, 2 under the name
- *   bio      body-regular text-primary, three lines
- *   stats    the ai-profile stat tiles: flex-1, radius 10, p10,
- *            background/secondary, value body-medium over label body-2-medium
- *            text-secondary, 8 apart
- *   rhythm   12 between blocks (the notification card's gap)
- *   motion   the menu entrance: 150ms ease-out from opacity 0 / scale 0.95 /
- *            blur 2px (web), growing from the top edge. No press scale.
- *
- *   token                        light          dark
- *   background/primary           card           neutral-800
- *   border/button/default        neutral-200    neutral-700
- *   background/secondary (tile)  neutral-100    neutral-900
- *   background/tertiary (cover)  neutral-200    neutral-700
- *   skeleton block               neutral-100    neutral-700 @60% over 800
- *   text-secondary               neutral-500    neutral-500
- */
-
 const WIDTH = USER_HOVER_CARD_WIDTH;
 const PADDING = USER_HOVER_CARD_INSET;
-const AVATAR_SIZE = 48;
+const AVATAR_SIZE = 64;
 const AVATAR_RING = 3;
 const COVER_HEIGHT = 88;
 const GAP = 12;
 const VERIFIED_SIZE = 16;
 const RADIUS = 16;
-const STAT_RADIUS = 10;
+const OVERLAP = AVATAR_SIZE / 2 + AVATAR_RING;
+// Let the panel material itself show through the gap around the portrait.
+const cutout = `radial-gradient(circle at ${PADDING + OVERLAP}px 100%, transparent ${OVERLAP - 0.5}px, black ${OVERLAP + 0.5}px)`;
+const coverMask: WebCssStyle | null = IS_WEB
+  ? { maskImage: cutout, WebkitMaskImage: cutout }
+  : null;
 
 const MENU_EASING = Easing.bezier(...MENU_MOTION_EASING);
 const MENU_CSS_EASING = `cubic-bezier(${MENU_MOTION_EASING.join(', ')})`;
@@ -94,7 +71,6 @@ interface HoverCardPalette {
   shadow: string;
   text: string;
   textSecondary: string;
-  tile: string;
   cover: string;
   skeleton: string;
   verified: string;
@@ -109,7 +85,6 @@ export function resolveUserHoverCardPalette(theme: Theme): HoverCardPalette {
     shadow: menu.shadow,
     text: menu.text,
     textSecondary: menu.textSecondary,
-    tile: theme.colors.backgroundSecondary,
     cover: theme.colors.backgroundTertiary,
     skeleton: theme.colors.backgroundTertiary,
     verified: accent[500],
@@ -183,6 +158,39 @@ function SkeletonBlock({ style, color }: { style: ViewStyle; color: string }) {
   return <View style={[style, { backgroundColor: color }]} />;
 }
 
+function ProfileStat({ stat, palette }: { stat: UserHoverCardStat; palette: HoverCardPalette }) {
+  const hover = useInteractionState();
+  const line = hover.state ? styles.underline : null;
+  const label = (
+    <>
+      <Text variant="body-bold" style={[{ color: palette.text }, line]} numberOfLines={1}>
+        {stat.value}
+      </Text>
+      <Text
+        variant="body-regular"
+        style={[styles.statLabel, { color: palette.textSecondary }, line]}
+        numberOfLines={1}
+      >
+        {stat.label}
+      </Text>
+    </>
+  );
+  return stat.onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${stat.value} ${stat.label}`}
+      onPress={stat.onPress}
+      onHoverIn={hover.onIn}
+      onHoverOut={hover.onOut}
+      style={styles.stat}
+    >
+      {label}
+    </Pressable>
+  ) : (
+    <View style={styles.stat}>{label}</View>
+  );
+}
+
 const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
   avatar,
   variant,
@@ -205,11 +213,9 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
   const theme = useTheme();
   const palette = useMemo(() => resolveUserHoverCardPalette(theme), [theme]);
   const resolver = useImageResolver();
-  // Inside a `HoverCardContent` (or `AvatarGroup`'s hover card) the floating
-  // panel already IS the surface — border, background, inset — and runs
-  // the same entrance and an exit. Drawing them again would put a card inside a
-  // card and play the entrance twice.
-  const bare = useInsideHoverCardSurface();
+  const surface = useInsideHoverCardSurface();
+  const bare = !!surface;
+  const inset = surface === true ? 0 : PADDING;
   const parentFill = useSurfaceFill();
   const parentLevel = useSurfaceLevelValue();
   const customSurface = StyleSheet.flatten(style);
@@ -221,8 +227,8 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
   const [host, setHost] = useState<React.ComponentRef<typeof View> | null>(null);
   const entrance = useEntrance(animateIn && !bare, host);
 
-  const hasCover = typeof cover === 'string' && cover.length > 0;
-  const coverUri = hasCover
+  const hasCover = typeof cover === 'string';
+  const coverUri = cover
     ? isImageUrl(cover)
       ? cover
       : resolver?.(cover, coverVariant)
@@ -230,15 +236,21 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
 
   const materialEdge = !!publishedFill && !hasOverlayBorder(customSurface);
   const cardStyle: WebCssStyle = bare
-    ? { width: USER_HOVER_CARD_CONTENT_WIDTH, maxWidth: '100%', overflow: 'visible' }
+    ? {
+        width: USER_HOVER_CARD_CONTENT_WIDTH + inset * 2,
+        maxWidth: '100%',
+        padding: inset,
+        overflow: 'visible',
+      }
     : {
         width: WIDTH,
+        maxWidth: '100%',
         paddingTop: PADDING,
         paddingBottom: PADDING,
         paddingLeft: PADDING,
         paddingRight: PADDING,
         borderRadius: RADIUS,
-        borderWidth: 1,
+        borderWidth: USER_HOVER_CARD_BORDER,
         backgroundColor: palette.surface,
         borderColor:
           materialEdge || (IS_WEB && !entrance.presence) ? 'transparent' : palette.border,
@@ -265,17 +277,17 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
       />
     );
 
-  // Where the avatar's visible band sits, so the action can centre on it.
-  const avatarOuter = hasCover ? AVATAR_SIZE + AVATAR_RING * 2 : AVATAR_SIZE;
-  const avatarOverlap = hasCover ? avatarOuter / 2 : 0;
-  const actionZone: ViewStyle = hasCover
-    ? { top: COVER_HEIGHT + 6, height: avatarOuter - avatarOverlap }
-    : { top: PADDING, height: AVATAR_SIZE };
+  const actionZone: ViewStyle = {
+    top: inset + (hasCover ? COVER_HEIGHT - PADDING + 8 : 0),
+    right: inset,
+    maxWidth: USER_HOVER_CARD_CONTENT_WIDTH - (hasCover ? OVERLAP * 2 : AVATAR_SIZE) - GAP,
+    minHeight: hasCover ? undefined : AVATAR_SIZE,
+  };
 
   const coverView = hasCover ? (
     <View
       testID={testID ? `${testID}-cover` : undefined}
-      style={[styles.cover, { backgroundColor: palette.cover }]}
+      style={[styles.cover, coverMask, { backgroundColor: palette.cover }]}
     >
       {coverUri ? (
         <BloomImage
@@ -294,10 +306,10 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
         styles.avatarWrap,
         hasCover
           ? {
-              marginTop: -avatarOverlap,
+              marginTop: -OVERLAP,
               padding: AVATAR_RING,
-              borderRadius: avatarOuter / 2,
-              backgroundColor: palette.surface,
+              borderRadius: OVERLAP,
+              backgroundColor: IS_WEB ? undefined : palette.surface,
             }
           : null,
       ]}
@@ -318,94 +330,46 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
     </View>
   );
 
-  if (loading) {
-    const content = (
-      <Animated.View
-        ref={setHost}
-        testID={testID}
-        aria-busy
-        accessibilityState={{ busy: true }}
-        style={[
-          cardStyle,
-          entrance.style,
-          style,
-          surfaceFillVars(publishedFill),
-          !bare && publishedFill ? { backgroundColor: 'transparent' } : null,
-        ]}
-      >
-        {material}
-        {coverView}
-        {avatarView}
-        <View style={styles.identityText}>
-          <SkeletonBlock color={palette.skeleton} style={styles.skeletonName} />
-          <SkeletonBlock color={palette.skeleton} style={styles.skeletonHandle} />
-        </View>
-        <View style={styles.bio}>
-          <SkeletonBlock color={palette.skeleton} style={styles.skeletonLine} />
-          <SkeletonBlock color={palette.skeleton} style={styles.skeletonLineShort} />
-        </View>
-        <View style={styles.statsRow}>
-          {[0, 1].map((key) => (
-            <View key={key} style={[styles.stat, { backgroundColor: palette.tile }]}>
-              <SkeletonBlock
-                color={theme.isDark ? palette.skeleton : palette.cover}
-                style={styles.skeletonStatValue}
-              />
-              <SkeletonBlock
-                color={theme.isDark ? palette.skeleton : palette.cover}
-                style={styles.skeletonStatLabel}
-              />
-            </View>
-          ))}
-        </View>
-      </Animated.View>
-    );
-    return publishedFill ? (
-      <SurfaceLevelProvider level={!bare ? 1 : parentLevel} fill={publishedFill}>
-        {content}
-      </SurfaceLevelProvider>
-    ) : (
-      content
-    );
-  }
-
   const identity = (
     <View>
       {avatarView}
       <View style={styles.identityText}>
-        <View style={styles.nameRow}>
-          <Text
-            variant="headline-medium"
-            numberOfLines={1}
-            style={[styles.displayName, { color: palette.text }]}
-          >
-            {displayName}
-          </Text>
-          {verified && (
-            <RiVerifiedBadgeFill
-              fill={palette.verified}
-              width={VERIFIED_SIZE}
-              height={VERIFIED_SIZE}
-              style={styles.verifiedBadge}
-            />
-          )}
-        </View>
-        {username || badge != null ? (
-          <View style={styles.handleRow}>
+        {loading ? (
+          <>
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonName} />
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonHandle} />
+          </>
+        ) : (
+          <>
+            <View style={styles.nameRow}>
+              <Text
+                variant="title-3-bold"
+                numberOfLines={1}
+                style={[styles.displayName, { color: palette.text }]}
+              >
+                {displayName}
+              </Text>
+              {verified ? (
+                <RiVerifiedBadgeFill
+                  fill={palette.verified}
+                  width={VERIFIED_SIZE}
+                  height={VERIFIED_SIZE}
+                  style={styles.marker}
+                />
+              ) : null}
+              {badge != null ? <View style={styles.marker}>{badge}</View> : null}
+            </View>
             {username ? (
               <Text
                 variant="body-regular"
                 numberOfLines={1}
-                style={[styles.username, { color: palette.textSecondary }]}
+                style={{ color: palette.textSecondary }}
               >
                 @{username}
               </Text>
             ) : null}
-            {/* The badge is a fact about the ACCOUNT, not about the handle, so
-                it renders even for a user with no handle to sit beside. */}
-            {badge != null ? <View style={styles.badge}>{badge}</View> : null}
-          </View>
-        ) : null}
+          </>
+        )}
       </View>
     </View>
   );
@@ -414,6 +378,8 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
     <Animated.View
       ref={setHost}
       testID={testID}
+      aria-busy={loading}
+      accessibilityState={{ busy: loading }}
       style={[
         cardStyle,
         entrance.style,
@@ -424,7 +390,7 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
     >
       {material}
       {coverView}
-      {onPressProfile ? (
+      {onPressProfile && !loading ? (
         <Pressable
           onPress={onPressProfile}
           accessibilityRole="button"
@@ -436,50 +402,46 @@ const UserHoverCardComponent: React.FC<UserHoverCardProps> = ({
         identity
       )}
 
-      {/* After the identity in document order, so it paints above it; pinned
-          top-right and centred on the avatar's visible band. */}
-      {action != null ? <View style={[styles.action, actionZone]}>{action}</View> : null}
-
-      {bio ? (
-        <Text
-          variant="body-regular"
-          numberOfLines={3}
-          style={[styles.bio, { color: palette.text }]}
-        >
-          {bio}
-        </Text>
-      ) : null}
-
-      {stats && stats.length > 0 ? (
-        <View style={styles.statsRow}>
-          {stats.map((stat) => (
-            <View key={stat.label} style={[styles.stat, { backgroundColor: palette.tile }]}>
-              <Text variant="body-medium" numberOfLines={1} style={{ color: palette.text }}>
-                {stat.value}
-              </Text>
-              <Text
-                variant="body-2-medium"
-                numberOfLines={1}
-                style={{ color: palette.textSecondary }}
-              >
-                {stat.label}
-              </Text>
+      {/* Independent controls stay out of the identity press target. */}
+      {loading ? (
+        <>
+          <View style={styles.bio}>
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonLine} />
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonLineShort} />
+          </View>
+          <View style={styles.statsRow}>
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonStat} />
+            <SkeletonBlock color={palette.skeleton} style={styles.skeletonStat} />
+          </View>
+        </>
+      ) : (
+        <>
+          {action != null ? <View style={[styles.action, actionZone]}>{action}</View> : null}
+          {bio ? (
+            <View style={styles.bio}>
+              {typeof bio === 'string' ? (
+                <Text variant="body-regular" numberOfLines={3} style={{ color: palette.text }}>
+                  {bio}
+                </Text>
+              ) : (
+                bio
+              )}
             </View>
-          ))}
-        </View>
-      ) : null}
-
-      {/* The consumer's own content. It is a SIBLING of the identity
-          `Pressable`, not a child: nested, a press on anything in it that is not
-          itself pressable would open the profile, and on web it would sit inside
-          a real `<button>`, where interactive content is invalid HTML. (The
-          card's accessible NAME is not at stake either way — the identity area
-          has an explicit label, which wins over contents.) */}
-      {footer != null ? <View style={styles.footer}>{footer}</View> : null}
+          ) : null}
+          {stats?.length ? (
+            <View style={styles.statsRow}>
+              {stats.map((stat) => (
+                <ProfileStat key={stat.label} stat={stat} palette={palette} />
+              ))}
+            </View>
+          ) : null}
+          {footer != null ? <View style={styles.footer}>{footer}</View> : null}
+        </>
+      )}
     </Animated.View>
   );
   return publishedFill ? (
-    <SurfaceLevelProvider level={!bare ? 1 : parentLevel} fill={publishedFill}>
+    <SurfaceLevelProvider level={bare ? parentLevel : 1} fill={publishedFill}>
       {content}
     </SurfaceLevelProvider>
   ) : (
@@ -516,28 +478,10 @@ const styles = StyleSheet.create({
     gap: 4,
     minWidth: 0,
   },
-  displayName: {
-    flexShrink: 1,
-  },
-  verifiedBadge: {
-    flexShrink: 0,
-  },
-  handleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  username: {
-    // The handle yields to the badge rather than pushing it out of the card: a
-    // long handle truncates (`numberOfLines={1}`), a marker cannot.
-    flexShrink: 1,
-  },
-  badge: {
-    flexShrink: 0,
-  },
+  displayName: { flexShrink: 1, lineHeight: 24 },
+  marker: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 3 },
   action: {
     position: 'absolute',
-    right: PADDING,
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
@@ -547,21 +491,14 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    columnGap: 16,
+    rowGap: 4,
     marginTop: GAP,
   },
-  stat: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    alignItems: 'flex-start',
-    borderRadius: STAT_RADIUS,
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
+  stat: { flexDirection: 'row', gap: 4, alignItems: 'baseline', maxWidth: '100%' },
+  statLabel: { flexShrink: 1 },
+  underline: { textDecorationLine: 'underline' },
   footer: {
     marginTop: GAP,
   },
@@ -569,8 +506,7 @@ const styles = StyleSheet.create({
   skeletonHandle: { width: 88, height: 14, marginTop: 3, marginBottom: 3, borderRadius: 6 },
   skeletonLine: { width: '100%', height: 14, borderRadius: 6 },
   skeletonLineShort: { width: '64%', height: 14, borderRadius: 6 },
-  skeletonStatValue: { width: 40, height: 14, marginTop: 3, marginBottom: 3, borderRadius: 6 },
-  skeletonStatLabel: { width: 64, height: 12, marginTop: 3, marginBottom: 3, borderRadius: 6 },
+  skeletonStat: { width: 100, height: 14, marginTop: 3, marginBottom: 3, borderRadius: 6 },
 });
 
 export const UserHoverCard = memo(UserHoverCardComponent);

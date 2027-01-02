@@ -139,7 +139,7 @@ describe('UserHoverCard', () => {
     expect(within(getByLabelText('Nate (@nate)')).queryByText('Contribution graph')).toBeNull();
   });
 
-  it('renders the badge slot beside the handle, INSIDE the identity area', () => {
+  it('renders the badge slot beside the display name, INSIDE the identity area', () => {
     // The mirror of the footer test above, and the pair is the design: `footer`
     // is a sibling of the identity area, `badge` is a child of it, because a
     // marker that belongs beside the handle cannot be anywhere else. Asserting
@@ -197,7 +197,7 @@ describe('UserHoverCard', () => {
     // that makes guessing unnecessary, and the arithmetic between them is the
     // part worth pinning: the CONTENT width is decided, the card's width is
     // derived.
-    expect(USER_HOVER_CARD_WIDTH).toBe(USER_HOVER_CARD_CONTENT_WIDTH + USER_HOVER_CARD_INSET * 2);
+    expect(USER_HOVER_CARD_WIDTH).toBe(300);
     const { toJSON } = renderWithTheme(<UserHoverCard displayName="Nate" testID="card" />);
     const host = findHost(toJSON(), 'card');
     if (host === null) throw new Error('no host rendered for testID "card"');
@@ -205,6 +205,9 @@ describe('UserHoverCard', () => {
     expect(style.width).toBe(USER_HOVER_CARD_WIDTH);
     expect(style.paddingLeft).toBe(USER_HOVER_CARD_INSET);
     expect(style.paddingRight).toBe(USER_HOVER_CARD_INSET);
+    expect(USER_HOVER_CARD_WIDTH - 2 * (USER_HOVER_CARD_INSET + Number(style.borderWidth))).toBe(
+      USER_HOVER_CARD_CONTENT_WIDTH,
+    );
     // Both reasons `docs/card.mdx` gives for opting out of `Card`'s clip apply
     // to this card, and slot content that overflows is meant to be visible.
     expect(style.overflow).toBe('visible');
@@ -226,6 +229,46 @@ describe('UserHoverCard', () => {
     );
     fireEvent.press(getByText('See all activity'));
     expect(onPressFooter).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a reserved cover when empty without sending an empty key to the image resolver', () => {
+    const resolver = jest.fn();
+    const { getByTestId } = renderWithTheme(
+      <ImageResolverProvider value={resolver}>
+        <UserHoverCard testID="blank" displayName="Nate" cover="" />
+      </ImageResolverProvider>,
+    );
+    expect(getByTestId('blank-cover')).toBeTruthy();
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
+  it('keeps inline counts and bio links independent from the profile button', () => {
+    const open = jest.fn(),
+      link = jest.fn(),
+      list = jest.fn();
+    const { getByText } = renderWithTheme(
+      <UserHoverCard
+        displayName="Nate"
+        onPressProfile={open}
+        stats={[
+          { label: 'Followers', value: 104, onPress: list },
+          { label: 'Following', value: 42 },
+        ]}
+        bio={
+          <Pressable onPress={link}>
+            <Text>Agency</Text>
+          </Pressable>
+        }
+      />,
+    );
+    fireEvent.press(getByText('Agency'));
+    fireEvent.press(getByText('104'));
+    fireEvent.press(getByText('Following'));
+    expect(open).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(link).toHaveBeenCalledTimes(1);
+    fireEvent.press(getByText('Nate'));
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('makes the identity pressable only when given a handler', () => {
