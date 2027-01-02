@@ -28,8 +28,8 @@ import { Switch } from '../switch';
 import { Text } from '../typography';
 import { useTheme } from '../theme/use-theme';
 import { formatDuration, mediaShortcut } from '../media-controls/shared';
-import type { PlacedChapter, VideoLabels } from './video-model';
-import type { VideoControlsProps, VideoTrackSelection } from './video-types';
+import { qualityBadge, type PlacedChapter, type VideoLabels } from './video-model';
+import type { VideoControlsProps, VideoTrackChoice, VideoTrackSelection } from './video-types';
 
 const MINUTES = [10, 15, 20, 30, 45, 60];
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -96,6 +96,7 @@ interface OptionProps
       | 'onPlaybackRateChange'
       | 'captions'
       | 'quality'
+      | 'videoHeight'
       | 'audio'
       | 'autoplay'
       | 'onAutoplayChange'
@@ -110,28 +111,42 @@ interface OptionProps
   compact: boolean;
   chapterInMenu: boolean;
   locale?: string;
-  badge: string | null;
   sleep: SleepTimer;
   setSleep: (value: SleepTimer) => void;
 }
 
+function qualityLabel({ height, label }: VideoTrackChoice) {
+  if (!height || !Number.isSafeInteger(height) || label !== `${height}p`) return label;
+  const badge = qualityBadge(height);
+  return badge ? `${label} ${badge}` : label;
+}
+
 // Build actual menu parts. Android's native lens reads the menu tree before it opens.
-function trackMenu(name: string, track?: VideoTrackSelection, reset?: string) {
+function trackMenu(
+  name: string,
+  track?: VideoTrackSelection,
+  {
+    reset,
+    summary = reset,
+    label = (choice) => choice.label,
+  }: { reset?: string; summary?: string; label?: (choice: VideoTrackChoice) => string } = {},
+) {
   if (!track || track.options.length < (reset ? 1 : 2)) return null;
   const selected = track.options.findIndex((choice) => choice.id === track.selected);
-  const current = track.options[selected]?.label ?? reset;
+  const choice = track.options[selected];
+  const current = choice ? label(choice) : track.selected === null ? summary : undefined;
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>{current ? `${name} · ${current}` : name}</DropdownMenuSubTrigger>
       <DropdownMenuSubContent label={name}>
         <DropdownMenuRadioGroup
-          value={String(selected)}
+          value={!choice && track.selected !== null ? '' : String(selected)}
           onValueChange={(v) => track.onChange(track.options[Number(v)]?.id ?? null)}
         >
           {reset && <DropdownMenuRadioItem value="-1">{reset}</DropdownMenuRadioItem>}
           {track.options.map((option, index) => (
             <DropdownMenuRadioItem key={option.id} value={String(index)}>
-              {option.label}
+              {label(option)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -176,7 +191,7 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
     onFullscreenChange,
     pictureInPicture,
     onPictureInPictureChange,
-    badge,
+    videoHeight = 0,
     captions,
     quality,
     audio,
@@ -185,6 +200,10 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
     onOpenChange,
   } = props;
   const { colors } = useTheme();
+  // The decoder reports the picture on screen. A playlist's highest variant
+  // or a selected resolution cap says nothing about the current frame.
+  const height = Number.isSafeInteger(videoHeight) && videoHeight > 0 ? videoHeight : 0;
+  const badge = qualityBadge(height);
   const cc = captions?.options.length ? captions : null;
   const pip = pictureInPicture ? w.exitPictureInPicture : w.pictureInPicture;
   const sleepLabel = (value: SleepTimer) =>
@@ -246,9 +265,13 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             )}
-            {trackMenu(w.captions, captions, w.captionsOff)}
+            {trackMenu(w.captions, captions, { reset: w.captionsOff })}
             {trackMenu(w.audio, audio)}
-            {trackMenu(w.quality, quality, w.qualityAuto)}
+            {trackMenu(w.quality, quality, {
+              reset: w.qualityAuto,
+              summary: height ? `${w.qualityAuto} · ${height}p` : w.qualityAuto,
+              label: qualityLabel,
+            })}
             {onPlaybackRateChange && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>{`${w.playbackSpeed} · ${formatMultiplier(playbackRate, locale)}`}</DropdownMenuSubTrigger>
@@ -284,12 +307,16 @@ export const VideoOptions = memo(function VideoOptions(props: OptionProps) {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             {onLoopChange && (
-              <DropdownMenuCheckboxItem checked={!!loop} onCheckedChange={onLoopChange}>
+              <DropdownMenuCheckboxItem keepOpen checked={!!loop} onCheckedChange={onLoopChange}>
                 {w.loop}
               </DropdownMenuCheckboxItem>
             )}
             {compact && onAutoplayChange && (
-              <DropdownMenuCheckboxItem checked={!!autoplay} onCheckedChange={onAutoplayChange}>
+              <DropdownMenuCheckboxItem
+                keepOpen
+                checked={!!autoplay}
+                onCheckedChange={onAutoplayChange}
+              >
                 {w.autoplay}
               </DropdownMenuCheckboxItem>
             )}

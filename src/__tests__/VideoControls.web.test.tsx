@@ -109,6 +109,82 @@ it('keeps time going left to right under RTL and keeps focusable controls off th
   expect(by('Seek')).not.toBeNull();
 });
 
+function menuRow(label: string) {
+  return document.querySelector<HTMLElement>(`[role^="menuitem"][aria-label="${label}"]`);
+}
+
+function flushMenu() {
+  for (let i = 0; i < 6; i++) act(() => jest.advanceTimersByTime(50));
+}
+
+it('keeps compact settings and checkbox focus while toggling loop and autoplay', () => {
+  const onLoopChange = jest.fn();
+  const onAutoplayChange = jest.fn();
+  const options = { onLoopChange, onAutoplayChange, loop: false, autoplay: false };
+  mount(options);
+  mouse(by('Settings'), 'click');
+  flushMenu();
+  const loop = menuRow('Loop');
+  expect(loop?.getAttribute('aria-checked')).toBe('false');
+  act(() => loop?.focus());
+  expect(key(loop, ' ')).toBe(true);
+  flushMenu();
+  expect(onLoopChange.mock.calls).toEqual([[true]]);
+  mount({ ...options, loop: true });
+  expect(menuRow('Loop')?.getAttribute('aria-checked')).toBe('true');
+  expect(document.activeElement).toBe(loop);
+  const autoplay = menuRow('Autoplay');
+  act(() => autoplay?.focus());
+  mouse(autoplay, 'pointerup');
+  mouse(autoplay, 'click');
+  flushMenu();
+  expect(onAutoplayChange.mock.calls).toEqual([[true]]);
+  mount({ ...options, loop: true, autoplay: true });
+  expect(menuRow('Autoplay')?.getAttribute('aria-checked')).toBe('true');
+  expect(document.activeElement).toBe(autoplay);
+  key(document.activeElement as HTMLElement, 'Escape');
+  flushMenu();
+  expect(menuRow('Loop')).toBeNull();
+  expect(document.activeElement).toBe(by('Settings'));
+});
+
+it('summarizes Auto with the decoded height and preserves custom rendition labels and IDs', () => {
+  const onChange = jest.fn();
+  const quality = {
+    options: [
+      { id: 'max', label: '2160p', height: 2160 },
+      { id: 'custom', label: '1080p HD', height: 1080 },
+      { id: 'limited', label: 'Economy', height: 720 },
+      { id: 'medium', label: '720p', height: 720 },
+      { id: 'low', label: '360p', height: 360 },
+    ],
+    selected: null,
+    onChange,
+  };
+  mount({ quality });
+  mouse(by('Settings'), 'click');
+  flushMenu();
+  expect(menuRow('Quality · Auto')).toBeTruthy();
+  mount({ quality, videoHeight: NaN });
+  expect(menuRow('Quality · Auto')).toBeTruthy();
+  mount({ quality, videoHeight: 720 });
+  const qualityTrigger = menuRow('Quality · Auto · 720p');
+  expect(qualityTrigger).toBeTruthy();
+  mouse(qualityTrigger, 'click');
+  flushMenu();
+  expect(menuRow('Auto')?.getAttribute('aria-checked')).toBe('true');
+  for (const name of ['2160p 4K', '1080p HD', 'Economy', '720p HD', '360p']) {
+    expect(menuRow(name)?.getAttribute('role')).toBe('menuitemradio');
+  }
+  mouse(menuRow('2160p 4K'), 'click');
+  flushMenu();
+  expect(onChange.mock.calls).toEqual([['max']]);
+  mount({ quality: { ...quality, selected: 'max' }, videoHeight: 720 });
+  mouse(by('Settings'), 'click');
+  flushMenu();
+  expect(menuRow('Quality · 2160p 4K')).toBeTruthy();
+});
+
 it('returns focus to the player when cancelling the countdown or choosing replay', () => {
   const next = jest.fn();
   mount({
