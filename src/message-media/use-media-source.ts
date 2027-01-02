@@ -1,17 +1,8 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import { useImageResolver } from '../image-resolver/context';
+import { isImageUrl } from '../image-resolver/is-image-url';
 import type { MessageMediaSource } from './types';
-
-function isUrl(value: string): boolean {
-  return (
-    value.startsWith('http://') ||
-    value.startsWith('https://') ||
-    value.startsWith('data:') ||
-    value.startsWith('blob:') ||
-    value.startsWith('file:')
-  );
-}
 
 /**
  * A `MessageMediaSource` as React Native's `Image` wants it.
@@ -33,7 +24,7 @@ export function useMediaSource(
   if (source === undefined || source === null) return undefined;
   if (typeof source === 'string') {
     if (source.length === 0) return undefined;
-    if (isUrl(source)) return { uri: source };
+    if (isImageUrl(source)) return { uri: source };
     const resolved = resolver?.(source, variant);
     return resolved ? { uri: resolved } : undefined;
   }

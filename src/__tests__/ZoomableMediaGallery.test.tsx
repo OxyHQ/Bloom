@@ -242,6 +242,59 @@ describe('gallery predictive Back', () => {
 });
 
 describe('ZoomableMediaGallery', () => {
+  it('keeps private images out of the disk cache throughout an adaptive flight, strip and page change', () => {
+    jest.useFakeTimers();
+    const flights = holdAnimations();
+    const api = renderGallery({ appearance: 'adaptive', indicatorVariant: 'thumbnails' });
+    const first: GalleryImage = {
+      uri: 'file:///picked/photo.jpg',
+      previewUri: 'file:///picked/thumb.jpg',
+      cachePolicy: 'none',
+      shareUrl: null,
+    };
+    const second: GalleryImage = {
+      uri: 'blob:https://example.test/second',
+      cachePolicy: 'none',
+      shareUrl: null,
+    };
+    const images = () => hostNodes(api.toJSON()).filter((node) => node.type === 'ExpoImage');
+    const expectPrivate = () => {
+      const rendered = images();
+      expect(rendered.length).toBeGreaterThan(0);
+      for (const image of rendered) expect(image.props.cachePolicy).toBe('none');
+      expect(api.queryByLabelText('Share media')).toBeNull();
+    };
+    try {
+      act(() => api.ref.current?.open([first, second], 0, { x: 12, y: 20, width: 60, height: 48 }));
+      expectPrivate();
+      const preview = images().find(
+        (node) => (node.props.source as { uri: string }).uri === first.previewUri,
+      );
+      const onDisplay = preview?.props.onDisplay;
+      if (typeof onDisplay !== 'function') throw new Error('Expected the opening preview');
+      act(() => onDisplay());
+      expectPrivate();
+      act(() => flights.land());
+      expectPrivate();
+      expect(images()).toHaveLength(5);
+      const pager = api.getByTestId('bloom-media-gallery-pager');
+      fireEvent(pager, 'momentumScrollEnd', {
+        nativeEvent: { contentOffset: { x: Dimensions.get('window').width, y: 0 } },
+      });
+      expect(api.getByText('2 / 2')).toBeTruthy();
+      expectPrivate();
+      expect(images()).toHaveLength(4);
+      fireEvent.press(api.getByLabelText('Close media viewer'));
+      expectPrivate();
+      act(() => flights.land());
+      expect(images()).toHaveLength(0);
+    } finally {
+      api.unmount();
+      flights.restore();
+      jest.useRealTimers();
+    }
+  });
+
   it('omits sharing throughout an adaptive gallery without any share targets', () => {
     jest.useFakeTimers();
     const flights = holdAnimations();

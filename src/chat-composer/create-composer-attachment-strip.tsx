@@ -6,6 +6,8 @@ import { ringPath } from '../composer-panel/shared';
 import { OxyClose } from '../icons/oxy/OxyClose';
 import { OxyDraft } from '../icons/oxy/OxyDraft';
 import { useImageResolver } from '../image-resolver/context';
+import { isImageUrl } from '../image-resolver/is-image-url';
+import { localPreviewPolicy } from '../image/local-preview-policy';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import type { ComposerIconButton as ComposerIconButtonComponent } from './ComposerIconButton';
@@ -23,10 +25,6 @@ export function createComposerAttachmentStrip({
 }: {
   ComposerIconButton: typeof ComposerIconButtonComponent;
 }) {
-  function isUrl(value: string): boolean {
-    return /^(https?:)?\/\//.test(value) || value.startsWith('data:') || value.startsWith('file:');
-  }
-
   function Tile({
     attachment,
     size,
@@ -59,7 +57,7 @@ export function createComposerAttachmentStrip({
     const uri =
       attachment.source === undefined
         ? undefined
-        : isUrl(attachment.source)
+        : isImageUrl(attachment.source)
           ? attachment.source
           : resolveImage?.(attachment.source, 'thumb');
 
@@ -110,6 +108,7 @@ export function createComposerAttachmentStrip({
             {uri ? (
               <BloomImage
                 source={{ uri }}
+                cachePolicy={localPreviewPolicy(uri)}
                 accessibilityIgnoresInvertColors
                 style={{ width: size, height: size, opacity: uploading ? 0.6 : 1 }}
               />

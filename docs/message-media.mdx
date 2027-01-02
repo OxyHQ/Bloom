@@ -68,6 +68,8 @@ a pixel apart. Default 16; `message-bubble` passes its own.
 
 ## `ImageMessage`
 
+`file:` and `blob:` photos bypass the app’s image resolver. The shared image renderer requests no caching for these local sources, including a `{ uri }` descriptor. The app still owns the lifetime of the file or object URL. For a private full-screen view, also pass `cachePolicy: 'none'` and `shareUrl: null` on the gallery item.
+
 ```tsx
 <ImageMessage
   source={photo}                    // URL, {uri}, require(), or an Oxy file ID

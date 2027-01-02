@@ -2,6 +2,7 @@ import type React from 'react';
 import { memo, useEffect } from 'react';
 import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { BloomImage } from '../image';
+import { localPreviewPolicy } from '../image/local-preview-policy';
 
 import { webDataSet } from '../styles/web-data';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
@@ -192,6 +193,7 @@ export const MediaImage = memo(function MediaImage({
       {resolved ? (
         <BloomImage
           source={resolved}
+          cachePolicy={localPreviewPolicy(resolved)}
           contentFit={resizeMode}
           style={{ width: '100%', height: '100%' }}
           accessible={false}

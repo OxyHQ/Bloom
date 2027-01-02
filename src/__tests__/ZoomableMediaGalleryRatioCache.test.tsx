@@ -6,7 +6,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { Backdrop } from '../overlay';
 import { ZoomableMediaGallery } from '../zoomable-media-gallery';
-import type { ZoomableMediaGalleryHandle } from '../zoomable-media-gallery';
+import type { GalleryImage, ZoomableMediaGalleryHandle } from '../zoomable-media-gallery';
 import { getAspectRatio, getIntrinsicSize, setAspectRatio } from '../image-aspect-ratio-cache';
 
 const mockPending = new Map<string, Array<(size: { width: number; height: number }) => void>>();
@@ -34,8 +34,8 @@ function fixture(uri: string) {
       </PortalProvider>
     </BloomThemeProvider>,
   );
-  const open = () => {
-    act(() => ref.current?.open([{ uri, alt: 'image' }], 0));
+  const open = (cachePolicy?: GalleryImage['cachePolicy']) => {
+    act(() => ref.current?.open([{ uri, alt: 'image', cachePolicy }], 0));
     act(() => jest.advanceTimersByTime(1000));
   };
   const close = () => {
@@ -57,6 +57,51 @@ function fixture(uri: string) {
   };
   return { api, open, close, box };
 }
+
+it.each(['none', 'memory'] as const)(
+  'fits a %s photo from its own load without probing or retaining its URL for another opening',
+  (cachePolicy) => {
+    jest.useFakeTimers();
+    const uri = `blob:https://example.test/${cachePolicy}`;
+    const { api, open, close, box } = fixture(uri);
+    function loadHandler() {
+      const image = api
+        .UNSAFE_getAllByProps({ accessibilityLabel: 'image' })
+        .find((node) => typeof node.type === 'string' && String(node.type) === 'ExpoImage');
+      if (typeof image?.props.onLoad !== 'function')
+        throw new Error('Expected full-image load handler');
+      return image.props.onLoad;
+    }
+    try {
+      open(cachePolicy);
+      expect(mockPending.has(uri)).toBe(false);
+      const initial = box();
+      const load = loadHandler();
+      act(() => load({ source: { width: 120, height: 40 } }));
+      expect(box()).toEqual({ width: 120, height: 40 });
+      expect(getAspectRatio(uri)).toBeUndefined();
+      expect(getIntrinsicSize(uri)).toBeUndefined();
+      close();
+      // A measurement from a different owner with the same URL cannot leak into the next opening.
+      setAspectRatio(uri, 5);
+      open(cachePolicy);
+      expect(box()).toEqual(initial);
+      act(() => load({ source: { width: 30, height: 80 } }));
+      expect(box()).toEqual(initial);
+      const next = loadHandler();
+      act(() => next({ source: { width: 0, height: 0 } }));
+      expect(box()).toEqual(initial);
+      act(() => next({ source: { width: 30, height: 80 } }));
+      expect(box()).toEqual({ width: 30, height: 80 });
+      expect(mockPending.has(uri)).toBe(false);
+      expect(getAspectRatio(uri)).toBe(5);
+      expect(getIntrinsicSize(uri)).toBeUndefined();
+    } finally {
+      api.unmount();
+      jest.useRealTimers();
+    }
+  },
+);
 
 it('keeps an obsolete opening from poisoning the shared cache for the next opening', async () => {
   jest.useFakeTimers();

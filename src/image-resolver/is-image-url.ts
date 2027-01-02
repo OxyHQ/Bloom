@@ -20,8 +20,12 @@ export function isImageUrl(value: string): boolean {
     value.startsWith('http://') ||
     value.startsWith('https://') ||
     value.startsWith('data:') ||
-    value.startsWith('blob:') ||
-    value.startsWith('file:') ||
+    isLocalImageUri(value) ||
     value.startsWith('/')
   );
+}
+
+/** A picker-owned file or object URL. These should never be resolved as file IDs. */
+export function isLocalImageUri(value: string): boolean {
+  return value.startsWith('blob:') || value.startsWith('file:');
 }
