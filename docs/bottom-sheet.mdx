@@ -31,6 +31,42 @@ function Example() {
 }
 ```
 
+## Present from a control
+
+Pass a control ref as `origin` to open from its bounds and close back into it.
+When opening may change the button label or wait for an import, capture its
+bounds at press time. Keep the captured ref until dismissal. Bloom reads the
+current control again for the return trip.
+
+```tsx
+import { useRef, useState } from 'react';
+import type { View } from 'react-native';
+import { Button } from '@oxy.so/bloom/button';
+import { BottomSheet, captureSheetOrigin, type BottomSheetProps, type BottomSheetRef } from '@oxy.so/bloom/bottom-sheet';
+
+function LaunchSheet() {
+  const control = useRef<View>(null);
+  const sheet = useRef<BottomSheetRef>(null);
+  const [origin, setOrigin] = useState<BottomSheetProps['origin']>();
+  return (
+    <>
+      <Button ref={control} onPress={() => setOrigin(captureSheetOrigin(control))}>
+        Open
+      </Button>
+      {origin && (
+        <BottomSheet ref={sheet} open origin={origin} onDismiss={() => setOrigin(undefined)}>
+          <Button onPress={() => sheet.current?.dismiss()}>Done</Button>
+        </BottomSheet>
+      )}
+    </>
+  );
+}
+```
+
+This is the same sheet, scroll owner and keyboard boundary throughout.
+A downward drag or system back preview follows the gesture. Reduced motion
+settles immediately.
+
 ## Keyboard
 
 On native the sheet follows the keyboard through `react-native-keyboard-controller`, using the app's **one** `<KeyboardProvider>` at its root (`OxyProvider` mounts it for Oxy apps). The sheet mounts no provider of its own, and neither should anything else: every provider suspends its main-window callback while a window-level dialog is up and resumes it from the dialog's dismiss listener, of which a dialog keeps only the last. With two providers, one stays suspended after the first sheet closes, and every `KeyboardAvoidingView` under it stops following the keyboard until the app restarts (Alia #608, Android 16). Without any root provider the sheet does not track the keyboard, like every other keyboard-controller consumer in that app.
@@ -52,6 +88,7 @@ On web the open sheet owns the keyboard like a dialog does (`overlay/ModalKeyboa
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
+| `origin?` | `RefObject<View \| null>` | — | Open from the pressed control. A missing or offscreen origin uses the normal sheet. |
 | `children` | `ReactNode` | — | |
 | `onDismiss?` | `() => void` | — | Fires when the sheet finishes closing. |
 | `enablePanDownToClose?` | `boolean` | `true` | |

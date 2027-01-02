@@ -2,14 +2,8 @@ import type { SurfaceBackGestureProps } from '../overlay/SurfaceBackGesture';
 import type { BackdropAppearance } from '../overlay/types';
 import type { SurfaceTransition } from '../motion/types';
 import type React from 'react';
-import {
-  View,
-  Platform,
-  type LayoutChangeEvent,
-  type ViewStyle,
-  type StyleProp,
-} from 'react-native';
-import Animated, { type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import type { LayoutChangeEvent, StyleProp, View, ViewStyle } from 'react-native';
+import type { AnimatedStyle, SharedValue } from 'react-native-reanimated';
 
 /**
  * Which user gesture asked a sheet or dialog to close: `'back'` is Android Back or Escape (the
@@ -31,6 +25,8 @@ export interface BottomSheetProps {
   material?: 'surface' | 'flat';
   /** Backdrop paint; the surface continues to own dismissal and layering. */
   backdrop?: BackdropAppearance;
+  /** Open from this control and return to it on close. A drag still follows the finger. */
+  origin?: React.RefObject<React.ComponentRef<typeof View> | null>;
   /** Opt-in timing for panel and backdrop. Live reduced motion settles immediately. */
   transition?: SurfaceTransition;
   children: React.ReactNode;
