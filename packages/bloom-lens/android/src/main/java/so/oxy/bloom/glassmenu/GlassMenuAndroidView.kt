@@ -51,13 +51,15 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   internal var placementAlpha = -1f
   internal var triggerConfig = GlassTriggerConfigRecord()
     set(value) {
+      if (field == value) return
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   internal var config = GlassMenuConfigRecord()
     set(value) {
+      if (field == value) return
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
 
   internal val surfaceState = GlassSurfaceState()
@@ -93,13 +95,15 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   internal val morphs get() = glass || morph
   internal var cornerRadius: Float? = null
     set(value) {
+      if (field == value) return
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   internal var colorScheme = "auto"
     set(value) {
+      if (field == value) return
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   // The colour the trigger sits on. Set, the view draws its own lens at rest, in its place in the view hierarchy (so
   // a trigger in a scroll is clipped and stacked as the content it belongs to, under the bars), against that colour:
@@ -109,8 +113,8 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   // sample the window backdrop (the backdrop records the page, which would hold the lens: a RenderNode cycle).
   internal var restBackdrop: Int? = null
     set(value) {
+      if (field == value) return
       field = value
-      restRecorded = false
       refreshDrawing()
     }
   internal val inPlace get() = restBackdrop != null
@@ -212,6 +216,8 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
     contentNode = null
   }
 
+  // The overlay draws a floating lens, but a control at rest can own its display list.
+  // A change of tint (for example, enabling Send) must redraw even without a touch.
   private fun refreshDrawing() {
     restRecorded = false
     invalidate()
