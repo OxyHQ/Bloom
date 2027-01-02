@@ -57,8 +57,8 @@ function SignalDemo() {
         <Text style={{ fontSize: 13, opacity: 0.75 }}>
           Offline shows a persistent error row, which becomes the warning “Reconnecting…” after{' '}
           {RECONNECTING_DELAY_MS}ms — the SAME row, updated in place. Coming back replaces it with a
-          success row that auto-dismisses. Going online from `null` shows nothing at all: only
-          someone who saw the outage is told it ended.
+          success row that auto-dismisses. Close the offline row to keep it hidden until the next
+          outage. Going online from `null` shows nothing.
         </Text>
       </Legend>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -76,8 +76,8 @@ function SignalDemo() {
  *
  * Watch the ROW, not the screen: offline → reconnecting is one row changing
  * colour and text, and a second row appearing there would mean the shared id
- * stopped working. The outage row is also deliberately not dismissible — an
- * outage ends when the network says so, not when the user swipes it away.
+ * stopped working. Closing it before escalation should keep it closed while
+ * the device reconnects and when it comes online.
  */
 export const Signal: Story = {
   parameters: { controls: { disable: true } },

@@ -52,18 +52,14 @@ export function useConnectionStatusToasts(
   const offlineMessage = offlineProp ?? messages.offline;
   const reconnectingMessage = reconnectingProp ?? messages.reconnecting;
   const restoredMessage = restoredProp ?? messages.restored;
-  // Whether an outage toast is currently up, so coming back online only
-  // announces itself to someone who saw the outage.
-  const wasOffline = useRef(false);
+  // Keep dismissal scoped to this outage. A late close callback must not
+  // silence a later outage, and a locale change must not revive this one.
+  const outage = useRef<{ dismissed: boolean } | null>(null);
 
-  // The toast lives in a global store. Release it if its owner goes away
-  // during an outage, before it can replace the persistent notice on recovery.
   useEffect(() => {
     return () => {
-      if (wasOffline.current) {
-        wasOffline.current = false;
-        toast.dismiss(TOAST_ID);
-      }
+      if (outage.current && !outage.current.dismissed) toast.dismiss(TOAST_ID);
+      outage.current = null;
     };
   }, []);
 
@@ -71,23 +67,29 @@ export function useConnectionStatusToasts(
     if (isOnline === null) return undefined;
 
     if (!isOnline) {
-      wasOffline.current = true;
-      // Persistent: an outage ends when the network says so, not on a timer.
-      toast.error(offlineMessage, { id: TOAST_ID, duration: Infinity, dismissible: false });
+      outage.current ??= { dismissed: false };
+      const current = outage.current;
+      if (current.dismissed) return undefined;
+      const notice = {
+        id: TOAST_ID,
+        duration: Infinity,
+        dismissible: true,
+        closeButton: true,
+        onDismiss: () => {
+          current.dismissed = true;
+        },
+      };
+      toast.error(offlineMessage, notice);
       const escalate = setTimeout(() => {
-        toast.warning(reconnectingMessage, {
-          id: TOAST_ID,
-          duration: Infinity,
-          dismissible: false,
-        });
+        if (!current.dismissed) toast.warning(reconnectingMessage, notice);
       }, reconnectingDelayMs);
       return () => clearTimeout(escalate);
     }
 
-    if (wasOffline.current) {
-      wasOffline.current = false;
+    if (outage.current && !outage.current.dismissed) {
       toast.success(restoredMessage, { id: TOAST_ID, duration: restoredDurationMs });
     }
+    outage.current = null;
     return undefined;
   }, [
     isOnline,
