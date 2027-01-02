@@ -23,6 +23,7 @@ import {
   StyleSheet,
   Platform,
   useWindowDimensions,
+  type LayoutRectangle,
   type ViewStyle,
   type StyleProp,
 } from 'react-native';
@@ -35,6 +36,8 @@ import {
 } from '../motion/gestures';
 import {
   animateMotionValue,
+  getMotionValue,
+  setMotionValue,
   useDerivedMotionValue,
   useMotionStyle,
   useMotionValueOf,
@@ -63,6 +66,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EDGE_GAP, windowEdgeGap } from '../layout/edge';
 import { Backdrop, BACKDROP_DIM_OPACITY } from '../overlay';
+import { SheetOriginFrame, useSheetOrigin } from './SheetOrigin';
 import { backdropFade } from './backdrop-fade';
 import { ModalKeyboard } from '../overlay/ModalKeyboard';
 import { useTheme } from '../theme/use-theme';
@@ -123,6 +127,7 @@ export const BottomSheetBase = forwardRef(
       backdropComponent,
       backdrop,
       transition,
+      origin,
       style,
       enableHandlePanningGesture = true,
       onDismissAttempt,
@@ -204,6 +209,17 @@ export const BottomSheetBase = forwardRef(
     // in the same frame, on the web too (`useMotionValueOf`).
     const offset = useMotionValueOf(translateY);
     const opacity = useSharedValue(0);
+    const source = useSheetOrigin(
+      origin,
+      rendered,
+      visible,
+      motion.reducedMotion,
+      screenWidth,
+      screenHeight,
+    );
+    const originReady = source !== undefined;
+    const matched = !!source;
+    const panel = useSharedValue<LayoutRectangle | null>(null);
     const scrollOffsetY = useSharedValue(0);
     const isScrollAtTop = useSharedValue(true);
     // Live keyboard height. Written by the native shell's keyboard tracker via
@@ -254,10 +270,14 @@ export const BottomSheetBase = forwardRef(
         if (closeGenerationRef.current !== generation) return;
         if (hasClosedRef.current) return;
         hasClosedRef.current = true;
+        // A fold ends at zero displacement. Park the dismissed sheet below
+        // the window as usual, ready for an unrelated, unanchored opening.
+        setMotionValue(offset, screenHeightSV.value);
+        panel.value = null;
         safeClose();
         setRendered(false);
       },
-      [safeClose],
+      [safeClose, offset, screenHeightSV, panel],
     );
 
     useEffect(() => {
@@ -272,11 +292,19 @@ export const BottomSheetBase = forwardRef(
         // it eventually fires, because its captured generation is stale.
         closeGenerationRef.current += 1;
         closeGeneration.value = closeGenerationRef.current;
+        // The motion starts after a requested origin has been measured. A
+        // missing/offscreen control falls back to the normal presentation.
+        if (!originReady) return;
         opacity.value = withTiming(
           1,
           timed ? timedConfig : { ...MOTION_RECIPES.present, duration: motion.duration ?? 250 },
         );
-        animateMotionValue(offset, 0, timed ? timedMotion : SHEET_SPRING, motion.reducedMotion);
+        animateMotionValue(
+          offset,
+          0,
+          timed ? timedMotion : SHEET_SPRING,
+          matched || motion.reducedMotion,
+        );
       } else if (rendered) {
         // Capture the generation for THIS close cycle so the animation
         // callback (running on the UI thread, scheduled back to JS) and
@@ -291,12 +319,16 @@ export const BottomSheetBase = forwardRef(
             }
           },
         );
-        animateMotionValue(
-          offset,
-          screenHeight,
-          timed ? timedMotion : SHEET_LEAVE_SPRING,
-          motion.reducedMotion,
-        );
+        // A programmatic close folds back into the source. A gesture
+        // already holds the sheet at a displacement, so finish its slide.
+        if (!matched || getMotionValue(offset) > 0) {
+          animateMotionValue(
+            offset,
+            screenHeight,
+            timed ? timedMotion : SHEET_LEAVE_SPRING,
+            motion.reducedMotion,
+          );
+        }
 
         // Fallback timer to ensure close completes (especially on web
         // where reanimated callbacks occasionally drop on tab blur).
@@ -314,6 +346,8 @@ export const BottomSheetBase = forwardRef(
     }, [
       visible,
       rendered,
+      matched,
+      originReady,
       finishClose,
       screenHeight,
       closeGeneration,
@@ -836,6 +870,119 @@ export const BottomSheetBase = forwardRef(
       </View>
     );
 
+    const sheetPanel = (
+      <GestureDetector gesture={bodyDrag}>
+        <Animated.View
+          collapsable={false}
+          ref={attachSheet}
+          // The semantic modal and keyboard boundary must include
+          // the sticky header as well as the scrolling body.
+          role={Platform.OS === 'web' ? 'dialog' : undefined}
+          aria-modal={Platform.OS === 'web' ? true : undefined}
+          aria-label={Platform.OS === 'web' ? accessibilityLabel : undefined}
+          aria-labelledby={Platform.OS === 'web' ? labelledBy : undefined}
+          aria-describedby={Platform.OS === 'web' ? describedBy : undefined}
+          tabIndex={Platform.OS === 'web' ? -1 : undefined}
+          onLayout={(event) => {
+            sheetHeightSV.value = event.nativeEvent.layout.height;
+            if (origin) panel.value = event.nativeEvent.layout;
+            onLayout?.(event);
+          }}
+          style={[
+            dynamicStyles.sheet,
+            // `--bloom-surface` on the element that carries the
+            // fill — web CSS under the sheet reads the sheet's
+            // colour, not the colour of whatever it opened over.
+            surfaceFillVars(surfaceFill),
+            ...(sheetSideInset === sheetEdgeGap(detached)
+              ? []
+              : [{ left: sheetSideInset, right: sheetSideInset }]),
+            sheetMarginStyle,
+            sheetMotion.style,
+            sheetHeightStyle,
+            style,
+            {
+              backgroundColor: backgroundComponent
+                ? surfaceFill
+                : surfaceMaterial === 'flat'
+                  ? paintFill
+                  : 'transparent',
+            },
+          ]}
+        >
+          {backgroundComponent ? (
+            backgroundComponent({ style: styles.background })
+          ) : surfaceMaterial === 'flat' ? null : (
+            <View
+              style={[
+                [StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }],
+                pointerEventsStyles.none,
+              ]}
+            >
+              <View
+                style={[
+                  [
+                    StyleSheet.absoluteFill,
+                    {
+                      bottom: detached
+                        ? 0
+                        : -(typeof surfaceRadius === 'number' ? surfaceRadius : 24),
+                    },
+                  ],
+                  pointerEventsStyles.none,
+                ]}
+              >
+                <SurfacePaint
+                  floating
+                  rim={!hasOverlayBorder(flatSurfaceStyle)}
+                  fill={paintFill}
+                  shape={{ curve: SURFACE_SHAPES.panel.curve }}
+                  radius={surfaceRadius}
+                />
+              </View>
+            </View>
+          )}
+
+          <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
+            {handleSlot}
+
+            {bodyContent}
+            {footer != null && (
+              <Animated.View
+                testID="bloom-sheet-footer"
+                ref={footerMotion.ref}
+                pointerEvents="box-none"
+                onLayout={(event) => {
+                  const height = event.nativeEvent.layout.height;
+                  footerHeight.value = height;
+                  setFooterInset(height);
+                }}
+                style={[
+                  { flexShrink: 0 },
+                  overlayFooter && { position: 'absolute', left: 0, right: 0, bottom: 0 },
+                  footerMotion.style,
+                ]}
+              >
+                {footer}
+              </Animated.View>
+            )}
+
+            {/* Sticky nav-header overlay (Dialog nav-header mode): floats
+                            above the scroll body, clipped to the sheet's rounded top. */}
+            {headerOverlay != null && (
+              <View
+                testID="bloom-sheet-header-clip"
+                pointerEvents="box-none"
+                style={[StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }]}
+              >
+                {headerOverlay}
+              </View>
+            )}
+          </SurfaceLevelProvider>
+        </Animated.View>
+      </GestureDetector>
+    );
+
     return (
       <Shell visible={rendered} onRequestClose={handleBackRequest} keyboardHeight={keyboardHeight}>
         {/* Web keyboard and focus: in on open, back on close, Tab kept in
@@ -879,115 +1026,23 @@ export const BottomSheetBase = forwardRef(
             />
           )}
 
-          <GestureDetector gesture={bodyDrag}>
-            <Animated.View
-              collapsable={false}
-              ref={attachSheet}
-              // The semantic modal and keyboard boundary must include
-              // the sticky header as well as the scrolling body.
-              role={Platform.OS === 'web' ? 'dialog' : undefined}
-              aria-modal={Platform.OS === 'web' ? true : undefined}
-              aria-label={Platform.OS === 'web' ? accessibilityLabel : undefined}
-              aria-labelledby={Platform.OS === 'web' ? labelledBy : undefined}
-              aria-describedby={Platform.OS === 'web' ? describedBy : undefined}
-              tabIndex={Platform.OS === 'web' ? -1 : undefined}
-              onLayout={(event) => {
-                sheetHeightSV.value = event.nativeEvent.layout.height;
-                onLayout?.(event);
-              }}
-              style={[
-                dynamicStyles.sheet,
-                // `--bloom-surface` on the element that carries the
-                // fill — web CSS under the sheet reads the sheet's
-                // colour, not the colour of whatever it opened over.
-                surfaceFillVars(surfaceFill),
-                ...(sheetSideInset === sheetEdgeGap(detached)
-                  ? []
-                  : [{ left: sheetSideInset, right: sheetSideInset }]),
-                sheetMarginStyle,
-                sheetMotion.style,
-                sheetHeightStyle,
-                style,
-                {
-                  backgroundColor: backgroundComponent
-                    ? surfaceFill
-                    : surfaceMaterial === 'flat'
-                      ? paintFill
-                      : 'transparent',
-                },
-              ]}
+          {origin ? (
+            <SheetOriginFrame
+              source={source}
+              windowWidth={screenWidth}
+              windowHeight={screenHeight}
+              detached={detached}
+              radius={typeof surfaceRadius === 'number' ? surfaceRadius : 24}
+              panel={panel}
+              keyboard={keyboardHeight}
+              offset={translateY}
+              progress={opacity}
             >
-              {backgroundComponent ? (
-                backgroundComponent({ style: styles.background })
-              ) : surfaceMaterial === 'flat' ? null : (
-                <View
-                  style={[
-                    [StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }],
-                    pointerEventsStyles.none,
-                  ]}
-                >
-                  <View
-                    style={[
-                      [
-                        StyleSheet.absoluteFill,
-                        {
-                          bottom: detached
-                            ? 0
-                            : -(typeof surfaceRadius === 'number' ? surfaceRadius : 24),
-                        },
-                      ],
-                      pointerEventsStyles.none,
-                    ]}
-                  >
-                    <SurfacePaint
-                      floating
-                      rim={!hasOverlayBorder(flatSurfaceStyle)}
-                      fill={paintFill}
-                      shape={{ curve: SURFACE_SHAPES.panel.curve }}
-                      radius={surfaceRadius}
-                    />
-                  </View>
-                </View>
-              )}
-
-              <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
-                {handleSlot}
-
-                {bodyContent}
-                {footer != null && (
-                  <Animated.View
-                    testID="bloom-sheet-footer"
-                    ref={footerMotion.ref}
-                    pointerEvents="box-none"
-                    onLayout={(event) => {
-                      const height = event.nativeEvent.layout.height;
-                      footerHeight.value = height;
-                      setFooterInset(height);
-                    }}
-                    style={[
-                      { flexShrink: 0 },
-                      overlayFooter && { position: 'absolute', left: 0, right: 0, bottom: 0 },
-                      footerMotion.style,
-                    ]}
-                  >
-                    {footer}
-                  </Animated.View>
-                )}
-
-                {/* Sticky nav-header overlay (Dialog nav-header mode): floats
-                            above the scroll body, clipped to the sheet's rounded top. */}
-                {headerOverlay != null && (
-                  <View
-                    testID="bloom-sheet-header-clip"
-                    pointerEvents="box-none"
-                    style={[StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }]}
-                  >
-                    {headerOverlay}
-                  </View>
-                )}
-              </SurfaceLevelProvider>
-            </Animated.View>
-          </GestureDetector>
+              {sheetPanel}
+            </SheetOriginFrame>
+          ) : (
+            sheetPanel
+          )}
         </View>
       </Shell>
     );

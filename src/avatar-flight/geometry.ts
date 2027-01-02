@@ -1,36 +1,6 @@
-import type { ComponentRef } from 'react';
-import type { View } from 'react-native';
-
 import type { AvatarRect } from './types';
 
-/** A measurement is only trusted when it is finite and has a size: an unmounted node reports zeros. */
-export function measureAvatar(
-  node: ComponentRef<typeof View> | undefined,
-): Promise<AvatarRect | null> {
-  return new Promise((resolve) => {
-    if (!node?.measureInWindow) {
-      resolve(null);
-      return;
-    }
-    let settled = false;
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(null);
-      }
-    }, 120);
-    node.measureInWindow((x, y, width, height) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      resolve(
-        [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0
-          ? { x, y, width, height }
-          : null,
-      );
-    });
-  });
-}
+export { measureWindow as measureAvatar } from '../layout/measure-window';
 
 /** The box and size at `progress` (0…1) of a flight; `arc` bows it above the straight line. */
 export function avatarFlightPoint(

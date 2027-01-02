@@ -1482,6 +1482,7 @@
       "src/overlay/OverlayInertBoundary.tsx#OverlayInertBoundary",
       "src/page-footer/PageFooter.tsx#PageFooter",
       "src/page-footer/PageFooterProvider.tsx#PageFooterProvider",
+      "src/page-header/AssistantButton.tsx#AssistantButton",
       "src/page-header/EdgeScrim.tsx#EdgeScrim",
       "src/page-header/HeaderActions.tsx#HeaderActions",
       "src/page-header/PageHeaderTitleInput.tsx#PageHeaderTitleInput",

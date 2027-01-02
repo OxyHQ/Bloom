@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { afterLayout } from '../layout/measure-window';
 import { avatarJoinFlights } from './join';
 import type { AvatarJoinArrival, AvatarJoinRoute } from './types';
 import type { AvatarFlights } from './use-avatar-flights';
@@ -14,26 +15,6 @@ export interface UseAvatarJoinOptions<T extends { id: string }> extends AvatarJo
   flights: AvatarFlights | null;
   /** A new value is a new group: nobody has joined it. */
   resetKey?: string | number;
-}
-
-/** Two frames: the source that carries the avatar mounts, then lays out, before it is measured. */
-function afterLayout(run: () => void): () => void {
-  const raf =
-    typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame
-      : (callback: () => void) => setTimeout(callback, 16) as unknown as number;
-  const cancelRaf =
-    typeof cancelAnimationFrame === 'function'
-      ? cancelAnimationFrame
-      : (id: number) => clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
-  let second: number | undefined;
-  const first = raf(() => {
-    second = raf(run);
-  });
-  return () => {
-    cancelRaf(first);
-    if (second !== undefined) cancelRaf(second);
-  };
 }
 
 /**
