@@ -215,15 +215,19 @@ describe('PriceChart', () => {
       now.mockReturnValue(96);
       act(() => frames[0]?.(96));
       const groups = view.UNSAFE_getAllByType(G);
-      const remaining = groups[1]?.props.translateX;
+      const remaining = groups[1]?.props.transform?.[4];
       expect(remaining).toBeGreaterThan(0);
       expect(remaining).toBeLessThan(300);
-      expect(groups[0]?.props.translateX).toBe(-remaining);
+      expect(groups[0]?.props.transform).toEqual([1, 0, 0, 1, -remaining, 0]);
+      expect(groups[1]?.props.transform).toEqual([1, 0, 0, 1, remaining, 0]);
+      for (const group of groups) expect(group.props).not.toHaveProperty('translateX');
       expect(view.UNSAFE_getByType(Rect).props.width).toBe(300);
       now.mockReturnValue(650);
       act(() => frames[1]?.(650));
       expect(view.UNSAFE_queryByType(ClipPath)).toBeNull();
-      expect(view.UNSAFE_getAllByType(G)[0]?.props.clipPath).toBeUndefined();
+      const settled = view.UNSAFE_getAllByType(G);
+      expect(settled[0]?.props.clipPath).toBeUndefined();
+      for (const group of settled) expect(group.props.transform).toBeUndefined();
       const before = view.getByTestId('p-plot-dot', drawn).props.cy;
       const points = [
         { label: 'a', value: 3 },

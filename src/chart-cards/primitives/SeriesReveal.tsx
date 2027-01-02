@@ -19,6 +19,8 @@ export function SeriesReveal({ width, height, visibleWidth, children }: SeriesRe
   const id = useSvgIdPrefix('bloom-series');
   const hidden = Math.max(0, width - Math.max(0, visibleWidth));
   const moving = hidden > 0;
+  // SVG accepts a translation matrix on both platforms. The translateX
+  // shorthand also leaks onto the DOM as an unsupported attribute.
   return (
     <>
       {moving ? (
@@ -28,8 +30,11 @@ export function SeriesReveal({ width, height, visibleWidth, children }: SeriesRe
           </ClipPath>
         </Defs>
       ) : null}
-      <G clipPath={moving ? `url(#${id})` : undefined} translateX={-hidden}>
-        <G translateX={hidden}>{children}</G>
+      <G
+        clipPath={moving ? `url(#${id})` : undefined}
+        transform={moving ? [1, 0, 0, 1, -hidden, 0] : undefined}
+      >
+        <G transform={moving ? [1, 0, 0, 1, hidden, 0] : undefined}>{children}</G>
       </G>
     </>
   );
