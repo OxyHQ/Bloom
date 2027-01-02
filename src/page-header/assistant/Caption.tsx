@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -8,6 +8,8 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { ScrollEdgeMask } from '../../layout/ScrollEdgeMask';
+import { InertEdgeViewport } from '../../layout/ScrollViewport';
 import { IS_WEB } from '../../styles/platform';
 import { Text } from '../../typography/Typography';
 import { FADE, FOCUS } from './motion';
@@ -39,7 +41,7 @@ export function Caption({
   reveal,
   leaving,
 }: CaptionProps) {
-  const { from, travel } = route;
+  const { from, travel, edgeWidth } = route;
   const focus = useSharedValue(reveal ? 0 : 1);
   const position = useSharedValue(from);
   const opacity = useSharedValue(1);
@@ -76,6 +78,35 @@ export function Caption({
   );
   const line = { width: natural + 2, color };
   const props = { numberOfLines: 1, variant, maxFontSizeMultiplier: maxScale };
+  const lineLayer = (
+    <AnimatedView style={[{ width: natural + 2, height, justifyContent: 'center' }, layer]}>
+      {reveal && (
+        <AnimatedView style={[styles.layer, soft]}>
+          <Text {...props} style={[line, styles.soft, { textShadowColor: color }]}>
+            {text}
+          </Text>
+        </AnimatedView>
+      )}
+      <AnimatedView
+        style={[{ overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }, clip]}
+      >
+        <Text {...props} style={line}>
+          {text}
+        </Text>
+      </AnimatedView>
+    </AnimatedView>
+  );
+  let content = lineLayer;
+  if (edgeWidth) {
+    content =
+      Platform.OS === 'android' ? (
+        <InertEdgeViewport width={edgeWidth}>{lineLayer}</InertEdgeViewport>
+      ) : (
+        <ScrollEdgeMask start end edgeWidth={edgeWidth} style={styles.clip}>
+          {lineLayer}
+        </ScrollEdgeMask>
+      );
+  }
   return (
     <View
       aria-hidden
@@ -83,22 +114,7 @@ export function Caption({
       importantForAccessibility="no-hide-descendants"
       style={styles.clip}
     >
-      <AnimatedView style={[{ width: natural + 2, height, justifyContent: 'center' }, layer]}>
-        {reveal && (
-          <AnimatedView style={[styles.layer, soft]}>
-            <Text {...props} style={[line, styles.soft, { textShadowColor: color }]}>
-              {text}
-            </Text>
-          </AnimatedView>
-        )}
-        <AnimatedView
-          style={[{ overflow: 'hidden', alignItems: rtl ? 'flex-end' : 'flex-start' }, clip]}
-        >
-          <Text {...props} style={line}>
-            {text}
-          </Text>
-        </AnimatedView>
-      </AnimatedView>
+      {content}
     </View>
   );
 }

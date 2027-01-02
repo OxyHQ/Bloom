@@ -1,5 +1,5 @@
 import { memo, useEffect, useId } from 'react';
-import { View } from 'react-native';
+import { PixelRatio, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -28,6 +28,7 @@ import {
   REST,
   SPECTRUM,
   rotorMatrix,
+  spectrumMask,
   type SpectrumProps,
 } from './motion';
 
@@ -47,10 +48,8 @@ const sectors = SPECTRUM.slice(1).map((end, index) => {
 export const Spectrum = memo(function Spectrum({ width, height, dark, animate }: SpectrumProps) {
   const name = `assistant${useId().replace(/[^a-z0-9]/gi, '')}`;
   const phase = useSharedValue(REST);
-  const center = width / 2 + OUTSET * height;
-  const r = RADIUS * height;
-  const diameter = 2 * r;
-  const span = width - height;
+  const { box, inset, cap, rail } = spectrumMask(width, height, PixelRatio.get());
+  const diameter = 2 * RADIUS * height;
   useEffect(() => {
     phase.value = REST;
     if (animate) phase.value = withTiming(REST + 1, { duration: ORBIT, easing: Easing.linear });
@@ -64,14 +63,18 @@ export const Spectrum = memo(function Spectrum({ width, height, dark, animate }:
   return (
     <View
       aria-hidden
-      style={[{ position: 'absolute', inset: -OUTSET * height }, pointerEventsStyle('none')]}
+      style={[
+        {
+          position: 'absolute',
+          left: inset,
+          right: inset,
+          top: -OUTSET * height,
+          bottom: -OUTSET * height,
+        },
+        pointerEventsStyle('none'),
+      ]}
     >
-      <Svg
-        width="100%"
-        height="100%"
-        viewBox={`0 0 ${2 * center} ${diameter}`}
-        preserveAspectRatio="none"
-      >
+      <Svg width="100%" height="100%" viewBox={`0 0 ${box} ${diameter}`} preserveAspectRatio="none">
         <Defs>
           {[1, 0].map((side) => (
             <RadialGradient key={side} id={name + side} cx={side} cy={0.5} rx={1} ry={0.5}>
@@ -89,14 +92,14 @@ export const Spectrum = memo(function Spectrum({ width, height, dark, animate }:
             id={name}
             x={0}
             y={0}
-            width={2 * center}
+            width={box}
             height={diameter}
             maskUnits="userSpaceOnUse"
             maskType="alpha"
           >
-            <Rect width={r} height={diameter} fill={`url(#${name}1)`} />
-            {span > 0 && <Rect x={r} width={span} height={diameter} fill={`url(#${name}rail)`} />}
-            <Rect x={r + span} width={r} height={diameter} fill={`url(#${name}0)`} />
+            <Rect width={cap} height={diameter} fill={`url(#${name}1)`} />
+            {rail > 0 && <Rect x={cap} width={rail} height={diameter} fill={`url(#${name}rail)`} />}
+            <Rect x={cap + rail} width={cap} height={diameter} fill={`url(#${name}0)`} />
           </Mask>
           {sectors.map(({ start, end, x1, y1, x2, y2 }, index) => (
             <LinearGradient
