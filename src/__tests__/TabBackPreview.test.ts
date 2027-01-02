@@ -1,4 +1,5 @@
-import { tabBackPreview, type BackPreviewState } from '../tab-pager/expo-router/back-preview';
+import type { BackPreviewState } from '../panel-routing/expo-router/predictive-navigation';
+import { tabBackPreview } from '../tab-pager/expo-router/back-preview';
 
 const routes = ['home', 'camera', 'search', 'profile'].map((name) => ({ key: `${name}-1`, name }));
 const entry = (name: string) => ({ type: 'route', key: `${name}-1` });

@@ -19,9 +19,9 @@ import { stateLeavingTab } from './leave-tab';
 import { TabPager, type TabPagerHandle } from './TabPager';
 import { TabPagesHost } from './TabPagesHost';
 import { tabBackPreview } from './back-preview';
-import { supportsPredictiveNavigation } from './predictive-navigation';
+import { supportsPredictiveNavigation } from '../../panel-routing/expo-router/predictive-navigation';
 import { loadPagerView } from './pager-view-module';
-import { isPredictiveBackAvailable } from './PredictiveBackHost';
+import { isPredictiveBackAvailable } from '../../panel-routing/expo-router/PredictiveBackHost';
 
 const isBackBlocked = () => hasBackOwner() || hasActiveOverlays();
 function subscribeBackBlocked(notify: () => void) {

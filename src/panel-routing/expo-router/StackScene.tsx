@@ -5,6 +5,7 @@ import { ScreenActivity } from '../../screen/ScreenActivity';
 import { ScreenEnteredContext } from '../../screen/use-screen-entered';
 import { useSurfaceFill } from '../../styles/surface-levels';
 import { useIsFocused } from './PanelRouterAdapter';
+import { usePredictiveBackRuntime } from './use-predictive-back-runtime';
 
 /** The slice of a stack screen's navigation a scene listens to. */
 interface SceneNavigation {
@@ -48,6 +49,7 @@ export interface StackSceneProps {
  * its frames.
  */
 export function StackScene({ children, navigation, routeKey }: StackSceneProps) {
+  usePredictiveBackRuntime(navigation);
   const fill = useSurfaceFill();
   const focused = useIsFocused();
   return (
