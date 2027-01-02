@@ -14,6 +14,22 @@
       "src/property-insights/EnergyBadge.tsx#EnergyBadge"
     ]
   },
+  "suggestion-deck-layout": {
+    "status": "independent-scale",
+    "reason": "The deck aligns each card to its measured content and opening distance. Custom headings, covers, actions and footers keep their own sizing contracts.",
+    "evidence": [
+      "src/suggestion-stack/SuggestionStack.tsx",
+      "src/suggestion-stack/SuggestionStack.web.tsx",
+      "src/suggestion-stack/motion.ts",
+      "src/suggestion-stack/use-stack-scroll.web.ts",
+      "src/suggestion-stack/types.ts",
+      "src/__tests__/SuggestionStack.test.tsx",
+      "src/__tests__/SuggestionStack.web.test.tsx",
+      "docs/suggestion-stack.mdx"
+    ],
+    "verification": "Native render tests and DOM events cover opening, scroll ownership, card actions and accessibility. Chrome exercises a screen with composer and an independent viewport.",
+    "parts": ["src/suggestion-stack/SuggestionStack.tsx#SuggestionStack"]
+  },
   "get-the-app-qr": {
     "status": "independent-scale",
     "reason": "The download corner chooses its card, code and inset from the window width. The QR grid needs a predictable scan area, and the corner reserves its precise height independently of surrounding control sizes. Native renders nothing.",
