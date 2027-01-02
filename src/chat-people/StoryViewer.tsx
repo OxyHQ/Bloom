@@ -22,7 +22,7 @@ import { TextFieldInput } from '../text-field';
 import { useMessages } from '../locale/messages';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import { StorySwipeTarget } from './story-gestures';
+import { StorySwipeTarget, useStoryGestures } from './story-gestures';
 import { StoryProgressBars } from './StoryProgressBars';
 import { STORY_DURATION_MS, resolveChatPeoplePaint } from './shared';
 import type { StoryViewerProps } from './types';
@@ -156,28 +156,10 @@ function StoryViewerComponent({
   const current = stories[index];
   const storyDuration = current?.duration ?? duration;
 
-  const [holding, setHolding] = useState(false);
+  const { holding, gesture, hold } = useStoryGestures(paused, onPauseChange);
   const [top, setTop] = useState(0);
   const [bottom, setBottom] = useState(0);
   const insets = useMemo(() => ({ top, bottom }), [top, bottom]);
-  // Pressable consumes the tap on a completed long press. A manual pause must
-  // survive a second hold, so only release a pause started by this gesture.
-  const hold = onPauseChange
-    ? {
-        delayLongPress: 200,
-        onLongPress: () => {
-          if (paused) return;
-          setHolding(true);
-          onPauseChange(true);
-        },
-        onPressOut: () => {
-          if (!holding) return;
-          setHolding(false);
-          onPauseChange(false);
-        },
-      }
-    : undefined;
-
   const actions: HeaderAction[] = [];
   const actionId = (id: string) => (testID ? `${testID}-${id}` : undefined);
   if (onPauseChange)
@@ -256,8 +238,10 @@ function StoryViewerComponent({
 
         {/* Tap zones sit UNDER the chrome, so a press on the close button is not
           also a press on "next". */}
-        <StorySwipeTarget>
-          <View collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        <StorySwipeTarget gesture={gesture}>
+          {/* Android needs the detector's own view to hit-test even when the
+              transparent tap areas have no background for native hit testing. */}
+          <View collapsable={false} style={StyleSheet.absoluteFill}>
             <View style={{ flex: 1, flexDirection: 'row' }} pointerEvents="box-none">
               <Pressable
                 {...hold}

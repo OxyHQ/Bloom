@@ -9,7 +9,7 @@ import {
 } from 'react-native-reanimated';
 
 import { useStableCallback } from '../motion/gestures';
-import { storyRelease, type StoryDirection } from './story-stage';
+import { STORY_SLOP, storyRelease, type StoryDirection } from './story-stage';
 
 interface TurnOptions {
   groupId: string;
@@ -108,7 +108,7 @@ export function useStoryTurn({
       axis.value = Math.abs(dx) > Math.abs(dy) ? HORIZONTAL : VERTICAL;
     }
     const pan = Gesture.Pan()
-      .minDistance(9)
+      .minDistance(STORY_SLOP)
       .maxPointers(1)
       .onStart((event) => {
         'worklet';

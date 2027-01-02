@@ -1,6 +1,9 @@
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { BREAKPOINTS } from '../styles/breakpoints';
 
+/** Motion threshold shared by the hold and pan on a story. */
+export const STORY_SLOP = 9;
+
 export type StoryDirection = -1 | 1;
 export interface StoryFrame {
   x: number;
