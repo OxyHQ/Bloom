@@ -91,8 +91,15 @@ export function StickySection({ children, offset, style, onLayout, ...props }: S
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
     if (section.current) observer?.observe(section.current as unknown as HTMLElement);
-    // Ancestor size changes cover delayed hero images/fonts without a scroll listener.
-    for (let element = anchor?.parentElement; element; element = element.parentElement)
+    // Keep measuring delayed images and fonts in the content tree. Window
+    // resize already covers the viewport. Observing its root again mid-layout
+    // leaves an undelivered ResizeObserver notification in WebKit.
+    const root = anchor?.ownerDocument.documentElement;
+    for (
+      let element = anchor?.parentElement;
+      element && element !== root;
+      element = element.parentElement
+    )
       observer?.observe(element);
     window.addEventListener('resize', measure);
     return () => {
