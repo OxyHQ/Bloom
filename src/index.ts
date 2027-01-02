@@ -543,6 +543,7 @@ export {
   formatUnreadCount,
   MessageStatus,
   PresenceDot,
+  StoryCollection,
   StoryRing,
   TypingDots,
   UnreadBadge,
@@ -555,6 +556,7 @@ export type {
   PresenceDotProps,
   PresenceDotSize,
   PresenceStatus,
+  StoryCollectionProps,
   StoryRingProps,
   StoryRingState,
   TypingDotsProps,
@@ -602,6 +604,7 @@ export {
   NewGroupForm,
   SelectedChipsRow,
   StoryProgressBars,
+  StoryPresentation,
   StoryViewer,
   CONTACT_ALPHABET,
   contactSectionIndex,
@@ -617,6 +620,7 @@ export type {
   SelectedChipsRowProps,
   StoryItem,
   StoryProgressBarsProps,
+  StoryPresentationProps,
   StoryViewerProps,
 } from './chat-people';
 export {

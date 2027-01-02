@@ -147,6 +147,8 @@ export interface TypingDotsProps {
 export type StoryRingState = 'unseen' | 'closeFriends' | 'seen' | 'none';
 
 export interface StoryRingProps {
+  /** Stable group key shared with a local StoryCollection. */
+  storyId?: string;
   /** Default `unseen`. */
   state?: StoryRingState;
   /** The diameter of the avatar it wraps. The footprint is bigger — see the doc. */

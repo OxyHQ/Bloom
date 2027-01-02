@@ -184,6 +184,7 @@ function StoriesRowComponent({
             <View style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
               <View>
                 <StoryRing
+                  storyId={own.id}
                   state={own.state ?? 'none'}
                   {...ringLayout(own.state)}
                   onPress={!hasStory && canAdd ? (onOwnAddPress ?? onOwnPress) : onOwnPress}
@@ -240,6 +241,7 @@ function StoriesRowComponent({
           {ordered.map((story) => (
             <View key={story.id} style={{ alignItems: 'center', gap: NAME_GAP, width: footprint }}>
               <StoryRing
+                storyId={story.id}
                 state={story.state ?? 'unseen'}
                 {...ringLayout(story.state)}
                 onPress={onStoryPress ? () => onStoryPress(story.id) : undefined}

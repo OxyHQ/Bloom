@@ -65,6 +65,11 @@ reader so the tab does not announce it twice.
 
 ## `StoriesRow`
 
+The row registers each entry's `id` with the nearest
+[StoryCollection](./chat-indicators#storycollection). Include `own.id` if the
+current user has a reel. Keep live room and creation actions independent of the
+story selection.
+
 The row places the reader first, followed by any `rooms` and then the story
 groups. Set `roomLabel` and `onRoomPress` to give each live room a spoken name
 and a destination. The `loading` state occupies the same row as the stories.

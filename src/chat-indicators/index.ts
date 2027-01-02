@@ -3,6 +3,7 @@ export { AvatarPresence } from './AvatarPresence';
 export { MessageStatus } from './MessageStatus';
 export { UnreadBadge } from './UnreadBadge';
 export { TypingDots } from './TypingDots';
+export { StoryCollection, type StoryCollectionProps } from './StoryCollection';
 export { StoryRing } from './StoryRing';
 export {
   formatUnreadCount,
