@@ -8,6 +8,8 @@ function mount(element: ReactElement) {
 import { fireEvent, render, act } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
 import { VideoControls, type VideoControlsProps } from '../video-controls';
+import { BloomImage } from '../image';
+import * as pointer from '../styles/pointer';
 import {
   barSegments,
   placeChapters,
@@ -106,12 +108,88 @@ it('exposes actions and assistive seeking only while the decoder supports them',
   expect(base.onSeek).toHaveBeenCalledTimes(1);
 });
 
+function touchPlayer(changes: Partial<VideoControlsProps> = {}) {
+  const player = (props: Partial<VideoControlsProps>) => (
+    <VideoControls {...base} testID="player" {...props} />
+  );
+  const ui = mount(player(changes));
+  fireEvent(ui.getByTestId('player'), 'layout', {
+    nativeEvent: { layout: { width: 360, height: 240 } },
+  });
+  const tap = (x: number, timeStamp = Date.now()) =>
+    fireEvent.press(ui.getByTestId('player-picture'), { nativeEvent: { locationX: x }, timeStamp });
+  return { ui, tap, update: (props: Partial<VideoControlsProps>) => ui.rerender(player(props)) };
+}
+
+it.each([
+  { touch: false, width: 236 },
+  { touch: true, width: 282 },
+])('reserves the hour digits before showing a clock at width $width', ({ touch, width }) => {
+  jest.spyOn(pointer, 'useTouchInput').mockReturnValue(touch);
+  const { ui, update } = touchPlayer({ onFullscreenChange: jest.fn() });
+  const resize = (width: number) =>
+    fireEvent(ui.getByTestId('player'), 'layout', {
+      nativeEvent: { layout: { width, height: 160 } },
+    });
+  resize(width);
+  expect(ui.getByText('0:10')).toBeTruthy();
+  update({ currentTime: 6923, duration: 7662, onFullscreenChange: jest.fn() });
+  expect(ui.queryByText('1:55:23')).toBeNull();
+  expect(ui.getByLabelText('Full screen')).toBeTruthy();
+  expect(ui.getByLabelText('Seek').props['aria-valuetext']).toContain('1:55:23');
+  resize(320);
+  expect(ui.getByText('1:55:23')).toBeTruthy();
+});
+
+it('lets a touch clear a paused frame without playing and keeps the controls up when shown again', () => {
+  const { ui, tap } = touchPlayer();
+  tap(180);
+  expect(ui.queryByLabelText('Play')).toBeNull();
+  tap(180);
+  act(() => jest.advanceTimersByTime(4000));
+  expect(ui.getByLabelText('Play')).toBeTruthy();
+  tap(20);
+  expect(ui.getByLabelText('Play')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.queryByLabelText('Play')).toBeNull();
+  expect(base.onPlayingChange).not.toHaveBeenCalled();
+  expect(base.onSeek).not.toHaveBeenCalled();
+});
+
+it('keeps quick taps on one side and rejects a late second tap even when the JS timer is delayed', () => {
+  const { tap, ui } = touchPlayer({ playing: true });
+  tap(320, 100);
+  tap(320, 460);
+  expect(base.onSeek).not.toHaveBeenCalled();
+  tap(20, 490);
+  tap(20, 610);
+  expect(jest.mocked(base.onSeek).mock.calls).toEqual([[0]]);
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.getByLabelText('Pause')).toBeTruthy();
+});
+
+it('discards an unfinished tap when handing the picture off to the dock or fullscreen', () => {
+  const dock = jest.fn();
+  const { ui, tap, update } = touchPlayer({ playing: true });
+  tap(320);
+  update({ playing: true, fullscreen: true });
+  tap(320);
+  expect(base.onSeek).not.toHaveBeenCalled();
+  update({ playing: true, onPicturePress: dock });
+  tap(320);
+  expect(dock).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(301));
+  expect(ui.getByLabelText('Pause')).toBeTruthy();
+  expect(base.onPlayingChange).not.toHaveBeenCalled();
+});
+
 it('keeps a playing toolbar available to a screen reader and presents the retry action alone on failure', async () => {
   jest.mocked(AccessibilityInfo.isScreenReaderEnabled).mockResolvedValue(true);
-  const ui = mount(<VideoControls {...base} playing />);
+  const { ui, tap } = touchPlayer({ playing: true });
   await act(async () => {
     await Promise.resolve();
   });
+  tap(180);
   act(() => jest.advanceTimersByTime(3100));
   expect(ui.getByLabelText('Pause')).toBeTruthy();
   const retry = jest.fn();
@@ -154,6 +232,87 @@ it('keeps cues and the skip action above the toolbar and clears inline header co
   expect(ui.queryByLabelText('Skip intro')).toBeNull();
   expect(ui.getByText('A longer next title')).toBeTruthy();
 });
+
+it('offers the next poster and ring only at the end and keeps the deadline through a resize', () => {
+  const next = jest.fn();
+  const suggestion = { id: '2', title: 'Finale', poster: 'https://example.invalid/cover.jpg' };
+  const props = { autoplay: true, suggestions: [suggestion], onSuggestionPress: next };
+  const { ui, update } = touchPlayer(props);
+  const resize = (width: number, height: number) =>
+    fireEvent(ui.getByTestId('player'), 'layout', { nativeEvent: { layout: { width, height } } });
+  resize(740, 440);
+  expect(ui.UNSAFE_queryByType(BloomImage)).toBeNull();
+  update({ ...props, ended: true });
+  expect(ui.UNSAFE_getByType(BloomImage).props.source).toEqual({ uri: suggestion.poster });
+  const ring = () => ui.queryByTestId('player-countdown', { includeHiddenElements: true });
+  expect(ring()?.props['aria-hidden']).toBe(true);
+  expect(ui.getByLabelText('Play now · Finale')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2900));
+  resize(320, 180);
+  expect(ui.UNSAFE_queryByType(BloomImage)).toBeNull();
+  expect(ring()).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2101));
+  expect(next.mock.calls).toEqual([[suggestion]]);
+  expect(ring()).toBeNull();
+});
+
+it('reserves space for the end actions in a short dock, bringing seek back on replay', () => {
+  const props = {
+    ended: true,
+    autoplay: true,
+    suggestions: [{ id: 'next', title: 'Finale' }],
+    onSuggestionPress: jest.fn(),
+  };
+  const { ui, update } = touchPlayer(props);
+  fireEvent(ui.getByTestId('player'), 'layout', {
+    nativeEvent: { layout: { width: 231, height: 130 } },
+  });
+  expect(ui.queryByLabelText('Seek')).toBeNull();
+  expect(ui.getByLabelText('Play now · Finale')).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Cancel'));
+  expect(ui.getByLabelText('Finale')).toBeTruthy();
+  fireEvent.press(ui.getByLabelText('Replay'));
+  expect(base.onSeek).toHaveBeenCalledWith(0);
+  update({ playing: true });
+  expect(ui.getByLabelText('Seek')).toBeTruthy();
+});
+
+it('does not auto-advance after a manual choice or while an ended event lags playback', () => {
+  const next = jest.fn();
+  const suggestion = { id: 'first', title: 'Opening' };
+  const props = { ended: true, autoplay: true, suggestions: [suggestion], onSuggestionPress: next };
+  const { ui, update } = touchPlayer({ ...props, playing: true });
+  act(() => jest.advanceTimersByTime(5100));
+  expect(next).not.toHaveBeenCalled();
+  update(props);
+  act(() => jest.advanceTimersByTime(4400));
+  fireEvent.press(ui.getByLabelText('Play now · Opening'));
+  act(() => jest.advanceTimersByTime(1000));
+  expect(next.mock.calls).toEqual([[suggestion]]);
+});
+
+it.each(['play', 'seek'])(
+  'stops autoplay at once when choosing %s before the decoder responds',
+  (choice) => {
+    const next = jest.fn();
+    const { ui } = touchPlayer({
+      ended: true,
+      currentTime: base.duration,
+      autoplay: true,
+      suggestions: [{ id: 'next', title: 'Finale' }],
+      onSuggestionPress: next,
+    });
+    act(() => jest.advanceTimersByTime(4900));
+    if (choice === 'play') fireEvent.press(ui.getByLabelText('Play'));
+    else
+      fireEvent(ui.getByLabelText('Seek'), 'accessibilityAction', {
+        nativeEvent: { actionName: 'decrement' },
+      });
+    expect(base.onSeek).toHaveBeenCalledWith(choice === 'play' ? 0 : base.duration - 10);
+    act(() => jest.advanceTimersByTime(1200));
+    expect(next).not.toHaveBeenCalled();
+  },
+);
 
 it('counts down once, supports cancellation and never advances after unmount', () => {
   const next = jest.fn();

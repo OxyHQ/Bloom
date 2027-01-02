@@ -53,6 +53,14 @@ function key(node: HTMLElement | null, key: string) {
   return event.defaultPrevented;
 }
 
+function mouse(target: HTMLElement | null, type: string, detail = 1) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail });
+  Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+  act(() => {
+    target?.dispatchEvent(event);
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
@@ -99,6 +107,108 @@ it('keeps time going left to right under RTL and keeps focusable controls off th
   key(by('Video controls'), 'k');
   expect(onPlayingChange).toHaveBeenCalledWith(false);
   expect(by('Seek')).not.toBeNull();
+});
+
+it('returns focus to the player when cancelling the countdown or choosing replay', () => {
+  const next = jest.fn();
+  mount({
+    ended: true,
+    autoplay: true,
+    suggestions: [{ id: 'next', title: 'Next' }],
+    onSuggestionPress: next,
+  });
+  for (const name of ['Cancel', 'Replay']) {
+    const action = by(name);
+    act(() => action?.focus());
+    expect(document.activeElement).toBe(action);
+    mouse(action, 'click');
+    expect(document.activeElement).toBe(by('Video controls'));
+  }
+  act(() => jest.advanceTimersByTime(6000));
+  expect(next).not.toHaveBeenCalled();
+  expect(onSeek).toHaveBeenCalledWith(0);
+  expect(onPlayingChange.mock.calls).toEqual([[true]]);
+});
+
+it('gives Space back to the picture after a pointer action but preserves keyboard and menu focus', () => {
+  mount({ testID: 'player' });
+  const group = by('Video controls');
+  const picture = host.querySelector<HTMLElement>('[data-testid="player-picture"]');
+  expect(picture?.tabIndex).toBe(-1);
+  const mute = by('Mute');
+  act(() => mute?.focus());
+  expect(key(mute, ' ')).toBe(false);
+  expect(document.activeElement).toBe(mute);
+  mouse(mute, 'pointerdown');
+  mouse(mute, 'pointerup');
+  mouse(mute, 'click');
+  expect(document.activeElement).toBe(group);
+  expect(key(document.activeElement as HTMLElement, ' ')).toBe(true);
+  expect(onPlayingChange.mock.calls).toEqual([[true]]);
+  expect(onMutedChange.mock.calls).toEqual([[true]]);
+  const settings = by('Settings');
+  act(() => settings?.focus());
+  mouse(settings, 'pointerup');
+  expect(document.activeElement).toBe(settings);
+  act(() => picture?.focus());
+  mouse(picture, 'click');
+  expect(document.activeElement).toBe(group);
+});
+
+it('shortens the idle timeout after the mouse leaves and restores the normal delay on return', () => {
+  mount({ playing: true });
+  const group = by('Video controls');
+  mouse(group, 'pointerout');
+  act(() => jest.advanceTimersByTime(601));
+  expect(by('Seek')).toBeNull();
+  mouse(group, 'pointermove');
+  act(() => jest.advanceTimersByTime(601));
+  expect(by('Seek')).toBeTruthy();
+  act(() => jest.advanceTimersByTime(2400));
+  expect(by('Seek')).toBeNull();
+  mount({ playing: false });
+  mouse(group, 'pointerout');
+  act(() => jest.advanceTimersByTime(3100));
+  expect(by('Seek')).toBeTruthy();
+});
+
+it('confirms mouse and playback shortcuts with a short decorative glyph, leaving buttons and touch alone', () => {
+  mount({ testID: 'player' });
+  const picture = host.querySelector<HTMLElement>('[data-testid="player-picture"]');
+  const cue = () => host.querySelector('[data-bloom-video-pulse]');
+  expect(cue()).toBeNull();
+  mouse(by('Play'), 'click');
+  expect(cue()).toBeNull();
+  mouse(picture, 'pointerdown');
+  mouse(picture, 'click');
+  expect(cue()?.getAttribute('data-bloom-video-pulse')).toBe('play');
+  expect(cue()?.getAttribute('aria-hidden')).toBe('true');
+  act(() => jest.advanceTimersByTime(310));
+  mount({ playing: true, testID: 'player' });
+  key(by('Video controls'), 'k');
+  act(() => jest.advanceTimersByTime(240));
+  expect(cue()?.getAttribute('data-bloom-video-pulse')).toBe('pause');
+  act(() => jest.advanceTimersByTime(211));
+  expect(cue()).toBeNull();
+  const touch = new MouseEvent('pointerdown', { bubbles: true });
+  Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+  act(() => picture?.dispatchEvent(touch));
+  mouse(picture, 'click');
+  expect(cue()).toBeNull();
+  expect(onPlayingChange.mock.calls).toEqual([[true], [true], [false]]);
+});
+
+it('announces prolonged buffering only while the spinner is visible and clears it on recovery', () => {
+  const group = () => by('Video controls');
+  mount({ playing: true, waiting: true });
+  act(() => jest.advanceTimersByTime(399));
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
+  act(() => jest.advanceTimersByTime(1));
+  expect(group()?.getAttribute('aria-busy')).toBe('true');
+  mount({ failed: true, waiting: true });
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
+  mount({ playing: true });
+  expect(group()?.getAttribute('aria-busy')).not.toBe('true');
 });
 it('switches the back-button clearance with document direction while keeping the physical seek axis', async () => {
   const dir = document.documentElement.dir;

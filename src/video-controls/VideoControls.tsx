@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
   type GestureResponderEvent,
+  type PointerEvent,
 } from 'react-native';
 import { Button } from '../button';
 import { BUTTON_GEOMETRY, floatingControlSize } from '../button/shared';
@@ -21,6 +22,7 @@ import { EdgeScrim } from '../page-header/EdgeScrim';
 import { FullscreenAnchor } from '../portal/fullscreen';
 import { clamp } from '../styles/clamp';
 import { IS_WEB } from '../styles/platform';
+import { webDataSet } from '../styles/web-data';
 import { useTouchInput } from '../styles/pointer';
 import { pointerEventsStyles } from '../styles/pointer-events';
 import { Surface } from '../surface';
@@ -51,14 +53,17 @@ import { VideoTimeline } from './VideoTimeline';
 import { VolumeControl, volumeIconFor, toggleMediaMute } from '../media-controls/VolumeControl';
 
 const HIDE_MS = 3000;
+const MOUSE_LEAVE_MS = 600;
 const DOUBLE_TAP_MS = 300;
 const LOADING_MS = 400;
 const JUMP = 10;
+type Feedback = 'play' | 'pause' | 'back' | 'forward';
 
-function useVisibleControls(held: boolean) {
+function useVisibleControls(playing: boolean, held: boolean) {
   const [reader, setReader] = useState(false);
   const [visible, setVisible] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mouseAway = useRef(false);
   const locked = held || reader;
   useEffect(() => {
     if (IS_WEB) return;
@@ -73,16 +78,31 @@ function useVisibleControls(held: boolean) {
       subscription.remove();
     };
   }, []);
-  const reveal = useCallback(() => {
+  const schedule = useCallback(() => {
     clearTimeout(timer.current);
+    // A paused frame never hides the controls automatically, but a viewer
+    // can still uncover the picture with a tap.
+    if (playing && !locked) {
+      timer.current = setTimeout(
+        () => setVisible(false),
+        mouseAway.current ? MOUSE_LEAVE_MS : HIDE_MS,
+      );
+    }
+  }, [locked, playing]);
+  const reveal = useCallback(() => {
     setVisible(true);
-    if (!locked) timer.current = setTimeout(() => setVisible(false), HIDE_MS);
-  }, [locked]);
+    schedule();
+  }, [schedule]);
   useEffect(() => {
     reveal();
     return () => clearTimeout(timer.current);
   }, [reveal]);
-  return { visible: visible || locked, reveal, hide: () => setVisible(false) };
+  function mouseInside(inside: boolean) {
+    mouseAway.current = !inside;
+    if (inside) reveal();
+    else schedule();
+  }
+  return { visible: visible || locked, reveal, hide: () => setVisible(false), mouseInside };
 }
 
 // Keep the decoder's id, since menus may change the selection or reorder renditions.
@@ -110,7 +130,6 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     playing,
     muted,
     onMutedChange,
-    ended,
     failed,
     waiting,
     labels,
@@ -119,6 +138,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     onSeek,
     onPlayingChange,
   } = props;
+  // A decoder can report that playback resumed before it clears its end event.
+  const ended = !!props.ended && !playing;
   const toggleCaptions = useCaptionToggle(props.captions);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   const { messages: m, locale } = useMessages(MEDIA_CONTROLS_MESSAGES);
@@ -149,9 +170,11 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   const [drag, setDrag] = useState<number | null>(null);
   const [sleep, setSleep] = useState<SleepTimer>('off');
   const [busy, setBusy] = useState(false);
-  const [jump, setJump] = useState(0);
-  const { visible, reveal, hide } = useVisibleControls(
-    !playing || !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const loading = !!(waiting && !failed && !ended);
+  const { visible, reveal, hide, mouseInside } = useVisibleControls(
+    playing,
+    !!(ended || failed || waiting || menu || focusing || overToolbar) || drag !== null,
   );
   const countdown = useVideoCountdown({
     ended: ended && !failed,
@@ -159,17 +182,24 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     suggestions: props.suggestions,
     onSuggestionPress: props.onSuggestionPress,
   });
-  useEffect(() => {
-    if (props.fullscreen) reveal();
-  }, [props.fullscreen, reveal]);
   const duration = Number.isFinite(props.duration) && props.duration > 0 ? props.duration : 0;
   const time = Number.isFinite(props.currentTime) ? Math.max(0, props.currentTime) : 0;
   const shown = drag ?? time;
   const compact = width < COMPACT_WIDTH;
-  const clockWidth = duration >= 3600 ? 384 : touch ? 312 : 288;
+  // Four controls, one group divider, three 6pt gaps and two 12pt margins.
+  // Shrink only the gaps in a small dock. A single h:mm:ss clock needs
+  // another 69pt with its own padding and gap.
+  const toolbarWidth = 4 * controlSize + 1 + 3 * 6 + 2 * 12;
+  const snug = width > 0 && width < toolbarWidth;
+  const hours = duration >= 3600 || shown >= 3600;
+  const elapsedWidth = hours ? toolbarWidth + 69 : touch ? 282 : 236;
+  const clockWidth = hours ? 384 : touch ? 312 : 288;
   // Count the space above the toolbar (button, timeline, gap and bottom inset).
   // A pair of 16:9 posters, two text lines and the replay action need 248pt.
-  const toolbar = controlSize + 42;
+  // Layout can round a 16:9 dock up by half a pixel. Leave the timeline
+  // out at the boundary too, so the 44pt end action never clips.
+  const endOnly = ended && drag === null && height > 0 && height <= controlSize + 42 + 44;
+  const toolbar = controlSize + (endOnly ? 12 : 42);
   const short = height - toolbar < 248;
   const sideInset = short && !props.fullscreen ? controlSize + 24 : 12;
   // A cue hugs the bottom and can run under the toolbar once it fades. Only
@@ -191,13 +221,13 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
   play.current = onPlayingChange;
 
   useEffect(() => {
-    if (!waiting) {
+    if (!loading) {
       setBusy(false);
       return;
     }
     const timer = setTimeout(() => setBusy(true), LOADING_MS);
     return () => clearTimeout(timer);
-  }, [waiting]);
+  }, [loading]);
   useEffect(() => {
     if (typeof sleep !== 'number') return;
     const timer = setTimeout(() => {
@@ -214,30 +244,49 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     [props.loop, props.onLoopChange],
   );
 
-  const pendingTap = useRef<{ dir: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(pendingTap.current?.timer);
-      clearTimeout(jumpTimer.current);
-    },
-    [],
-  );
+  const pendingTap = useRef<{
+    dir: number;
+    at: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const cancelTap = useCallback(() => {
+    clearTimeout(pendingTap.current?.timer);
+    pendingTap.current = null;
+  }, []);
+  const opensPicture = !!props.onPicturePress;
+  useEffect(() => {
+    // A dock or a fullscreen portal keeps the same player. A side tap in
+    // the old picture must not hide or seek the new presentation.
+    if (props.fullscreen || opensPicture) reveal();
+    return cancelTap;
+  }, [props.fullscreen, opensPicture, reveal, cancelTap]);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(feedbackTimer.current), []);
+  function flash(action: Feedback) {
+    setFeedback(action);
+    clearTimeout(feedbackTimer.current);
+    const duration = action === 'back' || action === 'forward' ? 520 : 450;
+    feedbackTimer.current = setTimeout(() => setFeedback(null), duration);
+  }
+  // Do not wait for the decoder to confirm a replay or a seek. It may
+  // still be buffering when the next video's countdown finishes.
+  const { cancel: cancelCountdown } = countdown;
   const seek = useCallback(
     (seconds: number) => {
-      if (duration && Number.isFinite(seconds)) onSeek(clamp(seconds, 0, duration));
+      if (!duration || !Number.isFinite(seconds)) return;
+      if (ended && seconds < duration) cancelCountdown();
+      onSeek(clamp(seconds, 0, duration));
     },
-    [duration, onSeek],
+    [duration, onSeek, ended, cancelCountdown],
   );
   const jumpBy = (dir: number) => {
     if (!duration) return;
     seek(time + dir * JUMP);
-    setJump(dir);
-    clearTimeout(jumpTimer.current);
-    jumpTimer.current = setTimeout(() => setJump(0), 520);
+    flash(dir < 0 ? 'back' : 'forward');
     reveal();
   };
   const replay = () => {
+    cancelCountdown();
     if (sleep === 'end') setSleep('off');
     onSeek(0);
     onPlayingChange(true);
@@ -247,8 +296,35 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     else onPlayingChange(!playing);
     reveal();
   };
+  function toggleWithFeedback() {
+    flash(playing && !ended ? 'pause' : 'play');
+    toggle();
+  }
   const touchPress = useRef<boolean | null>(null);
+  function focusPicture() {
+    (root.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    setFocusing(false);
+  }
+  // Both actions remove the focused button. Keep subsequent shortcuts in
+  // the picture without stealing focus when the timer expires on its own.
+  function endAction(action: () => void) {
+    return () => {
+      if (IS_WEB) focusPicture();
+      action();
+    };
+  }
+  // After a mouse action Space controls playback. A menu trigger keeps
+  // focus so the menu can restore it. Tab still reaches every control.
+  function restoreToolbarFocus({ nativeEvent, target }: PointerEvent) {
+    if (nativeEvent.pointerType !== 'mouse' || nativeEvent.button !== 0) return;
+    if (!(target instanceof Element) || target.closest('[aria-haspopup]')) return;
+    if (target.closest('button, [role="button"], [role="slider"], [role="switch"]')) {
+      focusPicture();
+    }
+  }
   function picturePress(event: GestureResponderEvent) {
+    const first = pendingTap.current;
+    cancelTap();
     if (props.onPicturePress) {
       props.onPicturePress();
       return;
@@ -257,7 +333,8 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     // A native press is already relative to the picture.
     const click = event.nativeEvent as unknown as MouseEvent;
     if (IS_WEB && !(touchPress.current ?? touch)) {
-      toggle();
+      focusPicture();
+      toggleWithFeedback();
       if (click.detail === 2) props.onFullscreenChange?.(!props.fullscreen);
       return;
     }
@@ -265,11 +342,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
     const x = rect ? click.clientX - rect.left : event.nativeEvent.locationX;
     const dir =
       width > 0 && Number.isFinite(x) ? (x < width / 3 ? -1 : x > (width * 2) / 3 ? 1 : 0) : 0;
-    const first = pendingTap.current;
-    clearTimeout(first?.timer);
-    pendingTap.current = null;
     // A single side tap waits for the second one. A tap in the middle is immediate.
-    if (first && first.dir === dir) {
+    const at = Number.isFinite(event.timeStamp) ? event.timeStamp : Date.now();
+    if (first && first.dir === dir && at >= first.at && at - first.at < DOUBLE_TAP_MS) {
       jumpBy(dir);
       return;
     }
@@ -278,7 +353,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       if (visible) hide();
       else reveal();
     };
-    if (dir && duration) pendingTap.current = { dir, timer: setTimeout(single, DOUBLE_TAP_MS) };
+    if (dir && duration) pendingTap.current = { dir, at, timer: setTimeout(single, DOUBLE_TAP_MS) };
     else single();
   }
   const exitFullscreen = props.fullscreen ? props.onFullscreenChange : undefined;
@@ -294,7 +369,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
       if (isTextEntry(event.target) || event.target.closest('input, [role~="textbox"]')) return;
       if (key.startsWith('arrow') && !event.target.closest('button, [role="button"]')) return;
     }
-    if (key === ' ' || key === 'k') toggle();
+    if (key === ' ' || key === 'k') toggleWithFeedback();
     else if (key === 'm') toggleSound();
     else if (key === 'arrowleft' || key === 'j') jumpBy(-1);
     else if (key === 'arrowright' || key === 'l') jumpBy(1);
@@ -313,7 +388,10 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
         role: 'group' as const,
         onKeyDown: shortcut,
         onPointerMove: (e: React.PointerEvent) => {
-          if (e.pointerType === 'mouse') reveal();
+          if (e.pointerType === 'mouse') mouseInside(true);
+        },
+        onPointerLeave: (e: React.PointerEvent) => {
+          if (e.pointerType === 'mouse') mouseInside(false);
         },
         onPointerDown: (e: React.PointerEvent) => {
           touchPress.current = e.pointerType === 'touch';
@@ -337,8 +415,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
           ref={root}
           {...webProps}
           accessibilityLabel={IS_WEB ? words.controls : undefined}
+          aria-busy={loading && busy}
           testID={props.testID}
-          style={styles.root}
+          style={[styles.root, IS_WEB && !focusing && styles.pointerFocus]}
           onLayout={(e) => {
             const layout = e.nativeEvent.layout;
             setSize({ width: layout.width, height: layout.height });
@@ -359,6 +438,9 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
           ) : (
             <>
               <Pressable
+                testID={props.testID && `${props.testID}-picture`}
+                {...(props.fullscreen && !visible ? webDataSet({ bloomVideoIdle: '' }) : null)}
+                tabIndex={IS_WEB ? -1 : undefined}
                 accessible={false}
                 focusable={false}
                 style={StyleSheet.absoluteFill}
@@ -371,23 +453,28 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   </View>
                   {props.actions}
                   <View
-                    style={[styles.foot, pointerEventsStyles['box-none']]}
+                    style={[styles.foot, snug && styles.snugFoot, pointerEventsStyles['box-none']]}
                     onPointerEnter={(e) => {
                       if (e.nativeEvent.pointerType === 'mouse') setOverToolbar(true);
                     }}
                     onPointerLeave={() => setOverToolbar(false)}
+                    onPointerUp={IS_WEB ? restoreToolbarFocus : undefined}
                   >
-                    <VideoTimeline
-                      chapters={chapters}
-                      duration={duration}
-                      currentTime={time}
-                      buffered={props.buffered ?? 0}
-                      label={words.seek}
-                      valueText={m.seekValue}
-                      onSeek={seek}
-                      onDragChange={setDrag}
-                    />
-                    <View style={[styles.row, pointerEventsStyles['box-none']]}>
+                    {!endOnly && (
+                      <VideoTimeline
+                        chapters={chapters}
+                        duration={duration}
+                        currentTime={time}
+                        buffered={props.buffered ?? 0}
+                        label={words.seek}
+                        valueText={m.seekValue}
+                        onSeek={seek}
+                        onDragChange={setDrag}
+                      />
+                    )}
+                    <View
+                      style={[styles.row, snug && styles.snugRow, pointerEventsStyles['box-none']]}
+                    >
                       <Button
                         material="lens"
                         tone="neutral"
@@ -429,7 +516,7 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                           />
                         </Surface>
                       )}
-                      {width >= (touch ? 282 : 236) && (
+                      {width >= elapsedWidth && (
                         <Surface
                           material="lens"
                           radius={controlSize / 2}
@@ -483,25 +570,41 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   </View>
                 </>
               )}
-              {busy && !ended && (
+              {busy && loading && (
                 <View style={[styles.center, pointerEventsStyles.none]}>
                   <SpinnerIcon size={36} color="white" />
                 </View>
               )}
-              {jump !== 0 && (
+              {!busy && !ended && (feedback === 'play' || feedback === 'pause') && (
+                <View style={[styles.center, pointerEventsStyles.none]}>
+                  <View
+                    key={feedback}
+                    aria-hidden
+                    {...webDataSet({ bloomVideoPulse: feedback })}
+                    style={styles.pulse}
+                  >
+                    {feedback === 'play' ? (
+                      <OxyPlayFill width={32} height={32} fill="white" />
+                    ) : (
+                      <OxyPauseFill width={32} height={32} fill="white" />
+                    )}
+                  </View>
+                </View>
+              )}
+              {(feedback === 'back' || feedback === 'forward') && (
                 <View
                   style={[
                     styles.center,
                     pointerEventsStyles.none,
-                    { left: jump < 0 ? '0%' : '50%', width: '50%' },
+                    { left: feedback === 'back' ? '0%' : '50%', width: '50%' },
                   ]}
                 >
                   <Text
                     style={styles.message}
                     accessibilityLiveRegion="polite"
-                    accessibilityLabel={jump < 0 ? words.skipBack : words.skipForward}
+                    accessibilityLabel={feedback === 'back' ? words.skipBack : words.skipForward}
                   >
-                    {jump < 0 ? '−10' : '+10'}
+                    {feedback === 'back' ? '−10' : '+10'}
                   </Text>
                 </View>
               )}
@@ -544,11 +647,13 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
                   <VideoEnd
                     compact={compact}
                     shallow={short}
-                    sideInset={sideInset}
-                    narrow={width < 352}
-                    onReplay={replay}
+                    sideInset={Math.min(sideInset, Math.max(0, (width - 96) / 2))}
+                    narrow={width > 0 && width - 2 * sideInset < 176}
+                    tight={height - toolbar < 72}
+                    testID={props.testID}
+                    onReplay={endAction(replay)}
                     words={words}
-                    countdown={countdown}
+                    countdown={{ ...countdown, cancel: endAction(cancelCountdown) }}
                     suggestions={props.suggestions}
                     onSuggestionPress={props.onSuggestionPress}
                   />
@@ -567,7 +672,16 @@ export const VideoControls = memo(function VideoControls(props: VideoControlsPro
 
 const styles = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, ...surfaceFillVars('var(--background)') },
+  pointerFocus: { outlineWidth: 0 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  pulse: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+  },
   recovery: { alignSelf: 'center' },
   message: {
     color: 'white',
@@ -587,6 +701,8 @@ const styles = StyleSheet.create({
     opacity: 0.56,
   },
   foot: { position: 'absolute', start: 12, end: 12, bottom: 12, gap: 6 },
+  snugFoot: { start: 4, end: 4 },
+  snugRow: { gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   space: { flexGrow: 1 },
   fixed: { flexShrink: 0 },

@@ -104,6 +104,13 @@ describe('every shortfall is classified, as an equality', () => {
 });
 
 describe('the field contract', () => {
+  it('counts rendered controls and ignores CSS role selectors in event handlers', () => {
+    const field = CONTRACTS.find((contract) => contract.key === 'field');
+    expect(field?.applies('<View role="slider" />')).toBe(true);
+    expect(field?.applies('<View\n  role="switch" />')).toBe(true);
+    expect(field?.applies(`target.closest('[role="switch"], [role="slider"]')`)).toBe(false);
+  });
+
   const READERS = withVerdict(ROWS, 'field', 'reads');
 
   it('is read by the families the audit adopted it in', () => {

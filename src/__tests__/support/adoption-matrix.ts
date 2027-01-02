@@ -245,9 +245,11 @@ function testedFamilies(): Set<string> {
  * `<TextInput` must be followed by a prop, a newline or a `/` — `useRef<TextInput
  * | null>` and `forwardRef<TextInput, P>` are TYPE references and were both
  * counted as rendered controls by the first version of this regex.
+ * A CSS selector such as [role="slider"] queries a descendant. Only a JSX
+ * prop declares the role on the control itself.
  */
 const FORM_CONTROL_RE =
-  /<TextInput\n|<TextInput\s+[A-Za-z{/]|accessibilityRole=(['"])(checkbox|radio|switch|adjustable)\1|\brole=(['"])(checkbox|radio|switch|slider|radiogroup|textbox|combobox|spinbutton)\3/;
+  /<TextInput\n|<TextInput\s+[A-Za-z{/]|accessibilityRole=(['"])(checkbox|radio|switch|adjustable)\1|(?:^|\s)role=(['"])(checkbox|radio|switch|slider|radiogroup|textbox|combobox|spinbutton)\3/;
 
 /**
  * A size prop whose vocabulary IS `ControlDensity`. The union has to END there:
@@ -354,11 +356,6 @@ export const CLASSIFICATION: Record<string, Record<string, Classification>> = {
     'home-search': { verdict: 'does-not-apply', reason: BARE_INPUT },
     sidebar: { verdict: 'does-not-apply', reason: BARE_INPUT },
     'stay-filters': { verdict: 'does-not-apply', reason: SELECTION_ROW },
-    'project-board': {
-      verdict: 'does-not-apply',
-      reason:
-        "the form roles occur in ProjectBoard's drag exclusion selector: nested checkbox, switch and combobox controls keep their own input gestures. ProjectBoard renders opaque card slots, not those controls.",
-    },
     'map-marker': { verdict: 'does-not-apply', reason: SELECTION_ROW },
     address: { verdict: 'does-not-apply', reason: SELECTION_ROW },
     'composer-panel': {
@@ -390,11 +387,6 @@ export const CLASSIFICATION: Record<string, Record<string, Classification>> = {
       verdict: 'does-not-apply',
       reason:
         'the raw `TextInput` is a DOCUMENT TITLE — it draws no box, no label and no hint, because the words are the document rather than a value being collected. A `Field` around it would put a form label above a heading.',
-    },
-    styles: {
-      verdict: 'does-not-apply',
-      reason:
-        'the roles are CSS attribute selectors in `styles/base-web-css.ts` (`[role="radio"]` and its siblings take no text selection), not a node the family renders — it draws no control at all.',
     },
   },
   appearance: {

@@ -72,6 +72,18 @@ const VOLUME = '[data-bloom-volume-control]';
 const VOLUME_SLIDER = '[data-bloom-volume-slider]';
 
 export const MEDIA_CONTROLS_CSS = `
+[data-bloom-video-idle] {
+  cursor: none;
+}
+@keyframes bloom-video-pulse {
+  from { opacity: 1; transform: scale(.85); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-bloom-video-pulse] {
+    animation: bloom-video-pulse 450ms cubic-bezier(.2, 0, 0, 1) forwards;
+  }
+}
 ${FOCUSABLE} {
   outline: none;
   cursor: pointer;
