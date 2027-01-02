@@ -1,3 +1,4 @@
+import { IS_WEB } from '../styles/platform';
 import {
   memo,
   useCallback,
@@ -203,48 +204,57 @@ const Plate = memo(function Plate({
   testID,
 }: PlateProps) {
   const depth = Math.min(index, 2);
-  const place = useAnimatedStyle(() => {
-    const t = progress.value;
-    return {
-      opacity: index > 2 && t === 0 ? 0 : 1,
-      transform:
-        t === 1
-          ? []
-          : [
-              { translateY: (restingTop(index, PLATE_OFFSET) - offset) * (1 - t) },
-              { scaleX: 1 - depth * 0.035 * (1 - t) },
-            ],
-    };
-  }, [depth, index, offset, progress]);
+  const place = useAnimatedStyle(
+    () => {
+      const t = progress.value;
+      return {
+        opacity: index > 2 && t === 0 ? 0 : 1,
+        transform:
+          t === 1
+            ? []
+            : [
+                { translateY: (restingTop(index, PLATE_OFFSET) - offset) * (1 - t) },
+                { scaleX: 1 - depth * 0.035 * (1 - t) },
+              ],
+      };
+    },
+    IS_WEB ? [depth, index, offset, progress] : undefined,
+  );
   const mask = useAnimatedStyle(
     () => ({
       transform: [{ translateY: coveredTop(index, progress.value, cover, GAP, PLATE_OFFSET) }],
     }),
-    [cover, index, progress],
+    IS_WEB ? [cover, index, progress] : undefined,
   );
-  const clip = useAnimatedStyle(() => {
-    const t = progress.value;
-    return {
-      transform:
-        t === 1
-          ? []
-          : [
-              {
-                translateY:
-                  -(height - cover) * (1 - t) - coveredTop(index, t, cover, GAP, PLATE_OFFSET),
-              },
-            ],
-    };
-  }, [cover, height, index, progress]);
+  const clip = useAnimatedStyle(
+    () => {
+      const t = progress.value;
+      return {
+        transform:
+          t === 1
+            ? []
+            : [
+                {
+                  translateY:
+                    -(height - cover) * (1 - t) - coveredTop(index, t, cover, GAP, PLATE_OFFSET),
+                },
+              ],
+      };
+    },
+    IS_WEB ? [cover, height, index, progress] : undefined,
+  );
   const content = useAnimatedStyle(
     () => ({
       opacity: detailAt(progress.value),
       transform:
         progress.value === 1 ? [] : [{ translateY: (height - cover) * (1 - progress.value) }],
     }),
-    [cover, height, progress],
+    IS_WEB ? [cover, height, progress] : undefined,
   );
-  const summary = useAnimatedStyle(() => ({ opacity: 1 - detailAt(progress.value) }), [progress]);
+  const summary = useAnimatedStyle(
+    () => ({ opacity: 1 - detailAt(progress.value) }),
+    IS_WEB ? [progress] : undefined,
+  );
   const measure = useCallback(
     (event: LayoutChangeEvent) => onHeight(item.id, layoutHeight(event)),
     [item.id, onHeight],
@@ -374,7 +384,7 @@ export function SuggestionStack({
   const openingStops = useMemo(() => [0, stop], [stop]);
   const progress = useDerivedValue(
     () => unfoldAt(scroll.value, unfold, reduced),
-    [unfold, reduced, scroll],
+    IS_WEB ? [unfold, reduced, scroll] : undefined,
   );
   const trackReading = onReadingChange !== undefined && items.length > 0;
   const onScroll = useAnimatedScrollHandler(
@@ -388,7 +398,7 @@ export function SuggestionStack({
         runOnJS(notifyReading)(pastFirstCard);
       }
     },
-    [coverTop, notifyReading, reading, scroll, folding, trackReading],
+    IS_WEB ? [coverTop, notifyReading, reading, scroll, folding, trackReading] : undefined,
   );
   // Keep the same line under the header when a keyboard changes the available height.
   // Only compensate an open deck. Selecting an item already scrolls back to the cover.
@@ -399,7 +409,7 @@ export function SuggestionStack({
       const y = scroll.value;
       if (y > 1 && y >= previous - 1) scrollTo(ref, 0, Math.max(next, y + next - previous), false);
     },
-    [folding, ref, scroll, stop],
+    IS_WEB ? [folding, ref, scroll, stop] : undefined,
   );
   const changePhase = useCallback((phase: number) => {
     deckUnfolded.current = phase >= 2;
@@ -419,7 +429,7 @@ export function SuggestionStack({
     (phase, last) => {
       if (phase !== last) runOnJS(changePhase)(phase);
     },
-    [changePhase, progress, scroll, stop],
+    IS_WEB ? [changePhase, progress, scroll, stop] : undefined,
   );
   const beginGesture = useCallback(() => {
     folding.value = false;
@@ -455,7 +465,7 @@ export function SuggestionStack({
         ? 1 - progress.value
         : Math.max(0, Math.min(1, (top - scroll.value) / Math.min(24, top))),
     }),
-    [top, scroll, reduced, progress],
+    IS_WEB ? [top, scroll, reduced, progress] : undefined,
   );
   // Bound independently animated surfaces by the number of compact rows the viewport can reveal.
   const animatedCount = Math.min(items.length, Math.max(3, Math.ceil(viewport / cover) + 1));
@@ -491,13 +501,16 @@ export function SuggestionStack({
       />
     );
   });
-  const rest = useAnimatedStyle(() => {
-    const t = progress.value;
-    return {
-      opacity: t,
-      transform: t === 1 ? [] : [{ translateY: -(leadingHeight - 2 * PLATE_OFFSET) * (1 - t) }],
-    };
-  }, [leadingHeight, progress]);
+  const rest = useAnimatedStyle(
+    () => {
+      const t = progress.value;
+      return {
+        opacity: t,
+        transform: t === 1 ? [] : [{ translateY: -(leadingHeight - 2 * PLATE_OFFSET) * (1 - t) }],
+      };
+    },
+    IS_WEB ? [leadingHeight, progress] : undefined,
+  );
   // On native a Screen provides the frame and chrome while its scrolling child
   // registers the single physical viewport. An isolated showcase has no frame to bind.
   const Scroller = screen ? ScreenScrollView : Animated.ScrollView;
