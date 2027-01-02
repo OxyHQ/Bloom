@@ -1001,3 +1001,122 @@ describe('standalone emoji', () => {
     }
   });
 });
+
+describe('balloon conversation', () => {
+  it.each(['incoming', 'outgoing'] as const)('keeps just one point in a %s run', (direction) => {
+    for (const position of ['single', 'first', 'middle', 'last'] as const) {
+      mount(
+        <MessageBubble
+          direction={direction}
+          shape="balloon"
+          position={position}
+          text="Hello"
+          senderName="Ana"
+        />,
+      );
+      const face = bubbleBox(direction);
+      expect(radii(face)).toEqual(['20px', '20px', '20px', '20px']);
+      expect(getComputedStyle(face).borderTopWidth).toBe('0px');
+      expect(face.textContent).toBe('Hello');
+      expect(container.textContent).toContain('Ana');
+      const end = position === 'single' || position === 'last';
+      expect(container.querySelectorAll('svg')).toHaveLength(end ? 1 : 0);
+      if (end) {
+        const path = container.querySelector('path');
+        expect(path?.getAttribute('d')).toContain(direction === 'incoming' ? 'M22 0H6' : 'M0 0H16');
+        expect(normalise(path?.getAttribute('fill') ?? '')).toBe(
+          normalise(getComputedStyle(face).backgroundColor),
+        );
+      }
+    }
+  });
+
+  it('does not paint a caption band under a bled photo, even with an empty attachment name', () => {
+    for (const text of [undefined, '']) {
+      mount(
+        <MessageBubble
+          direction="outgoing"
+          shape="balloon"
+          media={<div>Photo</div>}
+          mediaFit="bleed"
+          text={text}
+        />,
+      );
+      const face = bubbleBox('outgoing');
+      expect(face.children).toHaveLength(1);
+      expect(container.querySelector('svg')).toBeNull();
+      expect(getComputedStyle(face).paddingBottom).toBe('8px');
+      expect(getComputedStyle(face.children[0] as HTMLElement).marginBottom).toBe('-8px');
+    }
+  });
+
+  it('keeps the media and animation host mounted while delivery and reactions change', () => {
+    const show = (entering: boolean, count: number) =>
+      mount(
+        <MessageBubble
+          entering={entering}
+          pending={entering}
+          direction="outgoing"
+          shape="balloon"
+          media={<video data-testid="player" />}
+          reactions={count ? [{ emoji: '❤️', count }] : []}
+        />,
+      );
+    show(true, 0);
+    const arrival = container.querySelector('[data-bloom-message-arrival="outgoing"]');
+    expect(arrival).not.toBeNull();
+    const player = byTestId('player');
+    for (const count of [1, 2, 1, 0]) {
+      show(false, count);
+      expect(byTestId('player')).toBe(player);
+      expect(container.querySelector('[data-bloom-message-arrival]')).toBe(arrival);
+      expect(!!container.querySelector('[data-bloom-balloon-reaction]')).toBe(count === 1);
+      if (count === 2) expect(container.textContent).toContain('2');
+    }
+  });
+
+  it('never admits a history row on a later render and routes single-reaction taps once', () => {
+    const open = jest.fn();
+    const react = jest.fn();
+    const bubble = (entering: boolean) => (
+      <MessageBubble
+        direction="incoming"
+        shape="balloon"
+        text="Great"
+        entering={entering}
+        reactions={[{ emoji: '🔥', count: 1 }]}
+        onAddReaction={open}
+        onToggleReaction={react}
+      />
+    );
+    mount(bubble(false));
+    mount(bubble(true));
+    expect(container.querySelector('[data-bloom-message-arrival]')).toBeNull();
+    const target = container.querySelector<HTMLElement>(
+      '[data-bloom-balloon-reaction] [role="button"]',
+    );
+    expect(target?.getAttribute('aria-label')).toContain('🔥');
+    act(() => target?.click());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(react).not.toHaveBeenCalled();
+  });
+
+  it('gives the message its own keyboard menu without intercepting links', () => {
+    const open = jest.fn();
+    mount(
+      <MessageBubble shape="balloon" direction="incoming" onContextMenu={open}>
+        <a href="#profile">Link</a>
+      </MessageBubble>,
+    );
+    const target = container.querySelector<HTMLElement>('[data-bloom-message-press]');
+    act(() => {
+      target
+        ?.querySelector('a')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      target?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }),
+      );
+    });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});

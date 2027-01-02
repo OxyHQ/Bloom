@@ -18,6 +18,9 @@ import { RiEyeLine } from '../icons/remix/RiEyeLine';
 import { RiRefreshLine } from '../icons/remix/RiRefreshLine';
 import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
 import { IS_WEB } from '../styles/platform';
+import { useTheme } from '../theme/use-theme';
+import { useMessages } from '../locale/messages';
+import { MESSAGE_BUBBLE_MESSAGES } from './messages';
 import { Text } from '../typography';
 import { REACTION_OVERLAP } from './reaction-mask';
 import {
@@ -25,6 +28,7 @@ import {
   BUBBLE_PADDING_Y,
   BUBBLE_RADIUS,
   TAIL_HEIGHT,
+  BALLOON_RADIUS,
   TAIL_WIDTH,
   reactionLabel,
   splitMessageText,
@@ -57,12 +61,41 @@ function BubbleTailComponent({
   direction,
   color,
   border,
+  balloon,
 }: {
+  balloon?: boolean;
   direction: MessageDirection;
   color: string;
   border: string | undefined;
 }) {
   const outgoing = direction === 'outgoing';
+  if (balloon) {
+    // Behind the face. Its inner curve meets the round corner and the tip
+    // stays within the point space reserved by the enclosing message.
+    const size = BALLOON_RADIUS;
+    return (
+      <View
+        aria-hidden
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          ...(outgoing ? { right: 0 } : { left: 0 }),
+        }}
+      >
+        <Svg width={size} height={size} viewBox="0 0 22 20" preserveAspectRatio="none">
+          <Path
+            d={
+              outgoing
+                ? 'M0 0H16C16 11 16 15 21 19C22 20 21 20 20 20C12 20 7 17 3 13Z'
+                : 'M22 0H6C6 11 6 15 1 19C0 20 1 20 2 20C10 20 15 17 19 13Z'
+            }
+            fill={color}
+          />
+        </Svg>
+      </View>
+    );
+  }
   const w = TAIL_WIDTH;
   const h = TAIL_HEIGHT;
   // A w x h box whose INNER edge (x = 0 outgoing, x = w incoming) lies exactly
@@ -109,11 +142,13 @@ BubbleTail.displayName = 'BubbleTail';
  * stays the platform's.
  */
 function MessageTextComponent({
+  balloon,
   text,
   side,
   renderEntity,
   style,
 }: {
+  balloon?: boolean;
   text: string;
   side: BubbleSidePaint;
   renderEntity?: (entity: MessageEntity) => React.ReactNode;
@@ -122,7 +157,7 @@ function MessageTextComponent({
   const parts = splitMessageText(text);
   return (
     <Text
-      variant="body-regular"
+      variant={balloon ? 'headline-regular' : 'body-regular'}
       fitLines
       // Web only. On native a selectable text view takes the long press for
       // its own selection, so holding a message on Android opened nothing:
@@ -338,11 +373,17 @@ export function ReactionRow({
   /** Appended to the reader's own reaction's name. */
   selectedWord?: string;
   overlap: boolean;
-  onChipLayout: (key: string, layout: LayoutRectangle) => void;
+  onChipLayout?: (key: string, layout: LayoutRectangle) => void;
 }) {
   const row = useRef<React.ComponentRef<typeof View> | null>(null);
   useLayoutEffect(() => {
-    if (!IS_WEB || typeof Element === 'undefined' || !(row.current instanceof Element)) return;
+    if (
+      !IS_WEB ||
+      !onChipLayout ||
+      typeof Element === 'undefined' ||
+      !(row.current instanceof Element)
+    )
+      return;
     const element = row.current;
     const children = Array.from(element.children);
     // RNW's onLayout observes size only. An unchanged pill can move when a sibling is removed,
@@ -385,7 +426,7 @@ export function ReactionRow({
           <Pressable
             key={reaction.emoji}
             onLayout={
-              IS_WEB
+              IS_WEB || !onChipLayout
                 ? undefined
                 : ({ nativeEvent }) => onChipLayout(reaction.emoji, nativeEvent.layout)
             }
@@ -429,7 +470,9 @@ export function ReactionRow({
           role="button"
           accessibilityLabel={addLabel}
           onLayout={
-            IS_WEB ? undefined : ({ nativeEvent }) => onChipLayout('add', nativeEvent.layout)
+            IS_WEB || !onChipLayout
+              ? undefined
+              : ({ nativeEvent }) => onChipLayout('add', nativeEvent.layout)
           }
           onPress={onAdd}
           style={{
@@ -479,5 +522,97 @@ export function RetryButton({
     >
       <RiRefreshLine width={16} height={16} fill={color} />
     </Pressable>
+  );
+}
+
+/** One hit target next to the face. The two smaller dots are just its outline. */
+export function BalloonReaction({
+  reaction,
+  outgoing,
+  onPress,
+}: {
+  reaction: MessageReaction;
+  outgoing: boolean;
+  onPress?: () => void;
+}) {
+  const { colors } = useTheme();
+  const { messages } = useMessages(MESSAGE_BUBBLE_MESSAGES);
+  const fill = colors.primary;
+  const label =
+    reaction.label ??
+    reactionLabel(
+      reaction.emoji,
+      reaction.count,
+      reaction.mine === true,
+      messages.reactionSelected,
+    );
+  const mark = (
+    <View
+      aria-hidden
+      pointerEvents="none"
+      style={{ width: 36, height: 36, alignItems: outgoing ? 'flex-end' : 'flex-start' }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          width: 4,
+          height: 4,
+          bottom: 0,
+          left: outgoing ? 1 : 31,
+          borderRadius: 2,
+          backgroundColor: fill,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          width: 8,
+          height: 8,
+          bottom: 6,
+          left: outgoing ? 7 : 21,
+          borderRadius: 4,
+          backgroundColor: fill,
+        }}
+      />
+      <View
+        style={{
+          width: 28,
+          height: 28,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 14,
+          backgroundColor: fill,
+        }}
+      >
+        <Text
+          variant="headline-regular"
+          maxFontSizeMultiplier={1.18}
+          style={{ color: colors.primaryForeground }}
+        >
+          {reaction.emoji}
+        </Text>
+      </View>
+    </View>
+  );
+  return (
+    <View
+      {...webDataSet({ bloomBalloonReaction: '' })}
+      style={{ position: 'absolute', top: 0, ...(outgoing ? { left: 0 } : { right: 0 }) }}
+    >
+      {onPress ? (
+        <Pressable
+          role="button"
+          accessibilityLabel={label}
+          onPress={onPress}
+          style={{ width: 44, height: 44, alignItems: outgoing ? 'flex-start' : 'flex-end' }}
+        >
+          {mark}
+        </Pressable>
+      ) : (
+        <View accessible accessibilityLabel={label}>
+          {mark}
+        </View>
+      )}
+    </View>
   );
 }

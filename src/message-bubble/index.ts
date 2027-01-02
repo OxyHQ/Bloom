@@ -9,6 +9,7 @@ export { SystemMessage } from './SystemMessage';
 export { CallSummaryRow } from './CallSummaryRow';
 export { TypingBubble } from './TypingBubble';
 export {
+  BALLOON_GUTTER,
   BUBBLE_RADIUS,
   BUBBLE_TAIL_RADIUS,
   bubblePositions,
