@@ -116,6 +116,7 @@ function Poll(props: CardProps) {
       <Title>{question}</Title>
       <View
         ref={group}
+        collapsable={false}
         role={canVote ? 'radiogroup' : undefined}
         accessibilityLabel={canVote ? question : undefined}
         style={styles.options}
