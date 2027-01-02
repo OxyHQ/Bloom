@@ -5,4 +5,5 @@
 
 export { BottomSheet } from './BottomSheet.web';
 export { default } from './BottomSheet.web';
+export { captureSheetOrigin } from './SheetOrigin';
 export type { BottomSheetProps, BottomSheetRef, DismissAttemptReason } from './types';
