@@ -577,6 +577,56 @@ space. `verify-header-action-measurement.mjs` compares the probe with its button
 and checks packing against measured geometry in both pointer modes.
 
 
+### A conversation in the header
+
+`AssistantButton` keeps one focus target as it moves from its title to a suggestion
+or a minimised conversation. Put it directly in `actions`. Its `trailing` callback
+gets the room left for adjacent commands and the current button diameter, so
+their overflow stays usable while a long phrase moves across the glass.
+
+```tsx
+import { AssistantButton, HeaderActions, PageHeader } from '@oxy.so/bloom/page-header';
+
+<PageHeader
+  title={pageTitle}
+  titleAlign="center"
+  actions={
+    <AssistantButton
+      ref={sourceRef}
+      label={askLabel}
+      shortLabel={assistantName}
+      paused={!canSuggest}
+      suggestions={prompts.map(prompt => prompt.title)}
+      activity={minimised}
+      onPress={index => {
+        if (minimised) return resume();
+        if (index === undefined) return open();
+        openDraft(prompts[index].draft);
+      }}
+      trailing={room => <HeaderActions availableWidth={room} actions={commands} />}
+    />
+  }
+/>
+```
+
+The app owns the conversation, sign-in and drafts. It decides whether an offer is
+safe to show and handles the press on the visible suggestion. A title press
+carries no index. The ref measures the actual button. The outer slot stays put
+as its content grows to the local header budget, up to 240 points. Use
+`compact` to reserve only the icon in a crowded toolbar.
+
+The spectrum makes one lap. Suggestions rest on the title for 5.5 seconds
+between phrases and stop after one round. Focus or hover wakes the control.
+Reduced motion keeps a still light and title. The full accessible name stays
+in place while a phrase moves, and a live transcript never enters that name.
+
+Pass `activity` only for the current account and only with the conversation
+minimised. Supply its action `label`, the current `text`, the `speaker` and a
+`phraseId` that changes with each utterance. A voice session also sets
+`microphone` to `pending`, `live` or `muted`. Include that state in the action
+label and offer an end-call command. The app remains responsible for ending
+a call when its visible return control disappears.
+
 ## Adaptive search
 
 `PageHeader.search` accepts the shared Search component. The header allocates the

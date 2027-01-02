@@ -6,6 +6,7 @@ import { Search } from '../search';
 import { RiPushpinLine } from '../icons/remix/RiPushpinLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
+import { AssistantButton } from './AssistantButton.web';
 import { HeaderActions } from './HeaderActions.web';
 import { PageHeader } from './PageHeader';
 import { Text } from '../typography';
@@ -128,6 +129,46 @@ export const ResponsiveNavigation: Story = {
             ],
           }}
         />
+      </View>
+    );
+  },
+};
+
+export const Assistant: Story = {
+  render: function AssistantStory() {
+    const [selected, setSelected] = useState('');
+    const suggestions = ['Help me think through an idea.', 'Where should I start?'];
+    return (
+      <View>
+        <PageHeader
+          title="Home"
+          titleAlign="center"
+          actions={
+            <AssistantButton
+              label="Ask Alia"
+              shortLabel="Alia"
+              suggestions={suggestions}
+              onPress={(index) =>
+                setSelected(index === undefined ? 'Open conversation' : (suggestions[index] ?? ''))
+              }
+              trailing={(room) => (
+                <HeaderActions
+                  availableWidth={room}
+                  actions={[
+                    {
+                      id: 'share',
+                      label: 'Share',
+                      labelVisibility: 'hidden',
+                      icon: RiShareForwardLine,
+                      onPress: () => setSelected('Share'),
+                    },
+                  ]}
+                />
+              )}
+            />
+          }
+        />
+        <Text>{selected}</Text>
       </View>
     );
   },
