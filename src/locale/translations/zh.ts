@@ -1124,6 +1124,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: '一年前',
   earningsPeriod: '收入周期',
   changePeriod: '更改周期',
+  priceChart: '价格走势图',
+  noPrices: '暂无历史价格',
   period: '周期',
   total: '总计',
   average: '平均',

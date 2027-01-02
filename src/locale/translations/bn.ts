@@ -1144,6 +1144,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'এক বছর আগে',
   earningsPeriod: 'আয়ের সময়কাল',
   changePeriod: 'সময়কাল বদলান',
+  priceChart: 'দামের চার্ট',
+  noPrices: 'দামের ইতিহাস পাওয়া যায়নি',
   period: 'সময়কাল',
   total: 'মোট',
   average: 'গড়',

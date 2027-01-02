@@ -1103,6 +1103,7 @@
       "src/chart-cards/MostActiveDaysCard.tsx#MostActiveDaysCard",
       "src/chart-cards/OrdersChartCard.tsx#OrdersChartCard",
       "src/chart-cards/PolarSurface.tsx#PolarSurface",
+      "src/chart-cards/PriceChart.tsx#PriceChart",
       "src/chart-cards/RadarChartCard.tsx#RadarChartCard",
       "src/chart-cards/RadialChartCard.tsx#RadialChartCard",
       "src/chart-cards/RevenueChartCard.tsx#RevenueChartCard",

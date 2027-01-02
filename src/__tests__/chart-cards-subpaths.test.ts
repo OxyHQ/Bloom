@@ -4,13 +4,14 @@ import ts from 'typescript';
 import * as barrel from '../chart-cards';
 import { BarListCard } from '../chart-cards/bar-list';
 import { LineChartCard } from '../chart-cards/line';
+import { PriceChart } from '../chart-cards/price';
 import { ChartCardSurface } from '../chart-cards/surface';
 import { ChartHeader, ChartHeadline } from '../chart-cards/header';
 import { ChartStatTiles } from '../chart-cards/stat-tiles';
 
 const root = resolve(__dirname, '..', '..');
 const source = join(root, 'src');
-const entries = ['bar-list', 'line', 'surface', 'header', 'stat-tiles'] as const;
+const entries = ['bar-list', 'line', 'price', 'surface', 'header', 'stat-tiles'] as const;
 
 /** Follow runtime imports to check that a focused entry does not load the family barrel. */
 function runtimeGraph(entry: string): Set<string> {
@@ -54,6 +55,7 @@ test('focused entries return the same component identities as the unchanged barr
   expect({
     BarListCard,
     LineChartCard,
+    PriceChart,
     ChartCardSurface,
     ChartHeader,
     ChartHeadline,
@@ -61,6 +63,7 @@ test('focused entries return the same component identities as the unchanged barr
   }).toEqual({
     BarListCard: barrel.BarListCard,
     LineChartCard: barrel.LineChartCard,
+    PriceChart: barrel.PriceChart,
     ChartCardSurface: barrel.ChartCardSurface,
     ChartHeader: barrel.ChartHeader,
     ChartHeadline: barrel.ChartHeadline,
@@ -93,5 +96,7 @@ test.each(entries)(
     const graph = runtimeGraph(name);
     expect(graph.has(join(source, 'chart-cards/index.ts'))).toBe(false);
     expect(graph.has(join(source, 'chart-cards/SankeyChartCard.tsx'))).toBe(false);
+    if (name === 'price')
+      expect(graph.has(join(source, 'chart-cards/LineChartCard.tsx'))).toBe(false);
   },
 );

@@ -1152,6 +1152,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'bir yıl önce',
   earningsPeriod: 'Kazanç dönemi',
   changePeriod: 'Dönemi değiştir',
+  priceChart: 'Fiyat grafiği',
+  noPrices: 'Fiyat geçmişi mevcut değil',
   period: 'Dönem',
   total: 'toplam',
   average: 'ortalama',

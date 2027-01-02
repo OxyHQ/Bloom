@@ -8,13 +8,14 @@ order: 40
 
 `RevenueChartCard`, `OrdersChartCard`, `AreaChartCard`, and the shared chrome every card is built from, draw on recharts' geometry; Bloom rebuilds every layer in `react-native-svg` on the geometry recharts computes, so they render on native as well as web and land on the same pixels.
 
-Focused entries are available when an app needs only a bar list, line chart or
+Focused entries are available when an app needs only a bar list, line chart, price chart or
 their shared building blocks. They export the same components and prop types as
 the complete `chart-cards` entry; they do not import the complete family barrel.
 
 ```tsx
 import { BarListCard, type BarListCardProps } from '@oxy.so/bloom/chart-cards/bar-list';
 import { LineChartCard, type LineChartCardProps } from '@oxy.so/bloom/chart-cards/line';
+import { PriceChart, type PriceChartProps, type PricePoint } from '@oxy.so/bloom/chart-cards/price';
 import { ChartCardSurface } from '@oxy.so/bloom/chart-cards/surface';
 import { ChartHeader, ChartHeadline } from '@oxy.so/bloom/chart-cards/header';
 import { ChartStatTiles } from '@oxy.so/bloom/chart-cards/stat-tiles';
@@ -208,3 +209,41 @@ or their controls in Metro, which does not tree-shake barrel exports.
 Chart shells compose `Card`, including Tokens, Agents and Contributions. Their sizing, plot geometry and interactions remain chart-owned; Card owns the solid gradient/rim and publishes the actual backing for nested components. Neutral tracks, inset tiles and quiet labels derive from that backing, including an explicit `style.backgroundColor`. Data-series colors and positive/negative semantic pairs remain unchanged.
 
 The internal root palette hook resolves the upcoming card; descendant primitives read the already-published fill. This prevents both fixed page colors inside nested cards and accidental double advancement of the surface layer.
+
+## Price chart
+
+`PriceChart` fills its parent. Use it below a heading that already shows a price. The heading can show the current observation while the reader explores the chart and return to the latest one on release.
+
+```tsx
+import { lazy, Suspense, useState } from 'react';
+import { Text } from 'react-native';
+import type { PricePoint } from '@oxy.so/bloom/chart-cards/price';
+
+const PriceChart = lazy(() =>
+  import('@oxy.so/bloom/chart-cards/price').then(({ PriceChart }) => ({ default: PriceChart })),
+);
+
+function Quote({ points, loading }: { points: PricePoint[]; loading: boolean }) {
+  const [index, select] = useState<number | null>(null);
+  const reading = points[index ?? points.length - 1];
+  return (
+    <>
+      {reading && <Text>{reading.value}</Text>}
+      <Suspense fallback={null}>
+        <PriceChart
+          points={points}
+          loading={loading}
+          activeIndex={index}
+          onActiveIndexChange={select}
+        />
+      </Suspense>
+    </>
+  );
+}
+```
+
+Supply observations as `{ label, value, volume? }`, oldest first. Each gets an equal interval. Supply localized dates in `label` and use `format` for currency. The dashed reference and trend use `previousClose` when supplied, otherwise the first price. Only positive volume adds bars. The plot defaults to 168 points high and reserves another 24 for the label. Empty and loading states reserve the same room. Passing `loading` during a refresh keeps any supplied prices visible.
+
+Pass `ranges` as an array of `{ id, label }`, `range` as the selected ID and `onRangeChange` to load each period. Choosing a period clears the active reading. The caller owns data fetching. Leave out `activeIndex` or `range` to let the chart handle that selection internally.
+
+Hover or drag horizontally to inspect a reading. Lifting a finger or moving the mouse away clears the reading. With the chart focused, use the arrow keys, Home, End, Page Up or Page Down. Escape clears the reading. The chart exposes one adjustable control with the formatted value and date. Use `accessibilityLabel`, `rangesLabel` and `emptyLabel` to override the localized defaults.

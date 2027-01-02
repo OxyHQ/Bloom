@@ -60,6 +60,8 @@ export interface ChartCardsMessages {
   aYearEarlier: string;
   earningsPeriod: string;
   changePeriod: string;
+  priceChart: string;
+  noPrices: string;
   period: string;
   total: string;
   average: string;
@@ -137,6 +139,8 @@ export const CHART_CARDS_MESSAGES: MessageCatalog<ChartCardsMessages> =
     aYearEarlier: 'a year earlier',
     earningsPeriod: 'Earnings period',
     changePeriod: 'Change period',
+    priceChart: 'Price chart',
+    noPrices: 'No price history available',
     period: 'Period',
     total: 'total',
     average: 'average',

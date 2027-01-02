@@ -1,15 +1,6 @@
 import { boundedLabelSlot, measuredLabelWidth } from '../svg-text';
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-  type LayoutChangeEvent,
-  type PointerEvent,
-  type TextStyle,
-  type ViewProps,
-} from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { Text } from '../../typography';
@@ -29,6 +20,7 @@ import {
   type PlotBox,
 } from '../geometry';
 import type { ChartCardPalette } from '../palette';
+import { usePlotPointer } from './use-plot-pointer';
 
 export interface ChartSize {
   width: number;
@@ -186,23 +178,7 @@ export function CartesianPlot({
     [box, count, xScale, outside, onActiveIndexChange],
   );
 
-  const pointerHandlers: ViewProps = {
-    onPointerMove: (e: PointerEvent) => track(e.nativeEvent.offsetX, e.nativeEvent.offsetY),
-    onPointerLeave: () => onActiveIndexChange(null),
-    ...(Platform.OS === 'web'
-      ? null
-      : {
-          onStartShouldSetResponder: () => true,
-          onMoveShouldSetResponder: () => true,
-          onResponderTerminationRequest: () => false,
-          onResponderGrant: (e: GestureResponderEvent) =>
-            track(e.nativeEvent.locationX, e.nativeEvent.locationY),
-          onResponderMove: (e: GestureResponderEvent) =>
-            track(e.nativeEvent.locationX, e.nativeEvent.locationY),
-          onResponderRelease: () => onActiveIndexChange(null),
-          onResponderTerminate: () => onActiveIndexChange(null),
-        }),
-  };
+  const pointerHandlers = usePlotPointer(track, () => onActiveIndexChange(null));
 
   const tickColor = { color: palette.textTertiary };
 

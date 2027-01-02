@@ -42,18 +42,26 @@ export function useChartProgress(values: readonly number[]): {
     const morphFrom = previous && previous.length === values.length ? previous : null;
     setFrom(morphFrom);
     setProgress(0);
-    const start = Date.now();
-    let raf = 0;
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / SERIES_ANIMATION_MS);
-      setProgress(EASE(t));
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return playChartProgress(SERIES_ANIMATION_MS, EASE, setProgress);
   }, [key, reducedMotion]);
 
   return reducedMotion ? { progress: 1, from: null } : { progress, from };
+}
+
+/** Drive SVG geometry on the same chart clock, including plots whose series change length. */
+export function playChartProgress(
+  duration: number,
+  ease: (t: number) => number,
+  render: (progress: number) => void,
+): () => void {
+  const start = Date.now();
+  const tick = () => {
+    const t = Math.min(1, (Date.now() - start) / duration);
+    render(ease(t));
+    if (t < 1) raf = requestAnimationFrame(tick);
+  };
+  let raf = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(raf);
 }
 
 /** `from → to` at `t`. */

@@ -1144,6 +1144,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: '1年前',
   earningsPeriod: '収益の期間',
   changePeriod: '期間を変更',
+  priceChart: '価格チャート',
+  noPrices: '価格履歴はありません',
   period: '期間',
   total: '合計',
   average: '平均',

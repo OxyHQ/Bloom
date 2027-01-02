@@ -1177,6 +1177,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'un any abans',
   earningsPeriod: 'Període de guanys',
   changePeriod: 'Canvia el període',
+  priceChart: 'Gràfic de preus',
+  noPrices: 'No hi ha cap historial de preus disponible',
   period: 'Període',
   total: 'total',
   average: 'mitjana',

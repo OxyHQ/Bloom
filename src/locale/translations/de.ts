@@ -1191,6 +1191,8 @@ const CHART_CARDS_MESSAGES: Translations['CHART_CARDS_MESSAGES'] = {
   aYearEarlier: 'ein Jahr zuvor',
   earningsPeriod: 'Einnahmezeitraum',
   changePeriod: 'Zeitraum ändern',
+  priceChart: 'Kursdiagramm',
+  noPrices: 'Kein Kursverlauf verfügbar',
   period: 'Zeitraum',
   total: 'gesamt',
   average: 'Durchschnitt',
