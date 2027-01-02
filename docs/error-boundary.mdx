@@ -6,8 +6,11 @@ order: 51
 
 # ErrorBoundary
 
-Catches a render error below it and shows a fallback instead of unmounting the
-tree above.
+Catches a render error below it and keeps the surrounding screen mounted.
+Inside a Bloom theme the default recovery uses the compact `EmptyState`, so
+the panel keeps its own surface and colors. Above providers it uses
+`AppErrorFallback` with technical details and copying turned off. Use
+`resetKey` for a change of content, such as switching between feeds.
 
 ```tsx
 import { ErrorBoundary } from '@oxy.so/bloom/error-boundary';
@@ -62,9 +65,8 @@ slots for your own actions. Pass it the render-prop context.
 | `onCopied` | called with the copied text |
 | `actions` / `footer` | slots: extra buttons beside retry, content under everything |
 
-Like the default fallback it reads no theme, router or navigation context (the
-tree above has already crashed): literal colours that follow the device's
-light/dark setting, built-in primitives, and the locale for its words.
+`AppErrorFallback` can render without a theme, router or navigation. It follows
+the device light or dark setting and uses the locale for its words.
 `buildErrorReport(error, errorInfo?, deviceInfo?)` is the report text on its own.
 
 ## Place it where a failure should cost a section, not the screen
@@ -110,9 +112,12 @@ failed request. A request that can fail has a designed failure state.
 
 ## Recover one pane inside a healthy shell
 
-Use `PanelErrorBoundary` for content beneath Bloom's providers. It renders a themed
-`EmptyState` with localized error text and a retry button. `ErrorBoundary` remains
-the provider-independent last line of defense for failures outside those providers.
+Inside a themed list, `ErrorBoundary` keeps the existing surface and shows an
+inline `EmptyState` with a localized retry action. Use `PanelErrorBoundary`
+for a whole pane that needs scrolling, clearance for the bottom bar or an
+illustration. Outside the theme, `ErrorBoundary` uses the system light or dark
+scheme and the same provider-independent UI as `AppErrorFallback`. Diagnostic
+details and copying require an explicit fallback.
 
 ```tsx
 <PanelErrorBoundary

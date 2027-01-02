@@ -2,9 +2,10 @@ import type React from 'react';
 import { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
+import { EMPTY_STATE_GEOMETRY } from '../empty-state/constants';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { AppShell, AppShellPanel, AppShellPanels } from '../app-shell';
-import { ErrorBoundary, PanelErrorBoundary } from '../error-boundary';
+import { AppErrorFallback, ErrorBoundary, PanelErrorBoundary } from '../error-boundary';
 import { ContentPanel as NativePanel } from '../content-panel/ContentPanel';
 import { ContentPanel as WebPanel } from '../content-panel/ContentPanel.web';
 import { BottomEdgeProvider, useClaimBottomEdge } from '../layout/bottom-edge';
@@ -250,4 +251,46 @@ it('does not remount healthy content when its own reset key changes', () => {
   fireEvent.press(view.getByTestId('count'));
   view.rerender(tree('two'));
   expect(view.getByText('1')).toBeTruthy();
+});
+
+it.each(['dark', 'light'] as const)(
+  'uses compact recovery in a %s feed and keeps its siblings mounted',
+  (mode) => {
+    const report = jest.fn();
+    const tree = (fail: boolean, route: string) => (
+      <BloomThemeProvider mode={mode} colorPreset="teal">
+        <Counter />
+        <ErrorBoundary resetKey={route} onError={report}>
+          <Bomb fail={fail} name="private detail" />
+        </ErrorBoundary>
+      </BloomThemeProvider>
+    );
+    const view = render(tree(false, 'top'));
+    fireEvent.press(view.getByTestId('count'));
+    view.rerender(tree(true, 'top'));
+    expect(view.UNSAFE_queryByType(AppErrorFallback)).toBeNull();
+    const group = resolvedStyle(view.getByLabelText(/Something went wrong/).props.style);
+    expect(group.paddingTop).toBe(EMPTY_STATE_GEOMETRY.compact.paddingVertical);
+    expect(group.backgroundColor).toBeUndefined();
+    expect(view.queryByText('private detail')).toBeNull();
+    expect(report).toHaveBeenCalledTimes(1);
+    view.rerender(tree(false, 'top'));
+    fireEvent.press(view.getByText('Try Again'));
+    expect(view.getByText('private detail')).toBeTruthy();
+    view.rerender(tree(true, 'top'));
+    view.rerender(tree(false, 'latest'));
+    expect(view.getByText('private detail')).toBeTruthy();
+    expect(view.getByText('1')).toBeTruthy();
+  },
+);
+
+it('keeps default root recovery independent of Bloom providers and omits error details', () => {
+  const view = render(
+    <ErrorBoundary>
+      <Bomb name="private detail" />
+    </ErrorBoundary>,
+  );
+  expect(view.UNSAFE_getByType(AppErrorFallback)).toBeTruthy();
+  expect(view.queryByText('private detail')).toBeNull();
+  expect(view.getByText('Try Again')).toBeTruthy();
 });
