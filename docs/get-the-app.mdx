@@ -3,7 +3,9 @@
 Use `GetTheAppQR` to let someone reading on a computer open the app's public
 download link on a phone. Supply the link and the localized instruction and
 title. Keep the instruction short enough for one line. The title names the
-button and the dialog and appears below the enlarged code.
+button and appears in the dialog header. Supply `actions` for destinations
+that are available to this reader, such as a store link or an install command.
+The first action is primary. Additional actions wrap below the enlarged code.
 
 ```tsx
 import { AppShell } from '@oxy.so/bloom/app-shell';
@@ -18,6 +20,9 @@ function DownloadCorner() {
       link="https://example.org/app"
       title="Get the app"
       label="Scan to get the app"
+      actions={[
+        { id: 'android', label: 'Android', href: 'https://example.org/app/android' },
+      ]}
       wideOnly={wideOnly}
     />
   );

@@ -1,7 +1,7 @@
 import type { BitMatrix as Matrix } from 'qrcode';
 import { memo, useMemo } from 'react';
 import { borderRadius } from '../styles/tokens';
-import { useTheme } from '../theme/use-theme';
+import { useColorTokens } from '../theme/color-tokens';
 
 function finderCorner(radius: number) {
   if (radius < 3) return borderRadius._2xs;
@@ -31,7 +31,7 @@ function finder(x: number, y: number, unit: number) {
 /** One path for the entire code, regardless of the number of dark modules. */
 export function dotsPath(matrix: Matrix, side: number) {
   const { size } = matrix;
-  const unit = side / (size + 8);
+  const unit = side / (size + 2);
   const end = size - 7;
   let path = finder(0, 0, unit) + finder(end, 0, unit) + finder(0, end, unit);
   for (let row = 0; row < size; row++) {
@@ -52,29 +52,20 @@ export const QRCodeView = memo(function QRCodeView({
   matrix: Matrix;
   side: number;
 }) {
-  const { colors, isDark } = useTheme();
+  const colors = useColorTokens();
   const path = useMemo(() => dotsPath(matrix, side), [matrix, side]);
-  // The path already starts one module in. Leave four clear modules on every
-  // edge, and keep ink dark when the surrounding material switches to dark.
-  const extent = matrix.size + 8;
+  const extent = matrix.size + 2;
   return (
     // Keep the SVG above the card's absolutely positioned backdrop paint.
     <svg
-      style={{
-        position: 'relative',
-        flexShrink: 0,
-        maxWidth: '100%',
-        height: 'auto',
-        forcedColorAdjust: 'none',
-      }}
+      style={{ position: 'relative', flexShrink: 0, maxWidth: '100%', height: 'auto' }}
       aria-hidden="true"
       focusable="false"
       width={side}
       height={side}
-      viewBox={`-3 -3 ${extent} ${extent}`}
+      viewBox={`0 0 ${extent} ${extent}`}
     >
-      {isDark && <rect x={-3} y={-3} width={extent} height={extent} rx={2} fill={colors.white} />}
-      <path fill={colors.black} fillRule="evenodd" d={path} />
+      <path fill={colors.foreground} fillRule="evenodd" d={path} />
     </svg>
   );
 });

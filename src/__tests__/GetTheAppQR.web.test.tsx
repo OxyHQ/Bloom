@@ -263,19 +263,24 @@ it('keeps one title, a close button and an actual link next to a command below t
   expect(document.activeElement).toBe(trigger());
 });
 
-it('keeps four clear modules around dark ink at both sizes without an extra panel', async () => {
-  mockWidth = 1200;
-  await mount(false, link, true);
-  act(() => trigger()?.click());
-  settle();
-  const matrix = jest.requireActual('qrcode').create(link, { errorCorrectionLevel: 'M' }).modules;
-  for (const svg of [
-    trigger()?.querySelector('svg'),
-    dialog()?.querySelector('svg[width="244"]'),
-  ]) {
-    expect(svg?.getAttribute('viewBox')).toBe(`-3 -3 ${matrix.size + 8} ${matrix.size + 8}`);
-    expect(svg?.querySelector('rect')?.getAttribute('fill')).toBe('#ffffff');
-    expect(svg?.querySelector('path')?.getAttribute('fill')).toBe('#000000');
-  }
-  expect(dialog()?.querySelector('[data-testid^="get-the-app-action"]')).toBeNull();
-});
+it.each([false, true])(
+  'uses the same theme ink and transparent QR at both sizes (dark=%s)',
+  async (dark) => {
+    mockWidth = 1200;
+    await mount(false, link, dark);
+    act(() => trigger()?.click());
+    settle();
+    const matrix = jest.requireActual('qrcode').create(link, { errorCorrectionLevel: 'M' }).modules;
+    const ink = trigger()?.querySelector('svg path')?.getAttribute('fill');
+    expect(ink).toBeTruthy();
+    for (const svg of [
+      trigger()?.querySelector('svg'),
+      dialog()?.querySelector('svg[width="244"]'),
+    ]) {
+      expect(svg?.getAttribute('viewBox')).toBe(`0 0 ${matrix.size + 2} ${matrix.size + 2}`);
+      expect(svg?.querySelector('rect')).toBeNull();
+      expect(svg?.querySelector('path')?.getAttribute('fill')).toBe(ink);
+    }
+    expect(dialog()?.querySelector('[data-testid^="get-the-app-action"]')).toBeNull();
+  },
+);
