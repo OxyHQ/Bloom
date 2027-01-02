@@ -1,6 +1,6 @@
 import type React from 'react';
-import { forwardRef } from 'react';
-import { Modal, Platform, StyleSheet } from 'react-native';
+import { forwardRef, useCallback } from 'react';
+import { Keyboard, Modal, Platform, StyleSheet } from 'react-native';
 
 import { BlurWindow } from '../blur/blur-target';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -91,13 +91,23 @@ function SheetKeyboardSync({ keyboardHeight }: { keyboardHeight: SharedValue<num
  * here). No `<KeyboardProvider>`: see `SheetKeyboardSync`.
  */
 function ModalShell({ visible, onRequestClose, keyboardHeight, children }: BottomSheetShellProps) {
+  // Android's Modal forwards a hardware Back key directly to onRequestClose,
+  // even when the soft keyboard still owns the first step of Back.
+  const requestClose = useCallback(() => {
+    if (Platform.OS === 'android' && Keyboard.isVisible?.()) {
+      Keyboard.dismiss();
+      return;
+    }
+    onRequestClose();
+  }, [onRequestClose]);
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onRequestClose}
+      onRequestClose={requestClose}
     >
       {/*
               This <Modal> is its own native window — the same boundary the
