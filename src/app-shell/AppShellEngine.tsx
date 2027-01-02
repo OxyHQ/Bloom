@@ -88,6 +88,8 @@ import { useMeasuredSizeClass, useWindowSizeWhile } from '../hooks/use-width-cla
 import { useRoomChanged } from './use-room-changed';
 import { PanelCssContext, PanelCssLayoutContext } from './panel-layout-css';
 import { useCssShellLayout } from './shell-layout-css';
+import { isPredictiveOverlayBackAvailable } from '../overlay/use-predictive-overlay-back';
+import { DrawerBackGesture } from './DrawerBackGesture';
 import { usePanelInteraction } from './use-panel-interaction';
 import { Z_INDEX } from '../styles/z-index';
 import { useWindow } from '../window/use-window';
@@ -578,7 +580,7 @@ export function createAppShellEngine() {
     const nativeReveal = drawerStyle === 'reveal' && drawerAvailable && Platform.OS !== 'web';
     const [drawerHeld, setDrawerHeld] = useState(isOpen);
     // The drawer's open amount: `reveal` always animates it; the `overlay`
-    // drawer only under `drawerSwipe` (see "the drawer's open amount" below).
+    // drawer only during swipe or predictive back.
     const reveal = useSharedValue(isOpen ? 1 : 0);
     // A request to open or close a native `reveal` drawer moves it before React
     // renders anything: the open amount starts toward its end on the UI thread
@@ -621,7 +623,11 @@ export function createAppShellEngine() {
       : undefined;
     // `drawerSwipe` is a native gesture: the web keeps its press-only drawer.
     const swipeEnabled = drawerSwipe && hasNav && Platform.OS !== 'web';
-    const swipeOverlay = swipeEnabled && drawerStyle === 'overlay';
+    // No native lookup on startup. Retain a predictive overlay during its
+    // closing motion, as a regular swipe already does.
+    const predictiveDrawer =
+      (isOpen || drawerHeld) && !reducedMotion && isPredictiveOverlayBackAvailable();
+    const animatedOverlay = drawerStyle === 'overlay' && (swipeEnabled || predictiveDrawer);
     // A right-to-left swipe reads its start-edge strip from the frame's far
     // side: the frame's exact width, kept where the gesture reads it, and only
     // then (it changes nothing that renders).
@@ -1420,8 +1426,7 @@ export function createAppShellEngine() {
 
     // ---- the drawer's open amount ------------------------------------------
     // `reveal` always animates it; the `overlay` drawer only under
-    // `drawerSwipe`, where a finger drives the same value (below) — without the
-    // swipe it mounts open and unmounts closed, exactly as it always has.
+    // `drawerSwipe` or Android predictive back, which drive the same value.
     // The `overlay` drawer's travel is its whole box sliding in from
     // off-screen: the panel, 12 either side, and the device's side insets when
     // the shell owns the safe area.
@@ -1436,9 +1441,9 @@ export function createAppShellEngine() {
     );
     // Both native drawers keep their contents while a finger or a closing
     // animation can expose them, including before optional preparation finishes.
-    const holdDrawerWhileMoving = nativeReveal || swipeOverlay;
+    const holdDrawerWhileMoving = nativeReveal || animatedOverlay;
     useEffect(() => {
-      const target = isOpen && (drawerStyle === 'reveal' || swipeOverlay) ? 1 : 0;
+      const target = isOpen && (drawerStyle === 'reveal' || animatedOverlay) ? 1 : 0;
       if (target && holdDrawerWhileMoving) setDrawerHeld(true);
       // A request already moving the drawer there (`requestOpen`) is left to run.
       const requested = revealRequested.current;
@@ -1467,7 +1472,7 @@ export function createAppShellEngine() {
     }, [
       isOpen,
       drawerStyle,
-      swipeOverlay,
+      animatedOverlay,
       holdDrawerWhileMoving,
       reducedMotion,
       reveal,
@@ -1497,12 +1502,20 @@ export function createAppShellEngine() {
       onOpenDragStart: holdDrawer,
       onSettle: settleSwipe,
     });
+    const drawerBack =
+      isOpen && predictiveDrawer ? (
+        <DrawerBackGesture
+          inFlow={drawerStyle === 'reveal'}
+          progress={reveal}
+          onClose={() => (nativeReveal ? requestOpen(false) : settleSwipe(false))}
+        />
+      ) : null;
     const overlayDrawerStyle = useAnimatedStyle(
       () =>
-        swipeOverlay
+        animatedOverlay
           ? { transform: [{ translateX: -dir * overlayTravel * (1 - reveal.value) }] }
           : {},
-      IS_WEB ? [swipeOverlay, dir, overlayTravel, reveal] : undefined,
+      IS_WEB ? [animatedOverlay, dir, overlayTravel, reveal] : undefined,
     );
     // The frame's gesture wraps the shell's own root, so the touch's `x` is
     // measured against the box the start-edge strip belongs to.
@@ -1947,15 +1960,13 @@ export function createAppShellEngine() {
         <Backdrop
           onPress={() => requestOpen(false)}
           disabled={!isOpen}
-          progress={swipeOverlay ? reveal : undefined}
+          progress={animatedOverlay ? reveal : undefined}
           blurIntensity={0}
           dimOpacity={0.4}
           accessibilityLabel={drawerCloseLabel}
         />
-        {/* Under `drawerSwipe` the drawer slides on the open amount, and stays
-            mounted while it is visible but not yet (or no longer) open. Without
-            it the same nodes mount open and unmount closed, as they always have. */}
-        {swipeOverlay ? (
+        {/* A sliding drawer stays mounted throughout its closing motion. */}
+        {animatedOverlay ? (
           <Animated.View
             {...overlayFrameProps}
             pointerEvents="box-none"
@@ -1971,9 +1982,10 @@ export function createAppShellEngine() {
       </>
     );
     const drawerRegion =
-      drawerAvailable && (isOpen || (swipeOverlay && drawerHeld)) && drawerSidebar ? (
+      drawerAvailable && (isOpen || (animatedOverlay && drawerHeld)) && drawerSidebar ? (
         <Portal>
-          <OverlayRoot>
+          <OverlayRoot onRequestClose={isOpen ? () => requestOpen(false) : undefined}>
+            {drawerBack}
             {swipeGestures.drawer ? (
               // The open drawer and its backdrop close under a pan toward the
               // start edge. A host box, because the detector attaches to its
@@ -2132,6 +2144,7 @@ export function createAppShellEngine() {
                       (!nativeReveal || isOpen || drawerHeld) && rail
                     )}
                   </Animated.View>
+                  {drawerBack}
                 </View>
               ) : null}
               <Animated.View

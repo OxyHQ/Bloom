@@ -43,7 +43,7 @@ import { ScreenScope } from '../layout/screen-scope';
  * Use `<OverlayRoot>` for the surface's outermost node and `<Backdrop>` for its
  * dimming layer; do not re-implement either with raw `View`s.
  */
-import { createContext, memo, useContext, useMemo } from 'react';
+import { memo, useContext, useMemo } from 'react';
 import { BlurView } from 'expo-blur';
 
 import { useIsRtl } from '../hooks/use-is-rtl';
@@ -63,6 +63,7 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import { WEB_POSITION_FIXED } from '../styles/web-view-style';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { layerForRank, type OverlayLayer } from './stack';
+import { OverlayLayerContext } from './context';
 import { useHardwareBack } from './use-hardware-back';
 import { useModalOverlayRegistration } from './use-modal-overlay-active';
 import { useOverlayLayer } from './use-overlay-layer';
@@ -80,12 +81,11 @@ const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
  * outside any `OverlayRoot` still lands in the overlay band instead of behind
  * the app.
  */
-const OverlayLayerContext = createContext<OverlayLayer>(layerForRank(1));
-OverlayLayerContext.displayName = 'BloomOverlayLayerContext';
+const defaultLayer = layerForRank(1);
 
 /** Z-indices of the enclosing overlay surface. See `OverlayRoot`. */
 export function useOverlayLayerContext(): OverlayLayer {
-  return useContext(OverlayLayerContext);
+  return useContext(OverlayLayerContext) ?? defaultLayer;
 }
 
 /**
