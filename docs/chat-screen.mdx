@@ -405,6 +405,12 @@ The panel compositor resolves responsiveness from its container. `compact={true}
 
 All inline panes stay mounted across selection and breakpoint changes, preserving drafts and scroll positions. Hidden tracks are inert and hidden from assistive technology. Their `Screen` receives the panel's inactive state, so hidden content does not publish scroll updates or chrome.
 
+When `info` is removed, the inspector becomes inactive immediately. The panel
+keeps the last view and its breakpoint until the exit finishes. The conversation
+retains its reading width while the track slides away. Reopening cancels the exit.
+Give the conversation a stable React key per thread so a thread change
+discards the outgoing inspector immediately.
+
 The shared divider handles pointer capture, keyboard resizing, RTL and reduced motion. Web previews update CSS without rendering the conversation on every movement. `onListWidthChange` reports the settled width after a pointer gesture or keyboard resize; `listWidth` remains controlled when supplied.
 
 ## Tokens

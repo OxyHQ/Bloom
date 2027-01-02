@@ -43,6 +43,26 @@ export function eligiblePanels(layout: AppShellPanelLayout, shellWidth: number) 
   );
 }
 
+/** A bounded page switch retains every inline page at reading width. A
+ * partial keep-alive, a floating surface or an expansion is still a split. */
+export function keepsCompactPages(layout: AppShellPanelLayout, axis: PanelAxis) {
+  return (
+    axis === 'horizontal' &&
+    layout.flow === 'bounded' &&
+    (layout.mode ?? 'split') === 'split' &&
+    layout.activePanel !== undefined &&
+    !layout.expandedPanel &&
+    layout.transition !== 'exit-before-enter' &&
+    layout.panels.every(
+      (panel) =>
+        panel.appearance === 'plain' &&
+        panel.keepMounted &&
+        !panel.floating &&
+        panel.hideBelow === undefined,
+    )
+  );
+}
+
 /** Preferred envelope uses base tracks, never temporary expansion or resize. */
 export function panelEnvelope(layout: AppShellPanelLayout, shellWidth: number, gap: number) {
   const panels = eligiblePanels(layout, shellWidth);
@@ -72,6 +92,8 @@ export interface PanelFlexTrack {
   visible: boolean;
   /** Responsive presentation, independent of its open intent. */
   floating?: boolean;
+  /** Retained pages keep a full viewport even when their track is inactive. */
+  retained?: 'page' | 'column';
   /** Along the group's axis. */
   grow: number;
   shrink: number;
@@ -150,6 +172,9 @@ export function resolvePanelFlex(
   const active =
     eligible.find((panel) => panel.id === (layout.expandedPanel ?? layout.activePanel)) ??
     eligible[0];
+  const retained: Pick<PanelFlexTrack, 'retained'> = keepsCompactPages(layout, axis)
+    ? { retained: compact ? 'page' : 'column' }
+    : {};
   const forced = !!layout.expandedPanel || compact;
   const shown = forced ? eligible.filter((panel) => panel.id === active?.id) : eligible;
   const own = (panel: AppShellPanelDefinition) => dimensions[panel.id] ?? panel.width;
@@ -163,11 +188,11 @@ export function resolvePanelFlex(
             (!!declared.floating.whenConstrained && compact && declared.id !== active?.id),
         }
       : {};
+    const base = { id: declared.id, ...floating, ...retained };
     if (position < 0)
       return {
-        id: declared.id,
+        ...base,
         visible: false,
-        ...floating,
         grow: 0,
         shrink: 1,
         basis: 0,
@@ -181,9 +206,8 @@ export function resolvePanelFlex(
     const leading = position > 0 ? gap : 0;
     if (forced || (!deck && shown.length === 1 && dimension === undefined))
       return {
-        id: declared.id,
+        ...base,
         visible: true,
-        ...floating,
         grow: 1,
         shrink: 1,
         basis: 0,
@@ -205,9 +229,8 @@ export function resolvePanelFlex(
           ? 0
           : span;
     return {
-      id: declared.id,
+      ...base,
       visible: true,
-      ...floating,
       grow,
       shrink: deck ? 0 : 1,
       basis,

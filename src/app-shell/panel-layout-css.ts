@@ -4,6 +4,7 @@ import { surfaceRevealCss } from '../surface/use-surface-presence';
 import { breakpointPx } from './constants';
 import {
   panelEnvelope,
+  keepsCompactPages,
   resolvePanelAxis,
   eligiblePanels,
   DEFAULT_PANEL_WIDTH,
@@ -112,6 +113,7 @@ ${group}[data-bloom-panel-resizing="vertical"]{cursor:row-resize}
     const forced =
       !!layout.expandedPanel ||
       (!deck && layout.collapseBelow !== undefined && lower < breakpointPx(layout.collapseBelow));
+    const pageGroup = keepsCompactPages(layout, axis);
     const shown = forced ? eligible.filter((p) => p.id === active?.id) : eligible;
     const flexible = shown.some((p) =>
       vertical
@@ -130,13 +132,23 @@ ${group}[data-bloom-panel-resizing="vertical"]{cursor:row-resize}
       const p = layout.panels[index]!;
       rules += `${item(index)}{--bloom-panel-floating:${p.floating && lower < breakpointPx(p.floating.below) ? 1 : 0}}\n`;
       const position = shown.findIndex((x) => x.id === p.id);
+      const min = vertical ? p.minHeight : p.minWidth;
+      const max = vertical ? p.maxHeight : p.maxWidth;
+      if (pageGroup && !forced) {
+        // Restore columns immediately after a page switch or a resize. A fixed
+        // detail can still slide in and out, but the column's upper bound must
+        // apply on the first split frame and its body must keep the same width.
+        if (min !== undefined && min === max && !p.resizable) {
+          rules += `${item(index)}{overflow:clip!important}${item(index)} > [data-bloom-panel-page]{min-width:min(${min}px,100cqw)!important}\n`;
+          if (position >= 0)
+            rules += `${item(index)}{transition-property:flex-basis,min-width,opacity}\n`;
+        } else if (position >= 0) rules += `${item(index)}{transition:none}\n`;
+      }
       if (position < 0) {
         rules += hidden(index);
         continue;
       }
       const dim = vertical ? (heights[p.id] ?? p.height) : (widths[p.id] ?? p.width);
-      const min = vertical ? p.minHeight : p.minWidth;
-      const max = vertical ? p.maxHeight : p.maxWidth;
       const natural = vertical && (document || layout.mode === 'flow');
       const soleSplit = !deck && !natural && shown.length === 1;
       // A percentage basis resolves to intrinsic content in an indefinite
@@ -220,6 +232,18 @@ ${group}{container-type:normal!important;width:100%!important;min-width:0!import
 ${row}{width:100%!important;min-width:0!important}
 `;
     }
+    // Slide the track boundary, never reflow the page through a sliver. The
+    // group is the nearest query container, even inside a narrow desktop panel.
+    // Leave hidden pages laid out at zero track width so scroll offsets survive.
+    // An incoming track takes any unoccupied room immediately if its predecessor
+    // was removed rather than hidden (e.g. Back from a conditional detail).
+    const pages =
+      pageGroup && active
+        ? `${group} [data-bloom-panel-owner="${scope}"][data-bloom-panel-index]{display:flex!important;overflow:clip!important}
+${group} [data-bloom-panel-owner="${scope}"] > [data-bloom-panel-page]{width:100cqw}
+${item(layout.panels.indexOf(active))}{transition-property:flex-basis}\n`
+        : '';
+    if (forced) rules += pages;
     // Insufficient split capacity selects the same active track, entirely in CSS.
     const minimum =
       eligible.reduce((sum, p) => sum + (vertical ? (p.minHeight ?? 0) : (p.minWidth ?? 0)), 0) +
@@ -233,7 +257,7 @@ ${row}{width:100%!important;min-width:0!important}
             : hidden(index) +
               (p.floating?.whenConstrained ? `${item(index)}{--bloom-panel-floating:1}` : '');
       });
-      rules += '}\n';
+      rules += `${pages}}\n`;
     }
     css += `@container ${responsiveScope} ${query}{${rules}}\n`;
   }

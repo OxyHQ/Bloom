@@ -29,6 +29,7 @@ try {
   for (const [width, compact] of [
     [1400, false],
     [600, true],
+    [390, true],
   ]) {
     const page = await browser.newPage();
     const errors = [];
@@ -54,11 +55,20 @@ try {
         inert: element.hasAttribute('inert'),
       }));
     };
-    await page.waitForFunction(
-      () =>
-        document.querySelector('[data-testid="split-conversation"]')?.getBoundingClientRect()
-          .width > 500,
-    );
+    const waitForPane = (id, single = compact) =>
+      page.waitForFunction(
+        (name, single) => {
+          const paneWidth = document
+            .querySelector(`[data-testid="${name}"]`)
+            ?.getBoundingClientRect().width;
+          const host = document.querySelector('[data-testid="split"]').getBoundingClientRect();
+          return single ? Math.round(paneWidth) === Math.round(host.width) : paneWidth > 500;
+        },
+        {},
+        id,
+        single,
+      );
+    await waitForPane('split-conversation');
     const host = await page.$eval('[data-testid="split"]', (element) => ({
       width: element.getBoundingClientRect().width,
       height: element.getBoundingClientRect().height,
@@ -70,7 +80,7 @@ try {
     const list = await pane('split-list');
     const conversation = await pane('split-conversation');
     if (compact) {
-      assert.ok(conversation.width > 500, `conversation ${conversation.width}`);
+      assert.equal(conversation.width, Math.round(host.width));
       assert.deepEqual(list, { width: 0, hidden: true, inert: true });
     } else {
       assert.equal(list.width, 340);
@@ -79,29 +89,67 @@ try {
 
     // The real identity opens the info pane. Desktop keeps the three regions;
     // compact keeps the hidden list and conversation mounted but inert.
+    const draft = await page.waitForSelector('[data-testid="split-conversation"] textarea');
+    assert.ok(draft);
+    await draft.type('Unsent draft');
     await page.click('[data-testid="split-conversation"] [aria-label="Ana Restrepo"]');
+    // Sample content while the track edge moves. Endpoint geometry alone misses
+    // text reflowing through a sliver and the resulting scroll anchoring jumps.
     await page.waitForFunction(
-      () =>
-        Math.round(
-          document.querySelector('[data-testid="split-info"]')?.getBoundingClientRect().width ?? 0,
-        ) ===
-        (innerWidth < 800
-          ? Math.round(
-              document.querySelector('[data-testid="split"]').getBoundingClientRect().width,
-            )
-          : 380),
+      (single) => {
+        const measure = (name) => {
+          const el = document.querySelector(`[data-testid="${name}"]`);
+          return el && Math.round(el.getBoundingClientRect().width);
+        };
+        const track = measure('split-info');
+        if (track === null) return false;
+        const expected = single ? measure('split') : 380;
+        if (measure('split-info-surface-bounds') !== expected)
+          throw Error(`Info content must keep its ${expected}px width while opening`);
+        if (single && measure('split-conversation-surface-bounds') !== expected)
+          throw Error('The retained conversation must keep the full host width');
+        return track === expected;
+      },
+      { polling: 'raf' },
+      compact,
     );
     const info = await pane('split-info');
     if (compact) {
-      assert.ok(info.width > 500, `info ${info.width}`);
+      assert.equal(info.width, Math.round(host.width));
       assert.deepEqual(await pane('split-list'), { width: 0, hidden: true, inert: true });
       assert.deepEqual(await pane('split-conversation'), { width: 0, hidden: true, inert: true });
     } else {
       assert.equal(info.width, 380);
       assert.ok((await pane('split-conversation')).width > 320);
       assert.equal(info.hidden, false);
-      const grip = await page.$('[role="separator"][aria-label="Resize the conversation list"]');
+      // Resize through compact with info still selected. The old full-bleed
+      // inspector must not occupy an entire desktop row while it contracts.
+      await page.setViewport({ width: 600, height: 900 });
+      await waitForPane('split-info', true);
+      await page.setViewport({ width, height: 900 });
+      await page.waitForFunction(
+        () => {
+          const size = (name) =>
+            document.querySelector(`[data-testid="${name}"]`).getBoundingClientRect().width;
+          if (size('split') < 1000) return false;
+          if (size('split-conversation') < 320 || size('split-info') > 380)
+            throw Error('The split must use column widths immediately after a resize');
+          return size('split-info') === 380;
+        },
+        { polling: 'raf' },
+      );
+      const grip = await page.waitForSelector(
+        '[role="separator"][aria-label="Resize the conversation list"]',
+      );
       assert.ok(grip, 'the list grip is named');
+      await grip.focus();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-testid="split-list"]').getBoundingClientRect().width ===
+          356,
+      );
+      assert.equal((await pane('split-info')).width, 380);
       const box = await grip.boundingBox();
       assert.ok(box);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -110,30 +158,20 @@ try {
       await page.mouse.up();
       await page.waitForFunction(
         () =>
-          document.querySelector('[data-testid="split-list"]')?.getBoundingClientRect().width > 360,
+          document.querySelector('[data-testid="split-list"]')?.getBoundingClientRect().width > 376,
       );
       assert.equal((await pane('split-info')).width, 380, 'resizing the list preserves info width');
     }
     await page.click('[data-testid="split-info"] [aria-label="Close"]');
-    await page.waitForFunction(
-      () =>
-        document.querySelector('[data-testid="split-conversation"]')?.getBoundingClientRect()
-          .width > 500,
-    );
+    await waitForPane('split-conversation');
+    assert.equal(await draft.evaluate((el) => el.isConnected && el.value), 'Unsent draft');
     if (compact) {
       await page.click('[data-testid="split-conversation"] [aria-label="Back"]');
-      await page.waitForFunction(
-        () =>
-          document.querySelector('[data-testid="split-list"]')?.getBoundingClientRect().width > 500,
-      );
+      await waitForPane('split-list');
       assert.deepEqual(await pane('split-conversation'), { width: 0, hidden: true, inert: true });
       await page.click('[data-testid="split-list"] [aria-label="Teodor Ilić, last seen recently"]');
       await page.waitForSelector('[data-testid="split-conversation"] [aria-label="Teodor Ilić"]');
-      await page.waitForFunction(
-        () =>
-          document.querySelector('[data-testid="split-conversation"]')?.getBoundingClientRect()
-            .width > 500,
-      );
+      await waitForPane('split-conversation');
       assert.deepEqual(await pane('split-list'), { width: 0, hidden: true, inert: true });
     }
     assert.deepEqual(errors, []);

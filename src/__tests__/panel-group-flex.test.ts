@@ -137,3 +137,32 @@ it('keeps the sole reading pane on one percentage basis across scroll owners', (
     expect(css).not.toContain('interpolate-size:numeric-only');
   }
 });
+
+it('retains reading widths only for complete inline page groups', () => {
+  const thread = { id: 'thread', appearance: 'plain' as const, keepMounted: true };
+  const info = { ...thread, id: 'info', width: 318, minWidth: 318, maxWidth: 318 };
+  const layout: AppShellPanelLayout = {
+    flow: 'bounded',
+    activePanel: 'thread',
+    collapseBelow: 800,
+    panels: [thread, info],
+  };
+  const tracks = resolvePanelFlex(layout, 390, 390, 1);
+  expect(tracks[1]).toMatchObject({ retained: 'page', visible: false });
+  const wide = { ...layout, panels: [thread, { ...info, visible: false }] };
+  expect(resolvePanelFlex(wide, 1200, 1200, 1)[1]).toMatchObject({
+    retained: 'column',
+    visible: false,
+  });
+  expect(panelLayoutCss('chat', wide, 1)).toContain('min-width:min(318px,100cqw)');
+  const floating = { below: 700, open: true, onOpenChange: () => {}, label: 'Info' };
+  for (const other of [
+    { ...info, floating },
+    { ...info, keepMounted: false },
+    { ...info, hideBelow: 650 },
+  ]) {
+    const group = { ...layout, panels: [thread, other] };
+    expect(resolvePanelFlex(group, 390, 390, 1)[0]?.retained).toBeUndefined();
+    expect(panelLayoutCss('other', group, 1)).not.toContain('data-bloom-panel-page');
+  }
+});

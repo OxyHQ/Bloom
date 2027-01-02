@@ -705,6 +705,8 @@ export function createPanelLayoutView(
       duration: fadeMs,
       easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
     });
+    const page = track.retained === 'page';
+    const column = track.retained === 'column';
     // A track a breakpoint changed lands at once, as a live resize lays a window
     // out; only a change of the layout itself moves. `resized` is read, not
     // followed: its turning back is no new geometry.
@@ -724,7 +726,7 @@ export function createPanelLayoutView(
           visible: track.visible,
         },
         transition === 'exit-before-enter',
-        reduced || resized || held,
+        reduced || resized || held || (column && track.visible),
         track.floating ? undefined : captureNativeCompletion(),
       );
     }, [
@@ -735,6 +737,7 @@ export function createPanelLayoutView(
       track.gap,
       track.visible,
       track.floating,
+      column,
       panel.visible,
       grow,
       basis,
@@ -764,39 +767,50 @@ export function createPanelLayoutView(
               flexGrow: grow.value,
               flexShrink: track.shrink,
               flexBasis: 'auto' as const,
-              ...(vertical
+              ...(page
                 ? {
                     width: '100%' as const,
-                    // Before hydration (no viewport on the server) a shown track fills.
-                    height:
-                      !layoutReady && track.visible && !naturalHeight
-                        ? ('100%' as const)
-                        : (naturalHeight || track.basisAuto) && track.visible
-                          ? ('auto' as const)
-                          : !track.visible && document && opacity.value > 0.001
-                            ? lastHeight.value
-                            : basis.value,
+                    height: '100%' as const,
                     minWidth: 0,
-                    minHeight: min.value,
-                    maxWidth: UNSET,
-                    maxHeight: Number.isFinite(max.value) ? max.value : UNSET,
-                  }
-                : {
-                    width: !layoutReady && track.visible ? ('100%' as const) : basis.value,
-                    height:
-                      !track.visible && document
-                        ? opacity.value > 0.001
-                          ? lastHeight.value
-                          : 0
-                        : UNSET,
-                    minWidth: min.value,
                     minHeight: 0,
-                    maxWidth: Number.isFinite(max.value) ? max.value : UNSET,
-                    maxHeight: !track.visible && opacity.value <= 0.001 ? 0 : UNSET,
-                  }),
-              marginInlineStart: vertical ? 0 : leading.value,
+                    maxWidth: UNSET,
+                    maxHeight: UNSET,
+                  }
+                : vertical
+                  ? {
+                      width: '100%' as const,
+                      // Before hydration (no viewport on the server) a shown track fills.
+                      height:
+                        !layoutReady && track.visible && !naturalHeight
+                          ? ('100%' as const)
+                          : (naturalHeight || track.basisAuto) && track.visible
+                            ? ('auto' as const)
+                            : !track.visible && document && opacity.value > 0.001
+                              ? lastHeight.value
+                              : basis.value,
+                      minWidth: 0,
+                      minHeight: min.value,
+                      maxWidth: UNSET,
+                      maxHeight: Number.isFinite(max.value) ? max.value : UNSET,
+                    }
+                  : {
+                      width: !layoutReady && track.visible ? ('100%' as const) : basis.value,
+                      height:
+                        !track.visible && document
+                          ? opacity.value > 0.001
+                            ? lastHeight.value
+                            : 0
+                          : UNSET,
+                      minWidth: min.value,
+                      minHeight: 0,
+                      maxWidth: Number.isFinite(max.value) ? max.value : UNSET,
+                      maxHeight: !track.visible && opacity.value <= 0.001 ? 0 : UNSET,
+                    }),
+              marginInlineStart: vertical || page ? 0 : leading.value,
               marginTop: vertical ? leading.value : 0,
-              ...(IS_WEB ? null : { opacity: opacity.value }),
+              // The returning page is already drawn when the outgoing one
+              // begins to fade, even if it was removed in this commit.
+              ...(IS_WEB ? null : { opacity: page && track.visible ? 1 : opacity.value }),
               transform: [{ scale: panelScale.value }],
             },
       IS_WEB
@@ -811,6 +825,7 @@ export function createPanelLayoutView(
             lastHeight,
             vertical,
             track.visible,
+            page,
             track.shrink,
             track.basisAuto,
             document,
@@ -998,6 +1013,9 @@ export function createPanelLayoutView(
                     ),
                   }
                 : undefined,
+              // Keep inactive pages out of flex distribution without taking
+              // away their viewport, including during a keyboard resize.
+              page && !track.visible ? { position: 'absolute', top: 0, start: 0 } : undefined,
               !track.visible ? { overflow: 'hidden' } : undefined,
               resizable ? { zIndex: 1 } : undefined,
               Platform.OS !== 'web' ? reorderStyle : undefined,
@@ -1029,9 +1047,18 @@ export function createPanelLayoutView(
                 clip/visible preserves the document's vertical sticky scroll root. */}
                   <ColorScope colorPreset={scopeColorPreset} seed={scopeSeed} asChild>
                     <View
+                      {...(cssScope && panel.keepMounted
+                        ? { dataSet: { bloomPanelPage: '' } }
+                        : {})}
                       testID={testID ? `${testID}-surface-bounds` : undefined}
                       style={[
                         FILL,
+                        column &&
+                        panel.minWidth !== undefined &&
+                        panel.minWidth === panel.maxWidth &&
+                        !panel.resizable
+                          ? { minWidth: panel.minWidth }
+                          : undefined,
                         boundedRail
                           ? ({
                               height: webViewportHeightMinus(
