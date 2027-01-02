@@ -31,7 +31,10 @@ import { valueAtPage, type PageModel } from '../pages';
 import { TabPageContentContext, type TabPageContentHold } from '../page-content';
 import type { ViewRef } from '../../styles/native-refs';
 import type { TabBackPreview } from './back-preview';
-import { PredictiveBackHost, isPredictiveBackAvailable } from './PredictiveBackHost';
+import {
+  PredictiveBackHost,
+  isPredictiveBackAvailable,
+} from '../../panel-routing/expo-router/PredictiveBackHost';
 import {
   loadPagerView,
   warnPagerViewUnavailable,

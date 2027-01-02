@@ -16,7 +16,7 @@ type ScreenProps = { activityState: number; shouldFreeze?: boolean; children: Re
 jest.mock('react-native-screens', () => ({
   Screen: (props: ScreenProps) => props.children,
 }));
-jest.mock('../tab-pager/expo-router/PredictiveBackHost', () => ({
+jest.mock('../panel-routing/expo-router/PredictiveBackHost', () => ({
   isPredictiveBackAvailable: () => false,
   PredictiveBackHost: (props: { children: React.ReactNode }) => props.children,
 }));

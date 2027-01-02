@@ -49,7 +49,7 @@ jest.mock('../tab-pager/context', () => ({
   useTabPagerContext: () => ({ ...mockContext, navigationScopeKey: mockScope }),
 }));
 jest.mock('../panel-routing/expo-router', () => ({ useIsFocused: () => mockFocused }));
-jest.mock('../tab-pager/expo-router/PredictiveBackHost', () => ({
+jest.mock('../panel-routing/expo-router/PredictiveBackHost', () => ({
   isPredictiveBackAvailable: () => mockNativeAvailable,
 }));
 jest.mock('../tab-pager/expo-router/pager-view-module', () => ({

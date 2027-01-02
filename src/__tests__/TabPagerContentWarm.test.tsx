@@ -17,7 +17,7 @@ import { useTabPageContentPainted } from '../tab-pager/page-content';
 jest.mock('react-native-screens', () => ({
   Screen: (props: { children: React.ReactNode }) => props.children,
 }));
-jest.mock('../tab-pager/expo-router/PredictiveBackHost', () => ({
+jest.mock('../panel-routing/expo-router/PredictiveBackHost', () => ({
   isPredictiveBackAvailable: () => false,
   PredictiveBackHost: (props: { children: React.ReactNode }) => props.children,
 }));

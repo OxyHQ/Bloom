@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { useNavigation } from 'expo-router';
-import { usePredictiveBackRuntime } from './use-predictive-back-runtime';
-import { isPredictiveBackAvailable } from './PredictiveBackHost';
+import { usePredictiveBackRuntime } from '../../panel-routing/expo-router/use-predictive-back-runtime';
+import { isPredictiveBackAvailable } from '../../panel-routing/expo-router/PredictiveBackHost';
 import { useSharedValue } from 'react-native-reanimated';
 import { animateMotion } from '../../motion/recipes';
 import { useRouter, usePathname, type Href } from '../../panel-routing/expo-router';
