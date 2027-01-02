@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.3
+
+### Fixed
+
+- Android controls refresh their own lens immediately on changes to tint, shape or color scheme. Enabling Send while typing no longer requires touching the button to see its active color. Rebuild the native client to pick up the fix.
+
 ## 1.3.2
 
 ### Fixed
