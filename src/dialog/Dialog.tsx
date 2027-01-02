@@ -56,6 +56,8 @@ import Animated, {
 import { BottomSheet, type BottomSheetRef } from '../bottom-sheet';
 import type { DismissAttemptReason } from '../bottom-sheet/types';
 import { ScrollArea } from '../layout/ScrollArea';
+import { SurfacePageBackEnabled } from '../overlay/context';
+import { SurfaceBackPage } from '../overlay/SurfaceBackPage';
 import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
@@ -150,7 +152,7 @@ export function Dialog({ placement, frame, children, header, onDismissed, ...pro
         typography={frame?.typography}
         ColorScope={BloomColorScope}
       >
-        <DialogBottomSheet {...rest} />
+        <DialogBottomSheet {...rest} BackPage={SurfaceBackPage} />
       </DialogFrameProvider>
     );
   }
@@ -370,7 +372,7 @@ function CenteredOrSideDialog({
   // or a swipe whatever the prop said. `close()` and the header's close button
   // dismiss by ref, which the veto does not see. Back first takes the header's
   // back when it shows one.
-  const { onDismissAttempt, previewBackDismissal } = useDismissAttempt(
+  const { onDismissAttempt, previewBackDismissal, backStep } = useDismissAttempt(
     dismissOnBackdrop,
     dismissOnBack,
     header,
@@ -422,18 +424,29 @@ function CenteredOrSideDialog({
   // collapsing title over its own scroll content. The large title + screen body
   // scroll under the bar, feeding the shared collapse controller. `contentPadding`
   // is dropped (the large title + screens own their padding).
+  const page = header ? (
+    <SurfaceBackPage
+      {...backStep}
+      style={
+        !scrollableResolved || (isSide && presentation !== 'fullscreen')
+          ? { flex: 1, minHeight: 0 }
+          : undefined
+      }
+    >
+      {bodyNode}
+    </SurfaceBackPage>
+  ) : (
+    bodyNode
+  );
   const headerBody = header ? (
-    scrollableResolved ? (
-      <>
+    <>
+      {scrollableResolved ? (
         <DialogLargeTitle controller={headerController} header={header} />
-        <DialogHeaderProvider controller={headerController}>{bodyNode}</DialogHeaderProvider>
-      </>
-    ) : (
-      <>
+      ) : (
         <DialogNavBarSpacer controller={headerController} header={header} />
-        <DialogHeaderProvider controller={headerController}>{bodyNode}</DialogHeaderProvider>
-      </>
-    )
+      )}
+      <DialogHeaderProvider controller={headerController}>{page}</DialogHeaderProvider>
+    </>
   ) : null;
 
   if (isSide) {
@@ -470,7 +483,7 @@ function CenteredOrSideDialog({
           containerStyle={containerStyle}
           style={style}
         >
-          {bodyNode}
+          {page}
         </SideSheet>
       </Context.Provider>
     );
@@ -949,9 +962,13 @@ function SideSheet({
                       collapse={false}
                     />
                     <DialogNavBarSpacer controller={headerController} header={header} />
-                    <DialogHeaderProvider controller={headerController}>
-                      {surfaceChildren}
-                    </DialogHeaderProvider>
+                    <SurfacePageBackEnabled.Provider
+                      value={open && !retainingExit && motion.duration !== 0}
+                    >
+                      <DialogHeaderProvider controller={headerController}>
+                        {surfaceChildren}
+                      </DialogHeaderProvider>
+                    </SurfacePageBackEnabled.Provider>
                   </View>
                 ) : (
                   <View

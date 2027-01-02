@@ -291,6 +291,11 @@ Android's own dialogs do (cancelable, but not canceled on touch outside).
 - When the dialog's header shows a back button (a screen's `useDialogHeader({ onBack })`), Back and
   Escape do what it does, a step back inside the dialog, and close nothing. With no back button they
   close the dialog when `dismissOnBack` allows it.
+- On Android builds with predictive Back, the current page follows the gesture
+  while the dialog and its backdrop stay in place. Cancelling restores the page.
+  Releasing the gesture calls the visible back action once, even when the
+  dialog itself blocks dismissal. If that action disappears during a gesture,
+  releasing it leaves the dialog open.
 - A surface takes the same option: `surfaces.present(render, { dismissOnBackdrop: false,
   dismissOnBack: true })`.
 - `close()` and the header's close button are not user dismissals: neither prop stops them.

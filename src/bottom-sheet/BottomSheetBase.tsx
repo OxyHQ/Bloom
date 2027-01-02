@@ -1,3 +1,4 @@
+import { SurfacePageBackEnabled } from '../overlay/context';
 import { IS_WEB } from '../styles/platform';
 import { sheetPanIntent } from './drag-geometry';
 import { sheetFooterOffset } from './footer-position';
@@ -774,7 +775,9 @@ export const BottomSheetBase = forwardRef(
     // (`layout/screen-scope.tsx`).
     const surfaceChildren = (
       <SheetKeyboardProvider value={keyboardHeight}>
-        <ScreenScope sizing={sizing}>{children}</ScreenScope>
+        <SurfacePageBackEnabled.Provider value={visible && motion.duration !== 0}>
+          <ScreenScope sizing={sizing}>{children}</ScreenScope>
+        </SurfacePageBackEnabled.Provider>
       </SheetKeyboardProvider>
     );
 

@@ -1,11 +1,11 @@
-import type { ComponentType, ReactNode } from 'react';
-import { act, render } from '@testing-library/react-native';
-import { BackHandler, Platform, Text, View } from 'react-native';
+import { useState, type ComponentType, type ReactNode } from 'react';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { BackHandler, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
 import { SafeAreaFrameContext } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '../bottom-sheet';
-import { Dialog } from '../dialog';
+import { Dialog, useDialogHeader } from '../dialog';
 import * as Motion from '../hooks/use-prefers-reduced-motion';
 import { RiSettings6Line } from '../icons/remix/RiSettings6Line';
 import { SettingsModal } from '../settings-modal/SettingsModal';
@@ -65,6 +65,14 @@ function gesture(tree: ReturnType<typeof render>) {
     act(() => callback({ phase, progress, edge: 'right' }));
 }
 
+function activeMotion(tree: ReturnType<typeof render>) {
+  const active = tree
+    .UNSAFE_getAllByType(SurfaceBackGesture)
+    .filter(({ props }) => props.enabled && props.open);
+  if (active.length !== 1 || !active[0]) throw new Error('Expected one active preview');
+  return active[0].props;
+}
+
 function hardwareBack() {
   const calls = jest.mocked(BackHandler.addEventListener).mock.calls;
   const back = calls[calls.length - 1]?.[1];
@@ -115,7 +123,7 @@ it('follows the actual height of the sheet, cancels to rest and asks the guard o
   frame('commit');
   expect(guard).toHaveBeenCalledTimes(2);
 });
-it('does not preview an arbitrary guard, a nested step or a modal that blocks Back', () => {
+it('previews only the step inside a guarded sheet, never a blocked dismissal', () => {
   const step = jest.fn();
   const tree = render(
     wrapper(
@@ -132,7 +140,8 @@ it('does not preview an arbitrary guard, a nested step or a modal that blocks Ba
       </Dialog>,
     ),
   );
-  expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+  expect(tree.UNSAFE_getByType(Host)).toBeTruthy();
+  expect(activeMotion(tree).kind).toBe('custom');
   expect(step).not.toHaveBeenCalled();
   tree.rerender(
     wrapper(
@@ -170,7 +179,7 @@ it.each(['end', 'bottom', 'center'] as const)(
       );
     const tree = render(ui());
     const frame = gesture(tree);
-    const props = tree.UNSAFE_getByType(SurfaceBackGesture).props;
+    const props = activeMotion(tree);
     if (props.kind === 'bottom') props.height.value = 420;
     const origin = props.position.value;
     frame('start');
@@ -181,9 +190,31 @@ it.each(['end', 'bottom', 'center'] as const)(
     frame('start');
     frame('progress', 0.3);
     tree.rerender(ui(step));
-    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    frame('commit'); // A stale close gesture cannot take the new step.
     expect(props.position.value).toBe(origin);
     expect(step).not.toHaveBeenCalled();
+    const inner = gesture(tree);
+    const page = activeMotion(tree);
+    expect(page.kind).toBe('custom');
+    inner('start');
+    inner('progress', 0.6);
+    expect(page.position.value).toBeLessThan(1);
+    expect(props.position.value).toBe(origin);
+    inner('cancel');
+    expect(page.position.value).toBe(1);
+    expect(step).not.toHaveBeenCalled();
+    inner('start');
+    inner('progress', 0.6);
+    inner('commit'); // A veto leaves the same page mounted.
+    expect(step).toHaveBeenCalledTimes(1);
+    expect(page.position.value).toBe(1);
+    inner('start');
+    inner('progress', 0.8);
+    tree.rerender(ui());
+    inner('commit'); // The old page gesture must not become a close.
+    expect(activeMotion(tree).kind).toBe(props.kind);
+    expect(page.position.value).toBe(1);
+    expect(step).toHaveBeenCalledTimes(1);
     expect(close).not.toHaveBeenCalled();
   },
 );
@@ -460,5 +491,200 @@ describe('Fullscreen video returning to portrait', () => {
     expect(tree.getAllByText('Film')).toHaveLength(1);
     gesture(tree)('commit');
     expect(close).toHaveBeenCalledTimes(3);
+  });
+});
+
+function StepEditor({ back }: { back: (depth: number, value: string) => void }) {
+  const [value, setValue] = useState('');
+  const [depth, setDepth] = useState(0);
+  useDialogHeader({
+    title: depth ? 'Edit' : 'Save',
+    onBack: depth
+      ? () => {
+          back(depth, value);
+          setDepth(depth - 1);
+        }
+      : undefined,
+  });
+  return (
+    <>
+      <TextInput testID="field" value={value} onChangeText={setValue} />
+      <Text onPress={() => setDepth(depth + 1)}>{`Step ${depth}`}</Text>
+    </>
+  );
+}
+
+function ProtectedEditor({ busy, back }: { busy: boolean; back: () => void }) {
+  useDialogHeader({ title: 'Highlights', onBack: busy ? undefined : back, showClose: false });
+  return <Text>Highlight cover</Text>;
+}
+
+describe('In-dialog navigation', () => {
+  it.each([true, false])(
+    'retains the field and returns one step at a time (scrollable=%s)',
+    (scrollable) => {
+      const back = jest.fn(),
+        close = jest.fn();
+      const tree = render(
+        wrapper(
+          <Dialog
+            open
+            placement="bottom"
+            header={{ title: 'Save', largeTitle: false }}
+            scrollable={scrollable}
+            onClose={close}
+          >
+            <StepEditor back={back} />
+          </Dialog>,
+        ),
+      );
+      const field = tree.getByTestId('field');
+      const root = activeMotion(tree);
+      expect(root.kind).toBe('bottom');
+      fireEvent.changeText(field, 'Draft');
+      fireEvent.press(tree.getByText('Step 0'));
+      fireEvent.press(tree.getByText('Step 1'));
+      expect(tree.getByTestId('field')).toBe(field);
+      expect(tree.getByTestId('field').props.value).toBe('Draft');
+      const step = gesture(tree);
+      const page = activeMotion(tree);
+      expect(page.kind).toBe('custom');
+      const baseline = root.position.value;
+      step('start');
+      step('progress', 0.72);
+      expect(page.position.value).toBeLessThan(1);
+      expect(root.position.value).toBe(baseline);
+      expect(back).not.toHaveBeenCalled();
+      step('cancel');
+      expect(page.position.value).toBe(1);
+      expect(tree.getByText('Step 2')).toBeTruthy();
+      step('start');
+      step('progress', 0.4);
+      fireEvent.changeText(field, 'Latest');
+      step('commit');
+      expect(back.mock.calls).toEqual([[2, 'Latest']]);
+      expect(tree.getByText('Step 1')).toBeTruthy();
+      gesture(tree)('commit');
+      expect(back.mock.calls).toEqual([
+        [2, 'Latest'],
+        [1, 'Latest'],
+      ]);
+      expect(tree.getByText('Step 0')).toBeTruthy();
+      expect(tree.getByTestId('field')).toBe(field);
+      expect(activeMotion(tree).kind).toBe('bottom');
+      expect(close).not.toHaveBeenCalled();
+    },
+  );
+
+  it('permits a step in a protected editor and drops it when busy or replaced by a custom left slot', () => {
+    const back = jest.fn(),
+      close = jest.fn();
+    const ui = (busy: boolean, custom = false) =>
+      wrapper(
+        <Dialog
+          open
+          placement="bottom"
+          header={{ title: 'Highlights', left: custom ? <Text>Done</Text> : undefined }}
+          scrollable={false}
+          dismissOnBack={false}
+          dismissOnBackdrop={false}
+          onClose={close}
+        >
+          <ProtectedEditor busy={busy} back={back} />
+        </Dialog>,
+      );
+    const tree = render(ui(false));
+    gesture(tree)('commit');
+    expect(back).toHaveBeenCalledTimes(1);
+    const old = gesture(tree);
+    old('start');
+    old('progress', 0.65);
+    tree.rerender(ui(true));
+    old('commit');
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    tree.rerender(ui(false, true));
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('lets the top child take a gesture, preserving its parent and rejecting a late parent commit', () => {
+    const parent = jest.fn(),
+      child = jest.fn();
+    const ui = (showChild: boolean) =>
+      wrapper(
+        <Dialog open placement="end" header={{ title: 'Parent', onBack: parent }}>
+          <Text>Editor</Text>
+          {showChild && (
+            <Dialog open placement="end" header={{ title: 'Child', onBack: child }}>
+              <Text>Cover</Text>
+            </Dialog>
+          )}
+        </Dialog>,
+      );
+    const tree = render(ui(false));
+    const old = gesture(tree);
+    const { position } = activeMotion(tree);
+    old('start');
+    old('progress', 0.64);
+    tree.rerender(ui(true));
+    old('commit');
+    expect(parent).not.toHaveBeenCalled();
+    expect(position.value).toBe(1);
+    const owners = tree.UNSAFE_getAllByType(Host).filter((node) => node.props.ownsBack);
+    expect(owners).toHaveLength(1);
+    act(() => owners[0]?.props.onBloomOverlayBack({ phase: 'commit', progress: 1, edge: 'left' }));
+    expect(child).toHaveBeenCalledTimes(1);
+    expect(parent).not.toHaveBeenCalled();
+    tree.rerender(ui(false));
+    gesture(tree)('commit');
+    expect(parent).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a wide centered card and its dimmer at rest while a step moves', () => {
+    mockWindowSize({ width: 1100, height: 720 });
+    const back = jest.fn();
+    const tree = render(
+      wrapper(
+        <Dialog open placement="center" header={{ title: 'Editor', onBack: back }}>
+          <Text>Body</Text>
+        </Dialog>,
+      ),
+    );
+    const card = tree
+      .UNSAFE_getAllByType(SurfaceBackGesture)
+      .find((node) => node.props.kind === 'card');
+    if (!card) throw new Error('Expected a centered card');
+    const { position, backdrop } = card.props;
+    const frame = gesture(tree);
+    frame('start');
+    frame('progress', 0.78);
+    expect(activeMotion(tree).position.value).toBeLessThan(1);
+    expect([position.value, backdrop.value]).toEqual([1, 1]);
+    frame('commit');
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps native Back and a single step when motion is disabled', () => {
+    jest.mocked(Motion.usePrefersReducedMotion).mockReturnValue(true);
+    const back = jest.fn(),
+      close = jest.fn();
+    const tree = render(
+      wrapper(
+        <Dialog
+          open
+          placement="bottom"
+          dismissOnBack={false}
+          header={{ title: 'Edit', onBack: back }}
+          onClose={close}
+        >
+          <Text>Body</Text>
+        </Dialog>,
+      ),
+    );
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+    act(() => tree.UNSAFE_getByType(Modal).props.onRequestClose());
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
   });
 });

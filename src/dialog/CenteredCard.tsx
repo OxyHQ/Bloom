@@ -1,3 +1,4 @@
+import { SurfacePageBackEnabled } from '../overlay/context';
 import { IS_WEB } from '../styles/platform';
 import type React from 'react';
 import {
@@ -288,7 +289,9 @@ export const CenteredCard = forwardRef(
 
     const body = (
       <SheetKeyboardProvider value={keyboardHeight}>
-        <ScreenScope>{children}</ScreenScope>
+        <SurfacePageBackEnabled.Provider value={visible && motion.duration !== 0}>
+          <ScreenScope>{children}</ScreenScope>
+        </SurfacePageBackEnabled.Provider>
       </SheetKeyboardProvider>
     );
 

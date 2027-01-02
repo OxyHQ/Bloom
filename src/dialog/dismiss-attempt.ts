@@ -68,7 +68,19 @@ export function useDismissAttempt(
       headerBack: currentHeaderBack(now.header, now.controller),
     });
   }, []);
-  return { onDismissAttempt, previewBackDismissal: dismissOnBack && !headerBackShown };
+  // A page gesture may only run a page action. If its owner changed
+  // before Android delivered the commit, never fall through to dismissal.
+  const requestStep = useCallback(() => {
+    const now = latest.current;
+    currentHeaderBack(now.header, now.controller)?.();
+    // The page can veto Back or remain mounted with another step.
+    return false;
+  }, []);
+  return {
+    onDismissAttempt,
+    previewBackDismissal: dismissOnBack && !headerBackShown,
+    backStep: { enabled: headerBackShown, onRequestClose: requestStep },
+  };
 }
 
 /** Read the policy without executing it. A preview must never pop a step. */

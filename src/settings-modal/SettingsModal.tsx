@@ -1,30 +1,9 @@
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { SurfaceBackPage } from '../overlay/SurfaceBackPage';
 import { Screen, ScreenScrollView } from '../screen/index';
 import { ScrollArea } from '../layout/ScrollArea';
 import { SurfaceBackGesture } from '../overlay/SurfaceBackGesture';
 import { isPredictiveOverlayBackAvailable } from '../overlay/use-predictive-overlay-back';
-import { IS_WEB } from '../styles/platform';
 import { createSettings, type SettingsBackFrameProps } from './SettingsModalBase';
-
-function PagePreview({ children, open, enabled, onRequestClose }: SettingsBackFrameProps) {
-  const position = useSharedValue(1);
-  const motion = useAnimatedStyle(
-    () => ({ opacity: position.value, transform: [{ scale: position.value }] }),
-    IS_WEB ? [position] : undefined,
-  );
-  return (
-    <Animated.View style={[{ flex: 1, minWidth: 0 }, motion]}>
-      <SurfaceBackGesture
-        kind="custom"
-        open={open}
-        enabled={enabled}
-        position={position}
-        onRequestClose={onRequestClose}
-      />
-      {children}
-    </Animated.View>
-  );
-}
 
 function SettingsBackFrame(props: SettingsBackFrameProps) {
   const { children, page, enabled, open, position, backdrop, onRequestClose } = props;
@@ -41,7 +20,19 @@ function SettingsBackFrame(props: SettingsBackFrameProps) {
         backdrop={backdrop}
         onRequestClose={onRequestClose}
       />
-      {page ? <PagePreview {...props} /> : children}
+      {page ? (
+        <SurfaceBackPage
+          open={open}
+          enabled={enabled}
+          onRequestClose={onRequestClose}
+          style={{ flex: 1, minWidth: 0 }}
+          fade
+        >
+          {children}
+        </SurfaceBackPage>
+      ) : (
+        children
+      )}
     </>
   );
 }
