@@ -158,7 +158,27 @@ The list renders **in flow** above the bar rather than in a portal. Anchoring it
 
 ## Attachment menu
 
-`Popover`, not a surface of its own. Bloom's popover is already an anchored panel on a pointer and a bottom sheet on a phone, so this family ships **no platform fork**: it inherits the dismissal, stacking and focus behaviour those surfaces were gated for. `layout="grid"` (default, `columns` 4) draws 48px tinted discs with captions of up to two centred lines, as explicit rows rather than one wrapping row (Android's Yoga clipped the second line of a wrapped row of Buttons); `layout="list"` draws rows. `recent` is a slot above the items for a recent-gallery strip.
+The standard attachment menu uses a `Popover`. It anchors to the trigger on a pointer and opens a bottom sheet on a phone. The default grid has four columns of 48px discs with two-line captions. Use `columns` to change the count, `layout="list"` for rows and `recent` for a gallery strip above them.
+
+### Take a photo
+
+Pass `camera` to open an anchored list on both platforms. Its `camera` row expands into a rounded `BottomSheet` over the conversation. Back returns to the source list, so Photos and Files stay available if access is denied. Escape, Android Back, dragging down and outside presses dismiss the sheet. The lens choices close first when open. Both directions respect reduced motion.
+
+```tsx
+<AttachmentMenu
+  items={sources}
+  camera={{ Preview: ChatCameraPreview, labels: cameraLabels, onCapture: addToDraft }}
+  onSelect={chooseFile}
+>
+  <ComposerIconButton icon={Paperclip} accessibilityLabel={attachLabel} />
+</AttachmentMenu>
+```
+
+Give the camera item the ID `camera`. The other items still call `onSelect`. Translate the nine strings in `AttachmentCamera['labels']` alongside the item labels.
+
+The host supplies an `AttachmentCameraPreviewProps` component. It mounts only after Camera is selected. Request video access there and stop all tracks on unmount, including permission requests that resolve late. The preview receives `facing` and remounts when the lens changes. Call `onUnavailable('denied')` or `onUnavailable('unavailable')` on failure. When ready, register a function with `onReady(takePhoto)`. Bloom calls it only for a shutter press and locks the shutter until the request settles.
+
+Resolve with an `AttachmentCameraPhoto` containing a temporary still's `uri` and `release()`. On success, `onCapture` takes ownership and should add the still to the current draft. The draft releases the file or object URL when removed. Bloom releases a late result after closure, backgrounding or unmount. Key the menu by conversation and account so moving between chats also closes the preview.
 
 ## Emoji picker
 
@@ -235,7 +255,7 @@ State colours 150ms; the mic ↔ send cross-fade 220ms; the recording dot pulses
 `ComposerAttachmentStrip` — `attachments`, `onRemove`, `size` (56), `removeLabel`. The line under a tile is the upload's progress, the `caption`, or the `name` of a tile with no picture; a picture's name is announced, never printed.
 `SuggestionList` — `kind`, `suggestions` (each may carry `verified`), `activeIndex`, `onSelectSuggestion`, `onActiveIndexChange`, `header`, `maxHeight` (232), `loading`, `showEmpty`, `emptyLabel`.
 `VoiceRecorder` — `state`, `seconds`, `duration`, `amplitudes`, `playing`, `onPlayToggle`, `onCancel`, `onDelete`, `onSend`, `onLock`, `slideToCancel`, `labels`.
-`AttachmentMenu` — `open`/`defaultOpen`/`onOpenChange`, `items`, `layout`, `columns`, `onSelect`, `recent`, `label`.
+`AttachmentMenu` — `open`/`defaultOpen`/`onOpenChange`, `items`, `layout`, `columns`, `camera`, `onSelect`, `recent`, `label`.
 `EmojiPicker` — `groups`, `onSelectEmoji`, `activeGroup`, `query`, `filter`, `frequentlyUsed`, `skinTone`, `columns` (8), `height` (288), `embedded` (false), `scrollable` (true), `tabs`, `activeTab`, `labels`.
 `ReactionPicker` — `emojis`, `selected`, `onSelectEmoji`, `onMorePress`, `moreLabel`, `size`, `surface`, `emojiLabel`.
 `MessageContextMenu` — `items`, `onSelect`, `reactions`, `selectedReaction`, `onSelectReaction`, `onMoreReactions`, `open`/`defaultOpen`/`onOpenChange`, `label`.

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 
 const family = join(__dirname, '../chat-composer');
-const targets = new Set(['button', 'surface', 'popover', 'dropdown-menu']);
+const targets = new Set(['button', 'surface', 'popover', 'dropdown-menu', 'bottom-sheet']);
 
 // Follow shared factories too, using ordinary resolution rather than Metro's
 // .web preference. Type-only dependencies do not enter the shipped graph.

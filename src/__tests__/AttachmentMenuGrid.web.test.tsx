@@ -8,14 +8,14 @@
  * way: no wrapping container, `columns` cells per row, and a label that takes
  * two lines rather than an ellipsis.
  */
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
 import { Button } from '../button/Button.web';
 import { AttachmentMenu } from '../chat-composer/AttachmentMenu.web';
-import type { AttachmentMenuItem } from '../chat-composer/types';
+import type { AttachmentMenuItem, AttachmentCameraPreviewProps } from '../chat-composer/types';
 import { RiAddLine } from '../icons/remix/RiAddLine';
 import { resetOverlayStack } from '../overlay/stack';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -58,6 +58,56 @@ function rowOf(label: string): HTMLElement {
   if (!row) throw new Error(`${label} has no row`);
   return row;
 }
+
+const still = { uri: 'blob:still', release: jest.fn() };
+const shoot = jest.fn(async () => still);
+
+function Preview({ onReady }: AttachmentCameraPreviewProps) {
+  useEffect(() => onReady(shoot), [onReady]);
+  return null;
+}
+
+it('returns focus through Camera options and the replaced menu to the composer trigger', async () => {
+  const capture = jest.fn();
+  const labels = {
+    back: 'Attachments',
+    shutter: 'Take photo',
+    options: 'Lens',
+    frontCamera: 'Front',
+    backCamera: 'Rear',
+    opening: 'Opening',
+    denied: 'Allow access',
+    unavailable: 'Unavailable',
+    failed: 'Try again',
+  };
+  await act(async () => {
+    root.render(
+      <BloomThemeProvider mode="light">
+        <AttachmentMenu
+          items={[{ id: 'camera', icon: RiAddLine, label: 'Camera' }]}
+          camera={{ Preview, labels, onCapture: capture }}
+        >
+          <Button iconOnly icon={RiAddLine} accessibilityLabel="Attach file" />
+        </AttachmentMenu>
+      </BloomThemeProvider>,
+    );
+  });
+  const trigger = cell('Attach file');
+  trigger.focus();
+  await act(async () => trigger.click());
+  await act(async () => cell('Camera').click());
+  await act(async () => cell('Lens').click());
+  expect(document.activeElement).toBe(cell('Rear'));
+  expect(cell('Rear').getAttribute('aria-pressed')).toBe('true');
+  await act(async () => cell('Front').click());
+  expect(document.activeElement).toBe(cell('Lens'));
+  expect(cell('Lens').getAttribute('aria-expanded')).toBe('false');
+  expect(shoot).not.toHaveBeenCalled();
+  await act(async () => cell('Take photo').click());
+  expect(capture).toHaveBeenCalledWith(still);
+  expect(document.activeElement).toBe(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+});
 
 describe('AttachmentMenu grid', () => {
   beforeEach(() => {

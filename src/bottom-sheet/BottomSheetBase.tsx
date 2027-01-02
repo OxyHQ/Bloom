@@ -66,7 +66,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EDGE_GAP, windowEdgeGap } from '../layout/edge';
 import { Backdrop, BACKDROP_DIM_OPACITY } from '../overlay';
-import { SheetOriginFrame, useSheetOrigin } from './SheetOrigin';
+import { returningToSurface, SheetOriginFrame, useSheetOrigin } from './SheetOrigin';
 import { backdropFade } from './backdrop-fade';
 import { ModalKeyboard } from '../overlay/ModalKeyboard';
 import { useTheme } from '../theme/use-theme';
@@ -209,10 +209,11 @@ export const BottomSheetBase = forwardRef(
     // in the same frame, on the web too (`useMotionValueOf`).
     const offset = useMotionValueOf(translateY);
     const opacity = useSharedValue(0);
+    const presentingFromOrigin = visible || returningToSurface(origin);
     const source = useSheetOrigin(
       origin,
       rendered,
-      visible,
+      presentingFromOrigin,
       motion.reducedMotion,
       screenWidth,
       screenHeight,
@@ -1028,10 +1029,11 @@ export const BottomSheetBase = forwardRef(
 
           {origin ? (
             <SheetOriginFrame
+              openingOrigin={presentingFromOrigin ? origin : undefined}
               source={source}
               windowWidth={screenWidth}
               windowHeight={screenHeight}
-              detached={detached}
+              detached={detached || surfaceCorners.borderBottomLeftRadius === surfaceRadius}
               radius={typeof surfaceRadius === 'number' ? surfaceRadius : 24}
               panel={panel}
               keyboard={keyboardHeight}

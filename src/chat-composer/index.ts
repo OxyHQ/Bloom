@@ -21,6 +21,9 @@ export {
   formatRecordingTime,
 } from './shared';
 export type {
+  AttachmentCamera,
+  AttachmentCameraPhoto,
+  AttachmentCameraPreviewProps,
   AttachmentMenuItem,
   AttachmentMenuProps,
   ChatComposerAttachment,
