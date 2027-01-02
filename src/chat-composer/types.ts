@@ -1,7 +1,7 @@
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextStyle, ViewStyle } from 'react-native';
 
-import type { DropdownMenuContentProps } from '../dropdown-menu';
+import type { DropdownMenuContentProps } from '../dropdown-menu/types';
 import type { BloomIconComponent } from '../icons/icon-component';
 
 /**
