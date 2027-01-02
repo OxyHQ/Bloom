@@ -1,5 +1,15 @@
 # Changelog
 
+## 24.12.3
+
+### Fixed
+
+- Keep the next Android chat draft separate when typing starts immediately after sending a message.
+- Keep the Android chat composer above the keyboard when the first window measurement is empty or belongs to the previous orientation.
+- Centre chat info buttons above their captions on Android and keep plain header controls readable over a native lens.
+- Keep a sent message out of the next Android draft when the cursor or selection starts at the beginning of the field, including during a paste.
+- Keep compact panel pages at reading width during native transitions so messages stay readable when returning from a profile.
+
 ## 24.12.2
 
 ### Fixed
