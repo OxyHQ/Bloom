@@ -23,6 +23,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { buttonTouchVisualInset } from '../button/shared';
 import { OxyAttachment } from '../icons/oxy/OxyAttachment';
 import { OxySendPlaneFill } from '../icons/oxy/OxySendPlaneFill';
 import { OxyAdd } from '../icons/oxy/OxyAdd';
@@ -55,6 +56,7 @@ import { useMessages } from '../locale/messages';
 import { CHAT_COMPOSER_MESSAGES } from './messages';
 import { useCommonMessages } from '../locale/common-messages';
 import { IS_WEB } from '../styles/platform';
+import { useTouchInput } from '../styles/pointer';
 import { dataHook } from '../styles/data-hook';
 import { surfacePresenceStyle, useSurfacePresenceContent } from '../surface/use-surface-presence';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
@@ -318,6 +320,13 @@ export function createChatComposer({
     const NoticeIcon = noticeIcon ?? OxyForbid;
 
     const separate = separatedControls && notice === undefined;
+    // The crossfade layers are absolute. Reserve the same box as an in-flow
+    // Button, including its touch inset on web. Native uses hitSlop instead.
+    const touch = useTouchInput();
+    const controlTarget = CONTROL_SIZE + 2 * buttonTouchVisualInset(CONTROL_SIZE, touch);
+    const fieldSlot = separate
+      ? separatedChatFieldSlot
+      : { ...chatFieldSlot, minHeight: controlTarget };
     const discStyle = separate
       ? { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border }
       : undefined;
@@ -432,7 +441,7 @@ export function createChatComposer({
               <>
                 {separate ? null : attachControl}
 
-                <View style={separate ? separatedChatFieldSlot : chatFieldSlot}>
+                <View style={fieldSlot}>
                   <TextInput
                     ref={setFieldRef}
                     {...dataHook('bloomChatComposerInput')}
@@ -494,7 +503,7 @@ export function createChatComposer({
                 </ChatComposerControl>
 
                 {separate ? null : (
-                  <View style={{ width: CONTROL_SIZE, height: CONTROL_SIZE, marginLeft: 2 }}>
+                  <View style={{ width: controlTarget, height: controlTarget, marginLeft: 2 }}>
                     <SwapLayer shown={showSend}>{sendControl}</SwapLayer>
                     {hasMic ? <SwapLayer shown={!showSend}>{micControl}</SwapLayer> : null}
                   </View>

@@ -71,6 +71,31 @@ afterEach(() => {
   container.remove();
 });
 
+function withPointer(run: (setCoarse: (value: boolean) => void) => void) {
+  const previous = window.matchMedia;
+  let coarse = false;
+  const query: MediaQueryList = new (class extends EventTarget {
+    get matches() {
+      return coarse;
+    }
+    media = '(pointer: coarse)';
+    onchange: MediaQueryList['onchange'] = null;
+    addListener() {}
+    removeListener() {}
+  })();
+  window.matchMedia = () => query;
+  try {
+    run((value) => {
+      act(() => {
+        coarse = value;
+        query.dispatchEvent(new Event('change'));
+      });
+    });
+  } finally {
+    window.matchMedia = previous;
+  }
+}
+
 function byTestId(id: string): HTMLElement {
   const el = container.querySelector(`[data-testid="${id}"]`);
   if (!(el instanceof HTMLElement)) throw new Error(`No element for testID "${id}"`);
@@ -240,6 +265,31 @@ describe('ChatComposer', () => {
     expect(send).not.toBeNull();
     press(send!);
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('sizes the field and mic/send slot to the live button target without resizing the paint', () => {
+    withPointer((setCoarse) => {
+      const props = { testID: 'chat', onMicPress: jest.fn(), onAttachPress: jest.fn() };
+      mount(<ChatComposer {...props} value="" />);
+      const input = byTestId('chat-input');
+      const checkRow = (target: string) => {
+        const slot = byTestId('chat-send').parentElement?.parentElement;
+        expect(slot?.contains(byTestId('chat-mic'))).toBe(true);
+        expect(slot?.style.width).toBe(target);
+        expect(slot?.style.height).toBe(target);
+        expect(input.parentElement?.style.minHeight).toBe(target);
+        expect(byTestId('chat-send').style.height).toBe('36px');
+      };
+      checkRow('36px');
+      setCoarse(true);
+      expect(byTestId('chat-attach').style.minHeight).toBe('44px');
+      checkRow('44px');
+      mount(<ChatComposer {...props} value="Hello" />);
+      checkRow('44px');
+      setCoarse(false);
+      checkRow('36px');
+      expect(byTestId('chat-input')).toBe(input);
+    });
   });
 
   it('accepts a custom send glyph while retaining the shared accessible control', () => {
@@ -1296,35 +1346,15 @@ describe('EmojiPicker', () => {
   });
 
   it('adapts mounted cells to coarse-pointer targets', () => {
-    const previous = window.matchMedia;
-    let coarse = false;
-    const query: MediaQueryList = new (class extends EventTarget {
-      get matches() {
-        return coarse;
-      }
-      media = '(pointer: coarse)';
-      onchange: MediaQueryList['onchange'] = null;
-      addListener() {}
-      removeListener() {}
-    })();
-    window.matchMedia = () => query;
-    try {
+    withPointer((setCoarse) => {
       mount(<EmojiPicker groups={groups} scrollable={false} testID="e" />);
       expect(byTestId('e-emoji-😂').style.height).toBe('36px');
-      act(() => {
-        coarse = true;
-        query.dispatchEvent(new Event('change'));
-      });
+      setCoarse(true);
       expect(byTestId('e-emoji-😂').style.height).toBe('44px');
       expect(byTestId('e-skin-tone').style.minHeight).toBe('44px');
-      act(() => {
-        coarse = false;
-        query.dispatchEvent(new Event('change'));
-      });
+      setCoarse(false);
       expect(byTestId('e-emoji-😂').style.height).toBe('36px');
-    } finally {
-      window.matchMedia = previous;
-    }
+    });
   });
 
   it('uses caller tone names and keeps unbounded custom content in flow mode', () => {

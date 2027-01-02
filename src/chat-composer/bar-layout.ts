@@ -11,7 +11,6 @@ export const chatFieldSlot = {
   flexGrow: 1,
   flexShrink: 1,
   minWidth: 0,
-  minHeight: CONTROL_SIZE,
   justifyContent: 'center',
   paddingLeft: 6,
   paddingRight: 6,
