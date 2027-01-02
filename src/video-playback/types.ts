@@ -1,10 +1,13 @@
 import type { ReactNode, RefObject } from 'react';
 
+import type { MediaPlaybackSession } from '../audio-player/types';
 import type { VideoPlayerLike } from '../media-flight/expo-video-module';
 import type { ViewRef } from '../styles/native-refs';
 
 export interface VideoPlaybackProviderProps {
   children: ReactNode;
+  /** Share a session with foreground audio players and persistent video surfaces. */
+  session?: MediaPlaybackSession;
   /**
    * Whether a visible video starts on its own. Defaults to the viewer's
    * `videoAutoplay` preference (`@oxy.so/bloom/preferences`, `useMediaAutoplay`),

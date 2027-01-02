@@ -1,3 +1,4 @@
+import type { MediaPlaybackSession } from '../audio-player/types';
 import { createContext, type RefObject, useSyncExternalStore } from 'react';
 
 import type { ViewRef } from '../styles/native-refs';
@@ -72,6 +73,8 @@ export interface PlayerRegistration {
 }
 
 export interface VideoPlaybackContextValue {
+  /** No hover work or decoder allocation when preview playback is unavailable. */
+  previews: MediaPlaybackSession | null;
   /** The single player allowed to be audible, or `null`. A new winner wakes only the old and the new one. */
   active: ValueStore<string | null>;
   /** The provider's `autoplay`: whether silent players may run without being started. */

@@ -7,4 +7,5 @@ export type {
   AudioPreviewStatus,
   MiniPlayerProps,
   PlaybackSession,
+  MediaPlaybackSession,
 } from './types';

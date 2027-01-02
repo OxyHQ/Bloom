@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Dimensions } from 'react-native';
 
+import { createPlaybackSession } from '../audio-player/playback-session';
+import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { useMediaAutoplay } from '../preferences/use-media-autoplay';
 import { IS_WEB } from '../styles/platform';
 import {
@@ -26,9 +28,13 @@ const IDEAL_VIEWPORT_LINE_DIVISOR = 2.5;
 export function VideoPlaybackProvider({
   children,
   autoplay: autoplayOverride,
+  session,
 }: VideoPlaybackProviderProps): ReactElement {
   const preferredAutoplay = useMediaAutoplay();
   const autoplay = autoplayOverride ?? preferredAutoplay;
+  const [localSession] = useState(createPlaybackSession);
+  const reduceMotion = usePrefersReducedMotion();
+  const previews = IS_WEB && autoplay && !reduceMotion ? (session ?? localSession) : null;
   const [active] = useState(() => createValueStore<string | null>(null));
   // Read by `reselect`, which runs from handlers and effects. The effect below
   // keeps it current and re-runs the election when the policy changes.
@@ -129,8 +135,8 @@ export function VideoPlaybackProvider({
   }, [autoplay, reselect]);
 
   const value = useMemo<VideoPlaybackContextValue>(
-    () => ({ active, autoplay, publish, unpublish, claimActive }),
-    [active, autoplay, publish, unpublish, claimActive],
+    () => ({ active, autoplay, previews, publish, unpublish, claimActive }),
+    [active, autoplay, previews, publish, unpublish, claimActive],
   );
 
   return <VideoPlaybackContext.Provider value={value}>{children}</VideoPlaybackContext.Provider>;
