@@ -16,6 +16,7 @@ import Animated, {
   useHandler,
 } from 'react-native-reanimated';
 
+import { optionalNativeView } from '../platform-surface/native-view';
 import { OverlayLayerContext } from './context';
 import { hasActiveOverlays, isTopmostOverlayLayer, subscribeActiveOverlays } from './stack';
 
@@ -40,21 +41,10 @@ let host: ComponentType<NativeProps> | null | undefined;
 function loadHost() {
   if (ReactNative.Platform.OS !== 'android') return null;
   if (host === undefined) {
-    // Old binaries, Android < 14 and builds without predictive back keep their
-    // existing BackHandler / Modal.onRequestClose path.
-    let supported: boolean;
-    try {
-      supported = Boolean(ReactNative.UIManager?.getViewManagerConfig?.(NAME));
-    } catch {
-      // Some older UIManager implementations throw for an unknown manager.
-      supported = false;
-    }
-    if (!supported) {
-      host = null;
-      return null;
-    }
-    const view = ReactNative.requireNativeComponent<NativeProps>(NAME);
-    host = Animated.createAnimatedComponent(view as never) as unknown as ComponentType<NativeProps>;
+    const view = optionalNativeView<NativeProps>(NAME);
+    host = view
+      ? (Animated.createAnimatedComponent(view as never) as unknown as ComponentType<NativeProps>)
+      : null;
   }
   return host;
 }

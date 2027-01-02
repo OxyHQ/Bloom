@@ -3,13 +3,12 @@ import {
   type ColorValue,
   type HostComponent,
   processColor,
-  requireNativeComponent,
-  UIManager,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import type Svg from 'react-native-svg';
 
+import { optionalNativeView } from '../platform-surface/native-view';
 import { gradients } from '../styles/tokens';
 import { type GlyphSpec, svgGlyph } from './glyph-svg';
 import { type Props, useCommonSVGProps } from './shared';
@@ -37,13 +36,7 @@ let nativeIcon: HostComponent<NativeIconProps> | null | undefined;
  */
 function loadNativeIcon() {
   if (nativeIcon === undefined) {
-    try {
-      nativeIcon = UIManager.hasViewManagerConfig?.('BloomIconV1')
-        ? requireNativeComponent<NativeIconProps>('BloomIconV1')
-        : null;
-    } catch {
-      nativeIcon = null;
-    }
+    nativeIcon = optionalNativeView<NativeIconProps>('BloomIconV1');
   }
   return nativeIcon;
 }

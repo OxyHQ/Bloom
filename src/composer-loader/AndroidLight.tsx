@@ -1,14 +1,8 @@
 import { IS_WEB } from '../styles/platform';
 import { useMemo, useState, type ReactNode } from 'react';
-import {
-  Platform,
-  processColor,
-  requireNativeComponent,
-  StyleSheet,
-  UIManager,
-  type ViewProps,
-} from 'react-native';
+import { Platform, processColor, StyleSheet, type ViewProps } from 'react-native';
 import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
+import { optionalNativeView } from '../platform-surface/native-view';
 import type { ComposerLoaderGeometry } from './shared';
 
 type NativeLightProps = ViewProps & {
@@ -28,14 +22,8 @@ type NativeLightProps = ViewProps & {
 // the host binary. The versioned name is the native prop/event contract.
 function resolveNativeLight() {
   if (Platform.OS !== 'android' || Number(Platform.Version) < 31) return null;
-  try {
-    if (!UIManager.getViewManagerConfig('BloomComposerLightV1')) return null;
-    return Animated.createAnimatedComponent(
-      requireNativeComponent<NativeLightProps>('BloomComposerLightV1'),
-    );
-  } catch {
-    return null;
-  }
+  const view = optionalNativeView<NativeLightProps>('BloomComposerLightV1');
+  return view ? Animated.createAnimatedComponent(view) : null;
 }
 const NativeLight = resolveNativeLight();
 

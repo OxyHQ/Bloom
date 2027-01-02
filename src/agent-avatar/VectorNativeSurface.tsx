@@ -1,12 +1,5 @@
-import * as ReactNative from 'react-native';
-import {
-  Platform,
-  processColor,
-  UIManager,
-  type HostComponent,
-  type NativeSyntheticEvent,
-  type ViewProps,
-} from 'react-native';
+import { optionalNativeView } from '../platform-surface/native-view';
+import { processColor, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import type { VectorLoopTracks } from './vector-loop';
 
 /** One frame as the native surface draws it: colours as native colour numbers, the viewBox as four numbers. */
@@ -66,17 +59,7 @@ const NAME = 'BloomAvatarSurfaceV1';
  * across starts: no shadow-tree commits, no bitmaps and no layout events per frame. A JS-only
  * update keeps the SVG drawing until the binary is rebuilt; the web always draws SVG.
  */
-function resolveSurface(): HostComponent<NativeVectorSurfaceProps> | null {
-  if (Platform.OS === 'web') return null;
-  try {
-    if (!UIManager?.getViewManagerConfig?.(NAME)) return null;
-    // Through the namespace: react-native-web has no `requireNativeComponent` export.
-    return ReactNative.requireNativeComponent<NativeVectorSurfaceProps>(NAME);
-  } catch {
-    return null;
-  }
-}
-export const VectorNativeSurface = resolveSurface();
+export const VectorNativeSurface = optionalNativeView<NativeVectorSurfaceProps>(NAME);
 
 const color = (value: string): number => {
   const processed = processColor(value);
