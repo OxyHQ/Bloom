@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import { ImageMessage } from '../message-media';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useTheme } from '../theme/use-theme';
 import type { Theme } from '../theme/types';
@@ -1100,6 +1101,65 @@ describe('balloon conversation', () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(react).not.toHaveBeenCalled();
   });
+
+  it.each(['text', 'photo'])(
+    'cancels only the compatibility click after a held %s opens the message menu',
+    (kind) => {
+      jest.useFakeTimers();
+      try {
+        const hold = jest.fn();
+        const tap = jest.fn();
+        const photo = kind === 'photo';
+        mount(
+          <MessageBubble
+            shape="balloon"
+            direction="incoming"
+            text={photo ? undefined : 'Morning'}
+            media={
+              photo ? (
+                <ImageMessage source={{ uri: 'blob:fixture' }} testID="picture" onPress={tap} />
+              ) : undefined
+            }
+            onLongPress={hold}
+            onPress={photo ? undefined : tap}
+          />,
+        );
+        const target = photo
+          ? byTestId('picture-frame')
+          : container.querySelector<HTMLElement>('[data-bloom-message-press]');
+        if (!target) throw new Error('Missing touch target');
+        const finger = { identifier: 1, pageX: 22, pageY: 30, target };
+        const touch = (type: 'touchstart' | 'touchend' | 'touchcancel') => {
+          const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            changedTouches: [finger],
+            touches: type === 'touchstart' ? [finger] : [],
+          });
+          act(() => {
+            target.dispatchEvent(event);
+          });
+          return event;
+        };
+        touch('touchstart');
+        act(() => jest.advanceTimersByTime(750));
+        expect(hold).toHaveBeenCalledTimes(1);
+        // Chrome hit-tests the generated click against the new backdrop.
+        // Its destination never saw RNW's long press on the original target.
+        expect(touch('touchend').defaultPrevented).toBe(true);
+        touch('touchstart');
+        expect(touch('touchend').defaultPrevented).toBe(false);
+        act(() => target.click());
+        expect(tap).toHaveBeenCalledTimes(1);
+        touch('touchstart');
+        act(() => jest.advanceTimersByTime(750));
+        expect(hold).toHaveBeenCalledTimes(2);
+        expect(touch('touchcancel').defaultPrevented).toBe(false);
+        touch('touchstart');
+        expect(touch('touchend').defaultPrevented).toBe(false);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('keeps drag selection, but stops a second mouse down from cancelling quick reactions', () => {
     const react = jest.fn();

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { type KeyDownEvent, Pressable, View } from 'react-native';
+import { type GestureResponderEvent, type KeyDownEvent, Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -217,6 +217,18 @@ function MessageBubbleComponent({
     IS_WEB ? [flash] : undefined,
   );
 
+  // A hold can put a menu over the finger. The browser then hit-tests its
+  // compatibility click against the backdrop, outside RNW's original responder.
+  // Cancel that click at its touch source, including holds handed up by media.
+  const consumedHold = useRef(false);
+  const hold =
+    IS_WEB && onLongPress
+      ? () => {
+          consumedHold.current = true;
+          onLongPress();
+        }
+      : onLongPress;
+
   const lastPress = useRef(0);
   const handlePress = (): void => {
     if (onDoublePress !== undefined) {
@@ -387,9 +399,7 @@ function MessageBubbleComponent({
         >
           {/* The media's own pressables are deeper than the bubble and take the
               touch; they hand the bubble's long press on (message-media `context.ts`). */}
-          <MessageMediaHoldContext.Provider value={onLongPress}>
-            {media}
-          </MessageMediaHoldContext.Provider>
+          <MessageMediaHoldContext.Provider value={hold}>{media}</MessageMediaHoldContext.Provider>
           {overlayMeta && meta !== null ? (
             <View
               style={{
@@ -479,7 +489,7 @@ function MessageBubbleComponent({
       aria-pressed={selected === undefined ? undefined : selected}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={handlePress}
-      onLongPress={onLongPress}
+      onLongPress={hold}
       {...(IS_WEB && onDoublePress
         ? {
             // Native word selection on the second mouse down cancels RNW's
@@ -497,6 +507,16 @@ function MessageBubbleComponent({
         : null)}
       {...(IS_WEB && contextAction !== undefined
         ? {
+            onTouchStart: () => {
+              consumedHold.current = false;
+            },
+            onTouchCancel: () => {
+              consumedHold.current = false;
+            },
+            onTouchEnd: (event: GestureResponderEvent) => {
+              if (consumedHold.current) event.preventDefault();
+              consumedHold.current = false;
+            },
             onContextMenu: (event: { preventDefault?: () => void }) => {
               event.preventDefault?.();
               contextAction();
