@@ -21,7 +21,7 @@ const SAMPLE_COVER =
  * spans EIGHTEEN columns once the leading partial week is counted, which at
  * `cellSize={11} gap={3}` is 249px. That is the content that used to miss the
  * card's inner width by a single pixel, which is why the inner width is now a
- * published number (`USER_HOVER_CARD_CONTENT_WIDTH`, 256) that this story is
+ * published number (`USER_HOVER_CARD_CONTENT_WIDTH`, 268) that this story is
  * sized against and a test measures.
  */
 const ACTIVITY_DAYS = 119;

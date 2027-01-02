@@ -7,6 +7,8 @@ export interface UserHoverCardStat {
   label: string;
   /** Pre-formatted value, e.g. `"1.2K"` or `42`. */
   value: string | number;
+  /** Optional action on this metric alone, e.g. to view the follower list. */
+  onPress?: () => void;
 }
 
 export interface UserHoverCardProps {
@@ -27,13 +29,14 @@ export interface UserHoverCardProps {
   displayName: string;
   /** Handle without the leading `@` (the component prefixes it). */
   username?: string;
-  /** Optional short biography; truncated to a few lines. */
-  bio?: string;
+  /** Strings clamp to three lines. Rich content owns its links and line count. */
+  bio?: ReactNode;
   /** Optional metrics row (e.g. Following / Followers). */
   stats?: UserHoverCardStat[];
   /** Whether to show the verified badge next to the display name. */
   verified?: boolean;
   /**
+   * Pass an empty string to reserve the band without requesting an image.
    * Optional cover image drawn full-bleed across the top of the card, with the
    * avatar overlapping its bottom edge. Accepts a
    * full URL OR a resolver-handled id, exactly like {@link avatar}: a non-URL
@@ -45,7 +48,7 @@ export interface UserHoverCardProps {
   coverVariant?: string;
   /**
    * Renders the card's skeleton — avatar disc, name and handle bars, bio lines
-   * and stat tiles in the same geometry — while the profile is being fetched.
+   * and inline counts in the same geometry — while the profile is being fetched.
    * The card announces itself busy (`aria-busy` on web, `accessibilityState.busy`
    * on native). `action` and `footer` are not rendered while loading.
    */
@@ -64,15 +67,8 @@ export interface UserHoverCardProps {
    */
   action?: ReactNode;
   /**
-   * Marker slot in the handle row, rendered after `@username` — an account-kind
-   * or federation marker, the kind of quiet glyph that says what this account
-   * IS. Renders even when `username` is absent, because it describes the
-   * account rather than the handle. A long handle truncates to make room; the
-   * marker never shrinks.
-   *
-   * UNLIKE {@link UserHoverCardProps.footer}, this slot is INSIDE the identity
-   * area, because that is where it has to be to sit beside the handle. What that
-   * costs, measured rather than assumed:
+   * Marker beside the display name, after the verified badge. The name
+   * truncates first so that markers remain visible with or without a handle.
    *
    * - The card's accessible name is unaffected. The identity area carries an
    *   explicit `accessibilityLabel`, and an explicit label wins over contents in

@@ -65,7 +65,7 @@ import { SURFACE_SHAPES } from '../design-tokens/shapes';
  * than to the ones it reads, so an omitted value runs the mapper once and
  * freezes it.
  */
-import React, {
+import {
   type ComponentRef,
   useCallback,
   useEffect,
@@ -111,6 +111,7 @@ import { pushFloatingEscape } from './escape-stack';
 import { FloatingTreeProvider, useFloatingTree } from './floating-tree';
 import type { FloatingPanelProps, FloatingSide } from './types';
 import { observeSize, rectOf } from './use-anchor-rect';
+import { usePanelTravel } from './use-panel-travel';
 import { useFrameThrottle } from './use-frame-throttle';
 import { useCommonMessages } from '../locale/common-messages';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
@@ -249,6 +250,7 @@ export function FloatingPanel({
   children,
   surface = 'popover',
   panelRef,
+  animateReposition = false,
 }: FloatingPanelProps) {
   const common = useCommonMessages();
   const parentFill = useSurfaceFill();
@@ -315,6 +317,11 @@ export function FloatingPanel({
   }, []);
   // This panel and every surface opened from inside it, though each sits in a
   // portal of its own (`floating-tree.ts`).
+  usePanelTravel(
+    panelNode as unknown as HTMLElement | null,
+    animateReposition && phase === 'open' && !still ? placement : null,
+    anchor,
+  );
   const { tree, owns } = useFloatingTree(panelNode as unknown as Node | null);
 
   const store = useCallback((next: DropdownPlacement | null) => {

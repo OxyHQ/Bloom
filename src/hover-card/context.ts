@@ -9,6 +9,13 @@ export interface HoverCardContextValue {
   setOpen: (open: boolean) => void;
   anchorRef: RefObject<ComponentRef<typeof View> | null>;
   /** Open after the open delay (restarts nothing if already pending). */
+  /** On web a second trigger can take over the open card's position. */
+  contentAnchorRef?: RefObject<ComponentRef<typeof View> | null>;
+  panelId?: string;
+  linked?: boolean;
+  describedBy?: string;
+  leaveTrigger?: () => void;
+  cancelTrigger?: () => void;
   show: () => void;
   /** Close after the close delay. */
   hide: () => void;
@@ -29,17 +36,13 @@ export function useHoverCard(): HoverCardContextValue {
   return value;
 }
 
-/**
- * `true` inside a floating hover-card panel that ALREADY draws the surface
- * (border, background, shadow, inset) and runs the entrance. `UserHoverCard`
- * reads it to paint only its content, so the card never renders a surface
- * inside a surface.
- */
-const HoverCardSurfaceContext = createContext(false);
+// The floating panel supplies material and motion. A flush panel lets its
+// child provide the inset, so an edge-to-edge cover still has a padded body.
+const HoverCardSurfaceContext = createContext<false | true | 'flush'>(false);
 HoverCardSurfaceContext.displayName = 'BloomHoverCardSurfaceContext';
 
 export const HoverCardSurfaceProvider = HoverCardSurfaceContext.Provider;
 
-export function useInsideHoverCardSurface(): boolean {
+export function useInsideHoverCardSurface() {
   return useContext(HoverCardSurfaceContext);
 }

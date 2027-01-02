@@ -30,11 +30,14 @@ import { FloatingPanel } from '../floating/FloatingPanel';
 import type { FloatingAnchor, FloatingPositionProps } from '../floating/types';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { HOVER_CARD_INSET, HOVER_CARD_SIDE_OFFSET } from './constants';
+import { HoverCardBody } from './HoverCardPresence';
 import { HoverCardSurfaceProvider } from './context';
 
 export interface HoverCardPanelProps extends FloatingPositionProps {
   open: boolean;
   anchor: FloatingAnchor | null;
+  nativeID?: string;
+  linked?: boolean;
   onDismiss: () => void;
   /** The pointer reached the card. */
   onPointerEnter: () => void;
@@ -50,6 +53,8 @@ export interface HoverCardPanelProps extends FloatingPositionProps {
 export function HoverCardPanel({
   open,
   anchor,
+  nativeID,
+  linked,
   onDismiss,
   onPointerEnter,
   onPointerLeave,
@@ -67,6 +72,8 @@ export function HoverCardPanel({
     <FloatingPanel
       open={open}
       anchor={anchor}
+      nativeID={nativeID}
+      animateReposition={linked}
       surface="menu"
       modal={false}
       role="dialog"
@@ -82,7 +89,9 @@ export function HoverCardPanel({
       onPointerLeave={onPointerLeave}
     >
       <View style={padded ? styles.padded : null}>
-        <HoverCardSurfaceProvider value>{children}</HoverCardSurfaceProvider>
+        <HoverCardSurfaceProvider value={padded ? true : 'flush'}>
+          <HoverCardBody>{children}</HoverCardBody>
+        </HoverCardSurfaceProvider>
       </View>
     </FloatingPanel>
   );

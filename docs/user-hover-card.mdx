@@ -85,7 +85,7 @@ worth knowing. Nested, every press on your content would also fire
 `onPressProfile`, and on web the block would sit inside a real `<button>`, where
 interactive content is invalid HTML.
 
-## `badge` sits beside the handle
+## `badge` sits beside the display name
 
 The second slot, for the quiet marker that says what KIND of account this is —
 a channel, an account on another server:
@@ -98,13 +98,9 @@ a channel, an account on another server:
 />
 ```
 
-It renders after `@handle` in the same row, and it renders even when there is no
-`username`, because it describes the account rather than the handle. A long
-handle truncates to make room; the marker never shrinks.
-
-Unlike `footer`, this slot is **inside** the identity area — that is where it has
-to be to sit beside the handle. Two things follow, both measured rather than
-assumed:
+The marker follows the name and verification mark inside the identity
+button. A long name truncates to keep the marker visible, including on
+accounts without a handle.
 
 - **Your marker's press stays yours.** react-native-web implements React
   Native's responder system, so a pressable badge fires its own handler and not
@@ -128,23 +124,11 @@ inside the button, whose name came back as exactly its label.
 import { USER_HOVER_CARD_CONTENT_WIDTH } from '@oxy.so/bloom/user-hover-card';
 ```
 
-**256px**, and it is exported so you can size against it rather than discover it.
-The card is `USER_HOVER_CARD_WIDTH` (286) with `USER_HOVER_CARD_INSET` (15) on
-each side; the content width is the decided number and the card's width is
-derived from it. The card does **not** clip, so anything wider paints outside the
-border rather than being cut off — louder than a silent truncation, still wrong.
-
-That inversion is recent, and the reason is worth stating: the width was an
-unexplained `280` from the day the family shipped, and the 248px that fell out of
-it missed the first real slot content by **one pixel**. A contribution graph of
-119 days is eighteen columns once the leading partial week is counted, which at
-`cellSize={11} gap={3}` is 249px. 256 clears it with room and sits on the 8px grid
-the spacing scale follows.
-
-There are two named slots, not three. The positions a third consumer might want —
-above the bio, beside the action — are still free to be added as their own named
-slots; a `children` prop would have claimed the generic name for one arbitrary
-position.
+**268px** at the nominal width. The `USER_HOVER_CARD_WIDTH` of 300 includes
+`USER_HOVER_CARD_INSET` (15) and a 1px border on each side. Size the footer
+to the available width on narrower screens. A `HoverCardContent` supplies
+the same outline and either provides the padding or, with `padded={false}`,
+lets the card inset its own body.
 
 ### Inside a hover card, everything you put here stays pressable
 
@@ -177,27 +161,43 @@ avatars break across the ecosystem.
 `name.first` / `name.last`. A wrong display name is fixed in the serializer or
 the SDK type, not in a frontend helper.
 
-## Stats are strings
+## Linked text and counts
 
-`value` is a string, not a number: formatting a count (`4.8K`, `1,204`) is
-locale- and product-specific, and a component that formatted it for you would be
-wrong in one app or the other.
+A string `bio` is limited to three lines. You can supply a rich text node
+with its own line limit and links. Keep those links outside the identity
+action by using this slot.
 
-## Chrome
+Pass each stat a numeric or localized string `value` and a `label`.
+Add `onPress` to make that value and label a single action. Omit the stat
+if a count is unavailable.
+
+```tsx
+<UserHoverCard
+  displayName={user.name.displayName ?? user.username}
+  username={user.username}
+  cover={user.cover ?? ''}
+  stats={[
+    { value: following, label: t('following'), onPress: openFollowing },
+    { value: followers, label: t('followers'), onPress: openFollowers },
+  ]}
+/>
+```
+
+## Chrome## Chrome
 
 This card is built from the vocabulary of Bloom's existing components, and
 sits beside them as one family:
 
 | Part | Recipe |
 | --- | --- |
-| Panel | The floating menu surface from `floating/menu-palette.ts` (the same one `DropdownMenu`, `Select` and the `Sidebar` account menu wear): radius 16, one outline, `background/primary` (card / neutral-800), no default shadow. 286 wide (`USER_HOVER_CARD_WIDTH`), p15 — 256 of inner width. |
-| Cover | Optional `cover`: full-bleed, 88 tall, clipped to the inner radius (15), `background/tertiary` under the image (neutral-200 / neutral-700). |
-| Avatar | Bloom's ported `Avatar` at 48 (initials disc when there is no photo). Over a cover it wears a 3px ring of the panel colour and overlaps the cover's edge by half. |
-| Action | Pinned top-right and centred on the avatar's visible band. Pass Bloom's `Button` (`size="small"`, `primary` to follow, `secondary` once following) or the SDK's FollowButton. |
-| Name | `headline-medium`, `text-primary`, one line, + 16px `RiVerifiedBadgeFill` in accent-500. |
-| Handle | `body-regular`, `text-secondary` (neutral-500), 2px under the name. |
-| Bio | `body-regular`, `text-primary`, three lines. |
-| Stats | Profile-card stat tiles: flex-1, radius 10, p10, `background/secondary` (neutral-100 / neutral-900), value `body-medium` over label `body-2-medium` `text-secondary`, 8 apart. |
+| Panel | The menu surface, radius 16, one outline. The card is 300 wide with 268 of usable content. |
+| Cover | Edge to edge, 88 tall. Use `cover=""` to reserve a neutral band while loading, or `null` to omit it. |
+| Avatar | Bloom `Avatar` at 64, with a 3px gap on a cover. |
+| Action | Trailing controls beside the portrait, 8px below the cover. |
+| Name | `title-3-bold`, one line, followed by verification and account markers. |
+| Handle | `body-regular`, secondary text, 2px below the name. |
+| Bio | `body-regular` or caller-provided rich text. |
+| Stats | Inline pairs of bold count and muted label, with 16px between counts and wrapping on narrow screens. |
 | Rhythm | 12 between blocks. |
 
 Colours come from the theme through `resolveButtonRamps(theme)`, in light and dark.
@@ -205,7 +205,7 @@ Colours come from the theme through `resolveButtonRamps(theme)`, in light and da
 ### `loading`
 
 `loading` draws the skeleton in the same geometry — avatar disc, name and handle
-bars, two bio lines, two stat tiles (and the cover band, if `cover` is set) — so
+bars, two bio lines, two inline counts (and the cover band, if `cover` is set) — so
 the card does not jump when the profile lands. The card reports itself busy
 (`aria-busy` on web, `accessibilityState.busy` on native). `action` and `footer`
 are not rendered while loading.

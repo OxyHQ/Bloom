@@ -65,6 +65,30 @@ the entrance plays once.
 Pass `openDelay` / `closeDelay` on the root to tune it; they do nothing on
 native.
 
+## Link related triggers on web
+
+An avatar, a name and a handle can all point to the same person. Give each
+`HoverCard` the same `groupId` and include the domain in the key.
+
+```tsx
+<HoverCard groupId={`profile:${user.handle}`} onOpenChange={setOpen}>
+  <HoverCardTrigger>{target}</HoverCardTrigger>
+  <HoverCardContent padded={false} label={user.handle}>
+    <UserHoverCard displayName={user.displayName} username={user.handle} cover={user.cover ?? ''} />
+  </HoverCardContent>
+</HoverCard>
+```
+
+The first trigger owns the open preview until dismissal. Fetch on that
+trigger's `onOpenChange(true)`. Moving within its group keeps the component
+mounted and transfers the accessible description to the new target. The
+panel follows the pointer's new anchor over 180 ms, or immediately with
+reduced motion. A change in direction starts from the visible position.
+
+Groups are local to a placement boundary. A second column has its own
+placement and delay. Scrolling the feed dismisses the preview, while
+scrolling inside it keeps it open. Native long press is unchanged.
+
 ## `asChild` on native
 
 When the trigger's child is itself pressable, pass `asChild`. Without it the
@@ -76,23 +100,28 @@ there is nothing to merge.
 
 ## Load on open
 
-`onOpenChange(true)` fires when the card is about to show, which is the moment to
-fetch. Render `UserHoverCard` with `loading` until the profile lands — the
-skeleton has the card's own geometry, so nothing jumps.
+Wrap an expensive preview in `HoverCardPresence`. It mounts the preview
+once the trigger has passed the intent delay and releases its subscriptions
+when the actual exit finishes. A preview that has yet to load is released as
+soon as the pointer leaves and the close delay expires.
 
 ```tsx
-const [open, setOpen] = useState(false);
-const { data: user } = useProfile(username, { enabled: open });
+const Preview = lazy(() => import('./ProfilePreview'))
 
-<HoverCard open={open} onOpenChange={setOpen}>
+<HoverCard groupId={`profile:${username}`}>
   <HoverCardTrigger asChild>
     <Link href={`/@${username}`}>@{username}</Link>
   </HoverCardTrigger>
-  <HoverCardContent label={username}>
-    <UserHoverCard loading={!user} displayName={user?.name ?? username} username={username} />
-  </HoverCardContent>
+  <HoverCardPresence>
+    <Suspense fallback={null}>
+      <Preview username={username} />
+    </Suspense>
+  </HoverCardPresence>
 </HoverCard>
 ```
+
+Return one `HoverCardContent` from `ProfilePreview`. It can receive a color
+scope and a `UserHoverCard` in its loading state while the data arrives.
 
 ## Where it opens
 

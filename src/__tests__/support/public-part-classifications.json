@@ -967,6 +967,19 @@
     "verification": "Native-renderer and DOM web suites verify default md, nearest xs, nested lg over xs, explicit lg over xs, ordinary wrappers and an actual portal for both controls; physical geometry, assistive-technology behavior and device accessibility remain pending. These parts own no submenu",
     "parts": ["src/checkbox/Checkbox.tsx#Checkbox", "src/switch/Switch.tsx#Switch"]
   },
+  "hover-preview-lifetime": {
+    "status": "delegated",
+    "reason": "HoverCardPresence supplies a lifecycle context without introducing a layout host. HoverCardContent and the existing sheet or floating panel determine size and placement.",
+    "evidence": [
+      "src/hover-card/HoverCardPresence.tsx",
+      "src/hover-card/HoverCard.tsx",
+      "src/hover-card/HoverCardPanel.tsx",
+      "src/__tests__/HoverCard.test.tsx",
+      "src/__tests__/HoverCard.web.test.tsx"
+    ],
+    "verification": "Native and DOM tests exercise held triggers, deferred loading, release after exit and cancellation before the preview arrives.",
+    "parts": ["src/hover-card/HoverCardPresence.tsx#HoverCardPresence"]
+  },
   "pending": {
     "status": "pending",
     "reason": "Public React identity and prop vocabulary are enumerated, but per-part applicability/delegation and complete runtime matrix have not yet been audited. Family hook imports and transitive reachability grant no conformance.",
