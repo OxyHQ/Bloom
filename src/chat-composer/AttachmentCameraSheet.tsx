@@ -37,7 +37,7 @@ type Take = Parameters<AttachmentCameraPreviewProps['onReady']>[0];
 type ErrorReason = Parameters<AttachmentCameraPreviewProps['onUnavailable']>[0];
 
 const transition = { duration: 340, easing: [0.22, 0.68, 0.18, 1] } as const;
-const glass = { background: 'rgba(0,0,0,0.45)', foreground: '#fff' };
+const captureControls = { background: 'rgba(0,0,0,0.45)', foreground: '#fff' };
 const disc = { width: 46, height: 46, borderRadius: 23, padding: 0 };
 const available = () => AppState.currentState == null || AppState.currentState === 'active';
 
@@ -301,12 +301,12 @@ export function AttachmentCameraSheet({
             iconOnly
             icon={rtl ? RiArrowRightLine : RiArrowLeftLine}
             iconSize={24}
-            colors={glass}
+            colors={captureControls}
             style={disc}
             accessibilityLabel={labels.back}
             onPress={() => (options ? setOptions(false) : close(true))}
           />
-          <View style={{ backgroundColor: glass.background, borderRadius: 36, padding: 6 }}>
+          <View style={{ backgroundColor: captureControls.background, borderRadius: 36, padding: 6 }}>
             <Button
               appearance="plain"
               paddingHorizontal={0}
@@ -330,7 +330,7 @@ export function AttachmentCameraSheet({
             iconOnly
             icon={RiMore2Line}
             iconSize={24}
-            colors={glass}
+            colors={captureControls}
             style={disc}
             disabled={
               status === 'busy' ||
