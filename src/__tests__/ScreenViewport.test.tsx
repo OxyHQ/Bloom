@@ -316,6 +316,16 @@ it('composes host history and actions into the screen header without duplicate b
   expect(tree.getAllByTestId('route-header-back')).toHaveLength(1);
   expect(tree.getByTestId('source-action')).toBeTruthy();
   expect(tree.getByTestId('route-action')).toBeTruthy();
+  const gap = () => resolvedStyle(tree.getByTestId('route-header-action-groups').props.style).gap;
+  const sizeHost = (width: number) =>
+    fireEvent(tree.getByTestId('route-header-host-actions'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 36 } },
+    });
+  expect(gap()).toBe(0);
+  sizeHost(36);
+  expect(gap()).toBe(8);
+  sizeHost(0);
+  expect(gap()).toBe(0);
   fireEvent.press(tree.getByTestId('route-header-back'));
   expect(back).toHaveBeenCalledTimes(1);
   expect(tree.queryByTestId('route-header-forward')).toBeNull();
