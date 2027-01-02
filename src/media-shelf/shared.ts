@@ -126,8 +126,18 @@ ${ITEM} {
   scroll-snap-align: start;
 }
 @media (hover: none) {
-  [data-bloom-shelf-arrows] {
+  [data-bloom-shelf-arrow] {
     display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-bloom-track-frame]:not(:hover):not(:focus-within) > [data-bloom-track-controls] > [data-bloom-shelf-arrow] {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-bloom-shelf-arrow] {
+    transition: opacity 150ms ease-out;
   }
 }
 [data-bloom-shelf-link] {

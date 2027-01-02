@@ -50,6 +50,8 @@ export interface ShelfProps {
    * omitted). Grid: ignored — see `minItemWidth`.
    */
   itemWidth?: number;
+  /** Row artwork width divided by height. Centers controls on the artwork above any captions. */
+  mediaAspectRatio?: number;
   /**
    * Grid and paged: the narrowest a column may get before one fewer column is
    * used. Default `160`.
@@ -64,7 +66,7 @@ export interface ShelfProps {
   /**
    * Paged: how much of the next column stays in view at the trailing edge of a
    * page, so a touch reader can see there is more. Default `0` — whole pages,
-   * paged by the header's buttons.
+   * paged by the track buttons.
    */
   peek?: number;
   /** Space between items, both axes. Default `16` on web, `12` on native. */

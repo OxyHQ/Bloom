@@ -157,6 +157,31 @@ describe('Shelf', () => {
     items.forEach((item) => expect((item as HTMLElement).style.width).toBe('180px'));
   });
 
+  it('keeps the collection action outside the scroll controls and the edge insets on the viewport', () => {
+    const onShowAll = jest.fn();
+    mount(
+      <Shelf
+        title="Films"
+        itemWidth={240}
+        mediaAspectRatio={16 / 9}
+        contentInset={20}
+        testID="shelf"
+        onShowAll={onShowAll}
+        showAllLabel="See all"
+      >
+        <span>A</span>
+        <span>B</span>
+      </Shelf>,
+    );
+    const frame = byTestId('shelf-track-frame');
+    expect(frame.contains(byTestId('shelf-track'))).toBe(true);
+    expect(frame.contains(byTestId('shelf-show-all'))).toBe(false);
+    expect(frame.contains(byTestId('shelf-title'))).toBe(false);
+    expect(container.querySelector('[data-bloom-track-controls]')).toBeNull();
+    click(byTestId('shelf-show-all'));
+    expect(onShowAll).toHaveBeenCalledTimes(1);
+  });
+
   it('renders no grid cells before the grid is measured', () => {
     mount(
       <Shelf title="Recently played" layout="grid" testID="shelf">
