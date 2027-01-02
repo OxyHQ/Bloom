@@ -206,7 +206,10 @@ export function createChatComposer({
       onChange: onValueChange,
     });
 
-    const { onSubmit, onChangeText, onSelectionChange } = useDraftInput(text, setText);
+    const { onSubmit, onChangeText, onSelectionChange, correction, displayText } = useDraftInput(
+      text,
+      setText,
+    );
     const localRef = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setFieldRef = useCallback(
       (node: ComponentRef<typeof TextInput> | null) => {
@@ -451,7 +454,8 @@ export function createChatComposer({
                     accessibilityLabel={labels.input}
                     multiline
                     editable={!disabled}
-                    value={text}
+                    value={displayText}
+                    selection={correction}
                     onSelectionChange={onSelectionChange}
                     onChangeText={onChangeText}
                     onKeyPress={onKeyPress}
