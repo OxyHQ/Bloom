@@ -53,6 +53,7 @@ The English defaults below are localised: each is drawn in the app's language vi
 | `onTitlePress` | makes the title a link; it underlines on hover |
 | `onShowAll` / `showAllLabel` | the "Show all" button on the right of the header (default text "Show all") |
 | `layout` | `'row'` (default) scrolls horizontally; `'grid'` wraps; `'paged'` scrolls whole columns a page at a time |
+| `mediaAspectRatio` | row with `itemWidth`: artwork width divided by height, e.g. `16 / 9`. Arrows stay centered on the artwork above any captions. Defaults to centering on the entire row. |
 | `itemWidth` | row: the width each item is laid out at (items keep their own width when omitted) |
 | `minItemWidth` | grid and paged: the narrowest a column may get, default `160` |
 | `rows` | grid: rows shown, default `1`; extra items are dropped. `Infinity` shows all. Paged: items stacked in each column, all shown |
@@ -64,11 +65,11 @@ The English defaults below are localised: each is drawn in the app's language vi
 | `previousLabel` / `nextLabel` | the arrow buttons' names, default "Previous" / "Next", suffixed with the title |
 | `style`, `testID` | |
 
-**Row on web.** The scrollbar is hidden, items snap to their start (`scroll-snap-type`), and two round secondary buttons in the header page through the row by 90% of its width. Each disables at its end; both are hidden while nothing overflows, and on touch screens (`hover: none`), where a swipe already scrolls. Paging is not animated under reduced motion.
+**Row on web.** The scrollbar is hidden, items snap to their start (`scroll-snap-type`), and hovering or focusing the track reveals paging controls at its edges. Buttons page through 90% of the viewport. Only directions with more content are available. Touch screens keep swipe navigation. The heading stays available for the title and collection action. Paging is not animated under reduced motion.
 
 **Row on native.** A plain horizontal `ScrollView`. With `itemWidth` it snaps one item at a time.
 
-**Paged.** The row's track, with its columns sized from the track's own measured width: as many columns of at least `minItemWidth` as fit in it less the two `contentInset`s and the `peek`, at least one, stretched to fill. Each column stacks `rows` items, top to bottom and then across, so items 0–2 of a three-row shelf are the first column. A page is exactly those columns and their gaps: the header's buttons step one page, to the next page boundary from wherever a swipe left the track, and a column snaps to its start (CSS on web, `snapToInterval` on native). With a `peek` the slice of the next column says there is more on a touch screen, where the buttons are hidden. Nothing renders until the first layout, as in the grid. The rule is exported as `shelfPageColumns(viewport, { minItemWidth, gap, inset, peek })`.
+**Paged.** The row's track, with its columns sized from the track's own measured width: as many columns of at least `minItemWidth` as fit in it less the two `contentInset`s and the `peek`, at least one, stretched to fill. Each column stacks `rows` items, top to bottom and then across, so items 0–2 of a three-row shelf are the first column. A page is exactly those columns and their gaps: the track buttons step one page, to the next page boundary from wherever a swipe left the track, and a column snaps to its start (CSS on web, `snapToInterval` on native). With a `peek` the slice of the next column says there is more on a touch screen, where the buttons are hidden. Nothing renders until the first layout, as in the grid. The rule is exported as `shelfPageColumns(viewport, { minItemWidth, gap, inset, peek })`.
 
 **`useShelfCell()`.** Inside a `paged` or `grid` shelf each item can read where it sits — `{ layout, row, rows, column, lastInColumn }`, or `null` outside one. A row that separates itself from the next ([Lockup](/docs/bloom/main/lockup)'s divider) reads `lastInColumn` instead of the caller counting.
 

@@ -32,6 +32,7 @@ import { webDataSet } from '../styles/web-data';
 import { useTheme } from '../theme/use-theme';
 import { CarouselContext, CarouselItemIndexContext } from './context';
 import { CarouselDots } from './CarouselDots';
+import { TrackFrame } from './TrackFrame';
 import { resolveCarouselPaint } from './shared';
 import { CAROUSEL_MESSAGES } from './messages';
 import type { CarouselControls, CarouselItemProps, CarouselProps } from './types';
@@ -782,32 +783,14 @@ const CarouselComponent = function Carousel({
       ) : null}
 
       {overlay ? (
-        <View
-          style={{ position: 'relative', width: '100%' }}
-          testID={testID ? `${testID}-track-frame` : undefined}
+        <TrackFrame
+          testID={testID}
+          inset={arrowsInset}
+          controls={arrowsVisible ? arrowButtons : null}
+          style={{ width: '100%' }}
         >
           {track}
-          {arrowsVisible && overlay ? (
-            <View
-              pointerEvents="box-none"
-              testID={testID ? `${testID}-overlay-arrows` : undefined}
-              style={{
-                position: 'absolute',
-                top: 0,
-                bottom: 0,
-                insetInlineStart:
-                  typeof arrowsInset === 'number' ? arrowsInset : (arrowsInset.start ?? 8),
-                insetInlineEnd:
-                  typeof arrowsInset === 'number' ? arrowsInset : (arrowsInset.end ?? 8),
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              {arrowButtons}
-            </View>
-          ) : null}
-        </View>
+        </TrackFrame>
       ) : (
         track
       )}

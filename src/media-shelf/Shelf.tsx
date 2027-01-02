@@ -11,7 +11,7 @@ import React, {
 } from 'react';
 import {
   Pressable,
-  ScrollView,
+  type ScrollView,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -19,6 +19,8 @@ import {
 } from 'react-native';
 
 import { Avatar } from '../avatar';
+import { TrackFrame } from '../carousel/TrackFrame';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { Button } from '../button';
 import { resolveButtonRamps } from '../button/shared';
 import { useInteractionState } from '../hooks/use-interaction-state';
@@ -51,7 +53,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 /**
  * A section of a home or search page: a header over a run of items.
  *
- *   header      [avatar 24 · eyebrow caption-1-regular]      Show all  (‹)(›)
+ *   header      [avatar 24 · eyebrow caption-1-regular]      Show all
  *               title title-2-bold
  *               subtitle body-2-regular, text-secondary
  *   gap         12 between header and items
@@ -62,7 +64,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
  *               exactly those columns and their gaps
  *
  * Web row: a hidden scrollbar, items snap to their start, and round secondary
- * prev/next buttons sit in the header, each disabled at its end and both
+ * prev/next buttons sit over the track, each hidden at its end and both
  * hidden while nothing overflows. Native row: a plain horizontal `ScrollView`
  * (snapping per item when `itemWidth` is given). Paged is the row's track with
  * computed column widths: the buttons step one page, a column snaps to the
@@ -85,6 +87,7 @@ function ShelfComponent({
   showAllLabel: showAllLabelProp,
   layout = 'row',
   itemWidth,
+  mediaAspectRatio,
   minItemWidth = 160,
   rows = 1,
   peek = 0,
@@ -98,6 +101,8 @@ function ShelfComponent({
   style,
   testID,
 }: ShelfProps) {
+  const rtl = useIsRtl();
+  const direction = useDirectionProps();
   const common = useCommonMessages();
   const { messages } = useMessages(MEDIA_SHELF_MESSAGES);
   const showAllLabel = showAllLabelProp ?? messages.showAll;
@@ -129,13 +134,13 @@ function ShelfComponent({
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
       scroll.current = {
-        x: contentOffset.x,
+        x: IS_WEB && rtl ? -contentOffset.x : contentOffset.x,
         viewport: layoutMeasurement.width || scroll.current.viewport,
         content: contentSize.width || scroll.current.content,
       };
       refresh();
     },
-    [refresh],
+    [refresh, rtl],
   );
 
   const onTrackLayout = useCallback(
@@ -163,12 +168,13 @@ function ShelfComponent({
 
   const page = useCallback(
     (direction: -1 | 1) => {
+      const target = shelfPageTarget(scroll.current, direction, pageSize);
       scrollRef.current?.scrollTo({
-        x: shelfPageTarget(scroll.current, direction, pageSize),
+        x: IS_WEB && rtl ? -target : target,
         animated: !reducedMotion,
       });
     },
-    [reducedMotion, pageSize],
+    [reducedMotion, pageSize, rtl],
   );
 
   // ---- grid ----------------------------------------------------------------
@@ -220,47 +226,31 @@ function ShelfComponent({
           </Text>
         ) : null}
       </View>
-      {onShowAll || showArrows ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {onShowAll ? (
-            <ShowAllButton
-              label={showAllLabel}
-              title={title}
-              onPress={onShowAll}
-              ring={ring}
-              testID={testID ? `${testID}-show-all` : undefined}
-            />
-          ) : null}
-          {showArrows ? (
-            <View
-              {...webDataSet({ bloomShelfArrows: '' })}
-              style={{ flexDirection: 'row', gap: 8 }}
-            >
-              <Button
-                size="sm"
-                iconOnly
-                leadingIcon={RiArrowLeftSLine}
-                accessibilityLabel={`${previousLabel}: ${title}`}
-                disabled={!overflow.previous}
-                onPress={() => page(-1)}
-                testID={testID ? `${testID}-previous` : undefined}
-                tone="neutral"
-                appearance="outline"
-              />
-              <Button
-                size="sm"
-                iconOnly
-                leadingIcon={RiArrowRightSLine}
-                accessibilityLabel={`${nextLabel}: ${title}`}
-                disabled={!overflow.next}
-                onPress={() => page(1)}
-                testID={testID ? `${testID}-next` : undefined}
-                tone="neutral"
-                appearance="outline"
-              />
-            </View>
-          ) : null}
-        </View>
+      {onShowAll ? (
+        <ShowAllButton
+          label={showAllLabel}
+          title={title}
+          onPress={onShowAll}
+          ring={ring}
+          testID={testID ? `${testID}-show-all` : undefined}
+        />
+      ) : null}
+    </View>
+  );
+
+  const arrow = (previous: boolean) => (
+    <View pointerEvents="box-none" {...webDataSet({ bloomShelfArrow: '' })}>
+      {(previous ? overflow.previous : overflow.next) ? (
+        <Button
+          size="lg"
+          iconOnly
+          leadingIcon={previous !== rtl ? RiArrowLeftSLine : RiArrowRightSLine}
+          accessibilityLabel={`${previous ? previousLabel : nextLabel}: ${title}`}
+          onPress={() => page(previous ? -1 : 1)}
+          testID={testID ? `${testID}-${previous ? 'previous' : 'next'}` : undefined}
+          tone="neutral"
+          appearance="subtle"
+        />
       ) : null}
     </View>
   );
@@ -294,11 +284,9 @@ function ShelfComponent({
   } else {
     const snapWidth = layout === 'paged' ? paged.itemWidth : itemWidth;
     const trackStyle: WebCssStyle = {
-      marginLeft: -contentInset,
-      marginRight: -contentInset,
       '--bloom-shelf-inset': `${contentInset}px`,
     };
-    body = (
+    const track = (
       <ScrollArea
         ref={scrollRef}
         {...webDataSet({ bloomShelfTrack: '' })}
@@ -351,12 +339,34 @@ function ShelfComponent({
             ))}
       </ScrollArea>
     );
+    const mediaHeight =
+      layout === 'row' && itemWidth && mediaAspectRatio && mediaAspectRatio > 0
+        ? itemWidth / mediaAspectRatio
+        : undefined;
+    body = (
+      <TrackFrame
+        testID={testID}
+        style={{ marginHorizontal: -contentInset }}
+        controls={
+          showArrows ? (
+            <>
+              {arrow(true)}
+              {arrow(false)}
+            </>
+          ) : null
+        }
+        mediaHeight={mediaHeight}
+      >
+        {track}
+      </TrackFrame>
+    );
   }
 
   return (
     <View
       collapsable={false}
       role="group"
+      {...direction}
       accessibilityLabel={title}
       style={[{ gap: 12, minWidth: 0 }, style]}
       testID={testID}
@@ -466,6 +476,7 @@ function ShowAllButton({
   const { state: hovered, onIn, onOut } = useInteractionState();
   const style: WebCssStyle = {
     minHeight: 32,
+    maxWidth: '48%',
     justifyContent: 'center',
     paddingLeft: 4,
     paddingRight: 4,
