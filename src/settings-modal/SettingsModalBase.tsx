@@ -85,7 +85,11 @@ import { mergeRefs } from '../hooks/merge-refs';
 import { useNativeRovingGroup, type NativeRovingItemProps } from '../hooks/use-native-roving-group';
 import { surfacePresenceVars, useSurfacePresenceContent } from '../surface/use-surface-presence';
 import { useContainerWidth } from '../hooks/use-container-width';
-import { useDirectionProps } from '../hooks/use-is-rtl';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
+import { BREAKPOINTS } from '../styles/breakpoints';
+import { useTouchInput } from '../styles/pointer';
+import { ROW_TRAILING_STYLE } from '../floating/constants';
+import { CompactPageFocus } from './CompactPageFocus';
 import type { WindowControlsRoom } from '../window/types';
 import { useWindow } from '../window/use-window';
 import { useWindowCornerTaken, WindowCornerProvider } from '../window/context';
@@ -98,6 +102,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 export interface SettingsBackFrameProps {
   children: React.ReactElement;
   page: boolean;
+  pageKey?: string;
   open: boolean;
   enabled: boolean;
   position: SharedValue<number>;
@@ -125,7 +130,7 @@ export function createSettings(
    * A settings modal.
    *
    *   backdrop  black @ 70%
-   *   panel     871×614 (capped at the viewport − 32), radius 24,
+   *   panel     871×614 (bounded by the window and its safe area), radius 24,
    *             background/full, shadow-xs, clipped
    *   rail      274 wide, background/secondary, 1px right separator, p 10,
    *             groups 20 apart; group = pt 4, label (pl 8, body-medium,
@@ -160,6 +165,14 @@ export function createSettings(
   const RAIL_WIDTH = 274;
   /** `medium` layout: the rail narrows so the page keeps a readable measure. */
   const RAIL_WIDTH_MEDIUM = 220;
+  // A tablet browser needs room for touch controls in both columns. A
+  // mouse can use the narrower rail from md. Native windows and embedded
+  // SettingsLayout keep their own width classes.
+  function modalLayout(width: number, touch: boolean): SettingsModalLayout {
+    if (!IS_WEB) return settingsLayoutFor(width);
+    if (width >= BREAKPOINTS.lg) return 'regular';
+    return !touch && width >= BREAKPOINTS.md ? 'medium' : 'compact';
+  }
   /** Content inset per layout — 32 at regular, stepping down with the room. */
   const CONTENT_INSET: Record<SettingsModalLayout, number> = {
     regular: 32,
@@ -175,7 +188,7 @@ export function createSettings(
   }
   /** A desktop's rail row: 28 points, an 18-point icon, the body style in the label's colour. */
   const RAIL_ICON = { comfortable: 20, compact: 18 } as const;
-  const VIEWPORT_GUTTER = 16;
+  const VIEWPORT_GUTTER = IS_WEB ? 20 : 16;
   const MOTION_MS = 300;
   const UNMOUNT_MS = 320;
   const MOTION_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -186,6 +199,13 @@ export function createSettings(
   const SAVED_FADE_MS = 220;
   /** `SettingsLayout`: the toast's centre above the bottom edge, inside the box. */
   const TOAST_INSET = 32;
+
+  // Web portals disappear with their owner. Native PortalOutlet removes
+  // its entry in a separate commit. Observe the actual contents in both.
+  function SettingsExit({ complete }: { complete: () => void }) {
+    useEffect(() => complete, [complete]);
+    return null;
+  }
 
   type SavedPhase = 'hidden' | 'shown' | 'leaving';
 
@@ -224,10 +244,11 @@ export function createSettings(
     onPageChange,
     initialView,
     onBeforeLeave,
+    modalPages,
   }: Pick<
     SettingsLayoutProps,
     'groups' | 'page' | 'defaultPage' | 'onPageChange' | 'onBeforeLeave'
-  > & { initialView: 'navigation' | 'page' }) {
+  > & { initialView: 'navigation' | 'page'; modalPages?: SettingsModalProps['pages'] }) {
     const serial = useRef(0);
     const entryFor = useCallback(
       (page: string | undefined): PanelNavigationEntry => ({
@@ -270,8 +291,11 @@ export function createSettings(
     const onPageChangeRef = useRef(onPageChange);
     onPageChangeRef.current = onPageChange;
 
-    const defaultPageRef = useRef(defaultPage ?? firstPage(groups));
-    defaultPageRef.current = defaultPage ?? firstPage(groups);
+    // A direct controlled link starts its own history, even without a
+    // defaultPage. Do not synthesize a visit to the first rail row.
+    const openingPage = controlledPage ?? defaultPage ?? firstPage(groups);
+    const defaultPageRef = useRef(openingPage);
+    defaultPageRef.current = openingPage;
 
     /** Back to the default page and the initial view, as every open of the modal is. */
     const reset = useCallback(() => {
@@ -295,24 +319,36 @@ export function createSettings(
 
     /** Moves to another place in the history (back, forward), guarded as a page change is. */
     const navigate = useCallback(
-      (next: PanelNavigationState) => {
+      (next: PanelNavigationState, reason: 'page' | 'navigation' = 'page') => {
         const current = latest.current;
-        if (next.index === current.index && next.entries === current.entries) return;
+        if (next.index === current.index && next.entries === current.entries) return false;
         const page = next.entries[next.index]?.name;
         const leaving = page !== current.entries[current.index]?.name;
-        if (leaving && !mayLeave('page')) return;
+        if (leaving && !mayLeave(reason)) return false;
         latest.current = next;
         setHistory(next);
         if (leaving && page) onPageChangeRef.current?.(page);
+        return true;
       },
       [mayLeave],
     );
 
+    // A page opened from another page has no row of its own. In a compact
+    // dialog, return to the actual caller (which can differ from the page's
+    // URL prefix) before the list. A fresh deep link has no caller.
+    const previous = history.entries[history.index - 1]?.name;
+    const backToCaller =
+      compactPageOpen &&
+      previous &&
+      modalPages?.[previous] &&
+      currentPage === visited &&
+      !groups.some((group) => group.items.some((item) => item.page === currentPage));
     const requestNavigation = useCallback(() => {
+      if (backToCaller) return navigate({ ...history, index: history.index - 1 }, 'navigation');
       if (!mayLeave('navigation')) return false;
       setCompactPageOpen(false);
       return true;
-    }, [mayLeave]);
+    }, [backToCaller, history, mayLeave, navigate]);
 
     return {
       currentPage,
@@ -390,11 +426,14 @@ export function createSettings(
     // The modal's own size follows the WINDOW (full screen below `compact`,
     // the 871×614 panel above), so its layout does too.
     const { width: vw, height: vh } = useWindowDimensions();
-    const layout = settingsLayoutFor(vw);
+    const touch = useTouchInput();
+    const direction = useDirectionProps();
+    const layout = modalLayout(vw, touch);
     const insets = useCssSafeAreaInsets(useSafeAreaInsets());
 
     const navigation = useSettingsNavigation({
       groups,
+      modalPages: pages,
       page: controlledPage,
       defaultPage,
       onPageChange,
@@ -408,7 +447,13 @@ export function createSettings(
     const isControlledRef = useRef(isControlled);
     isControlledRef.current = isControlled;
 
+    const completions = useRef<Array<() => void> | null>(controlledOpen ? [] : null);
+    const finished = useRef(false);
     const show = useCallback(() => {
+      // A reopen during the exit cancels that dismissal, including any
+      // destination the old session would have shown over the app.
+      completions.current = [];
+      finished.current = false;
       reset();
       setMounted(true);
       setWanted(true);
@@ -441,13 +486,22 @@ export function createSettings(
       const timer = setTimeout(
         () => {
           wasVisible.current = false;
+          finished.current = true;
           setMounted(false);
-          if (!isControlledRef.current) onCloseRef.current?.();
         },
         reducedMotion || !wasVisible.current ? 0 : UNMOUNT_MS,
       );
       return () => clearTimeout(timer);
     }, [visible, mounted, wanted, reducedMotion]);
+
+    const complete = useCallback(() => {
+      if (!finished.current) return;
+      finished.current = false;
+      const callbacks = completions.current;
+      completions.current = null;
+      if (!isControlledRef.current) onCloseRef.current?.();
+      for (const callback of callbacks ?? []) callback();
+    }, []);
 
     // Controlled mode mirrors `open` into the same two-phase lifecycle.
     useEffect(() => {
@@ -468,7 +522,9 @@ export function createSettings(
       () => ({
         open: show,
         close: (cb?: () => void) => {
-          if (requestClose() && cb) setTimeout(cb, UNMOUNT_MS);
+          if (!requestClose() || !cb) return;
+          if (completions.current) completions.current.push(cb);
+          else cb();
         },
       }),
       [show, requestClose],
@@ -556,12 +612,20 @@ export function createSettings(
         <SettingsModalContext.Provider value={context}>
           <OverlayRoot onRequestClose={onHardwareBack} modal>
             {IS_WEB ? (
-              <ModalKeyboard
-                panelRef={panelRef}
-                closing={!wanted}
-                dismissible
-                dismiss={requestClose}
-              />
+              <>
+                <ModalKeyboard
+                  panelRef={panelRef}
+                  closing={!wanted}
+                  dismissible
+                  dismiss={requestClose}
+                />
+                <CompactPageFocus
+                  panelRef={panelRef}
+                  active={wanted}
+                  pane={compactPageOpen ? 'page' : isCompact ? 'list' : 'rail'}
+                  page={navigation.currentPage}
+                />
+              </>
             ) : null}
             <Backdrop
               onPress={requestClose}
@@ -587,6 +651,7 @@ export function createSettings(
                   <View
                     collapsable={false}
                     ref={attachPanel}
+                    {...direction}
                     tabIndex={IS_WEB ? -1 : undefined}
                     role="dialog"
                     aria-modal
@@ -607,8 +672,15 @@ export function createSettings(
                             paddingRight: insets.right,
                           }
                         : {
-                            width: Math.min(PANEL_WIDTH, vw - VIEWPORT_GUTTER * 2),
-                            height: Math.min(PANEL_HEIGHT, vh - VIEWPORT_GUTTER * 2),
+                            width: Math.min(
+                              PANEL_WIDTH,
+                              vw - Math.max(VIEWPORT_GUTTER, insets.left, insets.right) * 2,
+                            ),
+                            height: Math.min(
+                              PANEL_HEIGHT,
+                              IS_WEB ? vh * 0.9 : vh,
+                              vh - Math.max(VIEWPORT_GUTTER, insets.top, insets.bottom) * 2,
+                            ),
                           },
                       {
                         backgroundColor: 'transparent',
@@ -632,6 +704,7 @@ export function createSettings(
                       <SettingsHeaderPresentationContext.Provider value={headerPresentation}>
                         <BackFrame
                           page={compactPageOpen}
+                          pageKey={navigation.currentPage}
                           open={visible && !closing}
                           enabled={!reducedMotion}
                           position={panelProgress}
@@ -663,6 +736,7 @@ export function createSettings(
                 </Animated.View>
               </View>
             </Backdrop>
+            <SettingsExit complete={complete} />
           </OverlayRoot>
         </SettingsModalContext.Provider>
       </ModalPortal>
@@ -1190,6 +1264,7 @@ export function createSettings(
   }) {
     const compact = layout === 'compact';
     const desktop = options.density === 'compact';
+    const rtl = useIsRtl();
     const { search } = options;
     // The rows are given one selection handler for as long as the rail lives: the navigation's
     // own changes with every page it moves to, which would draw every row again at each move.
@@ -1199,7 +1274,7 @@ export function createSettings(
     const railLook = {
       backgroundColor: palette.secondary,
       ...surfaceFillVars(palette.secondary),
-      borderRightColor: palette.separator,
+      borderEndColor: palette.separator,
     };
     const railWidth = layout === 'medium' ? RAIL_WIDTH_MEDIUM : RAIL_WIDTH;
     // Beside the page, the rail is ONE list whose selection is the page shown,
@@ -1298,6 +1373,7 @@ export function createSettings(
                     // A list, not a selection, when the rows ARE the navigation.
                     selected={!compact && item.page !== undefined && item.page === page}
                     showChevron={compact && item.page !== undefined}
+                    rtl={rtl}
                     onSelect={select}
                     palette={palette}
                     desktop={desktop}
@@ -1469,6 +1545,7 @@ export function createSettings(
     item,
     selected,
     showChevron = false,
+    rtl,
     onSelect,
     palette,
     desktop = false,
@@ -1480,6 +1557,7 @@ export function createSettings(
     item: SettingsNavItem;
     selected: boolean;
     showChevron?: boolean;
+    rtl: boolean;
     onSelect: (page: string) => void;
     palette: SettingsPalette;
     /** A desktop's row (`density="compact"`): 28 points, the body style, the label's colour. */
@@ -1514,7 +1592,7 @@ export function createSettings(
         accessibilityState={{ selected, disabled: item.disabled }}
         aria-disabled={item.disabled}
         {...(IS_WEB ? { 'aria-current': selected ? 'page' : undefined } : null)}
-        {...webDataSet({ bloomSettingsPress: '' })}
+        {...webDataSet({ bloomSettingsPress: '', bloomSettingsPage: item.page ?? '' })}
         disabled={item.disabled}
         onPress={onPress}
         onHoverIn={onHoverIn}
@@ -1546,7 +1624,7 @@ export function createSettings(
           {item.label}
         </Text>
         {showChevron ? (
-          <View style={styles.railChevron}>
+          <View style={[ROW_TRAILING_STYLE, rtl && styles.railChevronRtl]}>
             <RiArrowRightSLine width={20} height={20} fill={palette.iconSecondary} />
           </View>
         ) : null}
@@ -1841,8 +1919,8 @@ export function createSettings(
       paddingTop: 12,
       paddingBottom: 24,
     },
-    railChevron: {
-      marginLeft: 'auto',
+    railChevronRtl: {
+      transform: [{ scaleX: -1 }],
     },
     panel: {
       flexDirection: 'row',
@@ -1852,7 +1930,7 @@ export function createSettings(
     rail: {
       flexGrow: 0,
       flexShrink: 0,
-      borderRightWidth: 1,
+      borderEndWidth: 1,
     },
     railContent: {
       padding: 10,
@@ -1863,7 +1941,7 @@ export function createSettings(
       gap: 6,
     },
     groupLabel: {
-      paddingLeft: 8,
+      paddingInlineStart: 8,
     },
     groupRows: {
       gap: 4,
@@ -1905,8 +1983,11 @@ export function createSettings(
     railSearchCompact: {
       paddingBottom: 12,
     },
+    // Keep the label beside the glyph even when RNW gives a Latin title
+    // its own LTR direction in an RTL row. The trailing chevron takes the gap.
     railLabel: {
       flexShrink: 1,
+      minWidth: 0,
     },
     content: {
       flex: 1,

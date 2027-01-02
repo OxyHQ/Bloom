@@ -36,7 +36,7 @@ export interface SettingsNavGroup {
 
 /** Navigation supplied to a page that renders its own header. */
 export interface SettingsModalPageNavigation {
-  /** Returns to the section list on compact screens; absent when the rail is visible. */
+  /** Returns to the previous level on compact screens. Absent when the rail is visible. */
   onBack?: () => void;
   backLabel: string;
   /** The close request; absent where nothing closes the settings (a `SettingsLayout` without `onClose`). */
@@ -67,7 +67,7 @@ export interface SettingsModalLabels {
   close?: string;
   /** The saved toast (`Saved` in English). */
   saved?: string;
-  /** Compact layout: the back button from a page to the section list (`Back` in English). */
+  /** Compact layout: the back button for the previous level (`Back` in English). */
   back?: string;
   /** The rail's search, when nothing matches (`No Results` in English). */
   noResults?: string;
@@ -143,11 +143,12 @@ export interface SettingsModalProps {
 }
 
 /**
- * How much room the settings have, from the width of their box (the window's
- * for `SettingsModal`, the layout's own for `SettingsLayout`):
- *   `compact`  < 640 — full screen, list → page navigation, rows stack
- *   `medium`   < 900 — side by side, narrower rail and insets
- *   `regular`         — the 871×614 panel
+ * `SettingsLayout` and native dialogs use the window or panel width (640 and
+ * 900 points). Web dialogs use two columns from 768px with a fine pointer or
+ * 1024px with touch. The 274px rail appears at 1024px on web.
+ *   `compact`  section list followed by one page at a time
+ *   `medium`   side by side with a narrower rail and insets
+ *   `regular`  side by side with the full rail
  */
 export type SettingsModalLayout = 'compact' | 'medium' | 'regular';
 

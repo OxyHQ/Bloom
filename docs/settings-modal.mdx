@@ -59,19 +59,23 @@ const control = useDialogControl();
 
 ## Driving it
 
-Drive it like `Dialog`: **`control` from `useDialogControl()`** is the preferred path (`control.open()` / `control.close()`), and `open` + `onClose` is the controlled alternative (in controlled mode `onClose` is a close *request* — backdrop, close button, Escape, Android back — and you flip `open`). On compact screens, `initialView="page"` opens the selected page directly (useful for deep links); the default `"navigation"` opens the section list. Back returns to the list in either case. On Android builds with predictive Back, only the compact page moves as you return to sections. From sections or the two-pane layout, Back previews closing the whole panel. Cancelling leaves the page and the panel untouched. The leave guard runs only on commit. The choice resets on each open and leaves desktop navigation unchanged. The page shown on every open is `defaultPage` (or the first rail row with a `page`); `page` + `onPageChange` control it.
+Use `control` from `useDialogControl()` to open and close the modal. With imperative control, `onClose` and callbacks passed to `control.close()` run after the portal has removed the dialog. Reopening during the exit cancels the previous handoff. In controlled mode, `onClose` requests that the owner set `open` to false. Use `page` and `onPageChange` to control which page appears. An uncontrolled modal starts at `defaultPage` or the first rail row with a `page`.
+
+On compact screens the default `initialView="navigation"` opens the section list. Use `initialView="page"` for a direct link. To open a subpage from inside a page, change `page` without calling `control.open()` again. When a page has no rail row, Back returns to the page that opened it. A fresh link has no previous visit, so Back goes straight to the list. The web dialog moves keyboard focus to the new page and restores it to the initiating row when the list returns.
+
+On Android builds with predictive Back, only the compact page moves during a step inside the dialog. From sections or the two-pane layout, Back previews closing the panel. Cancelling leaves the page and the panel untouched. The leave guard runs only on commit.
 
 Rail rows with a `page` navigate; rows without one call their `onPress` (or are static). The Storage page sets `compactTitle` — its page already reserves headroom for the upload badge, so the content's gap below the shared header drops from 12 to 6.
 
 ## Responsive layout
 
-The modal's base size is a fixed 871×614 panel. Bloom adapts it to the window width (`useSettingsLayout()` exposes the current one to pages):
+The floating panel measures up to 871×614. The web dialog leaves 20px at each side and uses up to 90% of the window height. Native windows leave at least 16 points at each side. Both keep the controls inside safe areas. Read the current layout with `useSettingsLayout()`.
 
-| Layout | Window | What changes |
-|---|---|---|
-| `regular` | ≥ 900px | The base panel: 274px rail, 32px insets, radius 24. |
-| `medium` | 640–899px | Same panel inside a 16px gutter; rail 220px, insets 24px. |
-| `compact` | < 640px | Full screen (no radius or gutter, content inside the safe area). Two levels: the section list with chevrons, then the page pushed over it with the shared `PageHeader` back island. Android's back button returns to the list before it closes. The panel rises 16px instead of scaling from .85. |
+| Layout | Web browser | Native window | Presentation |
+|---|---|---|---|
+| `regular` | ≥ 1024px | ≥ 900pt | 274px rail, 32px insets, radius 24. |
+| `medium` | 768–1023px with a fine pointer | 640–899pt | 220px rail and 24px insets. |
+| `compact` | < 768px, or touch below 1024px | < 640pt | Full screen with no gutter or corner radius. Section rows have chevrons. The shared header contains Back on a page. |
 
 In every layout `GroupedSectionItem wrapControl` wraps its control under the label when both do not fit, and the label column never gets narrower than 140px: a switch stays beside it, a long `Select` drops below and truncates inside its pill, and in `compact` a `SettingsValueField` drops below and fills the row. The column is `flexBasis: 0` + grow + that `minWidth`, never a positive `flexBasis`: Yoga gives a row's ONLY grow-and-shrink child a computed basis of 0 and breaks lines on that basis bounded by min/max alone, so the old `flexBasis: 140` never reached the decision. A 300px colour chooser stayed on the label's line on Android, the description wrapped one word per line in ~48dp, and the chooser's text ran off the card (Allo, Bloom 15.48). In `compact` the Storage table keeps the file name and actions while the date and size columns drop and its toolbar wraps. `labels.back` names the back button (default `Back`). Every default string — the modal's `labels`, the Storage and Tools pages' copy, the plan chip — is localised via `BloomProvider locale`, and `SettingsDateField` formats its date in that locale.
 
@@ -79,7 +83,7 @@ In every layout `GroupedSectionItem wrapControl` wraps its control under the lab
 
 Every layout uses `PageHeader` as the opaque `bar` presentation (the floating islands and gradient scrim let scrolling content ghost through), painted in the modal's published surface fill with its hairline once scrolled. A `Button` supplies the close action; compact pages use its native back action to return to sections. The modal owns safe-area padding once, so the header uses `safeArea={false}`. Each page uses `Screen scroll="auto" documentScroll={false}` with an isolated navigation scope, a `PageHeader` in its header slot and `ScreenScrollView` for its body. The viewport fills the entire panel and Bloom's shared scrollbar observes that owner. Screen reserves header clearance once and the header reads this viewport's offset to update its material; neither follows the document underneath. Compact section navigation uses the same Screen composition. Changing pages resets the page viewport. Only the page body owns content padding. See [Compose application layouts](/docs/bloom/main/compose-layouts) for the shared contract.
 
-Pages with `fullBleed: true` own their scrolling and insets. A `content` render callback receives `{ onBack, backLabel, onClose, closeLabel }` and owns its header too: `onBack` returns to sections on compact screens and is absent beside the desktop rail. Render that action in the page’s existing header to avoid a second title. A full-bleed page with static React content keeps the compact shell’s back header. The default page layout continues to use its shared `PageHeader`.
+Pages with `fullBleed: true` own their scrolling and insets. A `content` render callback receives `{ onBack, backLabel, onClose, closeLabel }` and owns its header too: `onBack` returns to the previous level on compact screens and is absent beside the desktop rail. Render that action in the page’s existing header to avoid a second title. A full-bleed page with static React content keeps the compact shell’s back header. The default page layout continues to use its shared `PageHeader`.
 
 ## `SettingsLayout`: the same settings as a window or a panel
 

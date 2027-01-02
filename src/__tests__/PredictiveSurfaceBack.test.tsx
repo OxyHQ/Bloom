@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { createRef, useState, type ComponentType, type ReactNode } from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { BackHandler, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
@@ -6,6 +6,7 @@ import { SafeAreaFrameContext } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '../bottom-sheet';
 import { Dialog, useDialogHeader } from '../dialog';
+import type { DialogControlRefProps } from '../dialog/types';
 import * as Motion from '../hooks/use-prefers-reduced-motion';
 import { RiSettings6Line } from '../icons/remix/RiSettings6Line';
 import { SettingsModal } from '../settings-modal/SettingsModal';
@@ -334,6 +335,111 @@ describe('Settings levels', () => {
     flush();
     expect(tree.queryByTestId('settings')).toBeNull();
     expect([position.value, backdrop.value]).toEqual([0, 0]);
+  });
+
+  it('keeps a subpage in the dialog and gives Back to its actual caller before the rail', () => {
+    const guard = jest.fn(() => true);
+    const close = jest.fn();
+    const change = jest.fn();
+    const ui = (page: string) =>
+      wrapper(
+        <SettingsModal
+          open
+          initialView="page"
+          page={page}
+          testID="settings"
+          groups={groups}
+          pages={{ ...pages, child: { title: 'Child', content: <Text>Nested details</Text> } }}
+          onBeforeLeave={guard}
+          onClose={close}
+          onPageChange={change}
+        />,
+      );
+    const tree = render(ui('profile'));
+    flush();
+    const stale = gesture(tree);
+    stale('start');
+    stale('progress', 0.8);
+    tree.rerender(ui('child'));
+    stale('commit');
+    expect(guard).not.toHaveBeenCalled();
+    expect(tree.getByText('Nested details')).toBeTruthy();
+    const inner = gesture(tree);
+    inner('start');
+    inner('progress', 0.7);
+    inner('cancel');
+    expect(guard).not.toHaveBeenCalled();
+    guard.mockReturnValue(false);
+    inner('start');
+    inner('progress', 0.8);
+    inner('commit');
+    expect(change).not.toHaveBeenCalled();
+    expect(activeMotion(tree).position.value).toBe(1);
+    guard.mockReturnValue(true);
+    inner('start');
+    inner('progress', 0.8);
+    inner('commit');
+    expect(change.mock.calls).toEqual([['profile']]);
+    tree.rerender(ui('profile'));
+    flush();
+    expect(tree.getByText('Account details')).toBeTruthy();
+    expect(activeMotion(tree).position.value).toBe(1);
+    hardwareBack();
+    expect(tree.getByTestId('settings-nav-profile')).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
+    expect(guard.mock.calls).toEqual([['navigation'], ['navigation'], ['navigation']]);
+  });
+
+  it('hands off actions only after the native portal and its Back handler have gone', () => {
+    const presence: boolean[] = [];
+    const ref = createRef<DialogControlRefProps>();
+    const tree = render(
+      wrapper(
+        <SettingsModal
+          control={{
+            id: 'native-settings',
+            ref,
+            open: () => ref.current?.open(),
+            close: (done) => ref.current?.close(done),
+          }}
+          groups={groups}
+          pages={pages}
+          testID="settings"
+          onClose={() => {
+            presence.push(tree.queryByTestId('settings') !== null);
+          }}
+        />,
+      ),
+    );
+    act(() => ref.current?.open());
+    flush();
+    expect(tree.getByTestId('settings')).toBeTruthy();
+    hardwareBack();
+    flush();
+    expect(presence).toEqual([false]);
+    expect(tree.UNSAFE_queryByType(Host)).toBeNull();
+  });
+
+  it('takes a direct subpage link straight to the list without inserting a parent', () => {
+    const change = jest.fn();
+    const tree = render(
+      wrapper(
+        <SettingsModal
+          open
+          page="child"
+          initialView="page"
+          testID="settings"
+          groups={groups}
+          pages={{ ...pages, child: { title: 'Child', content: <Text>Nested details</Text> } }}
+          onPageChange={change}
+        />,
+      ),
+    );
+    flush();
+    expect(tree.getByText('Nested details')).toBeTruthy();
+    hardwareBack();
+    expect(tree.getByTestId('settings-nav-profile')).toBeTruthy();
+    expect(change).not.toHaveBeenCalled();
   });
 
   it('drops a stale page commit on resize and restores the panel when the owner keeps it open', () => {
