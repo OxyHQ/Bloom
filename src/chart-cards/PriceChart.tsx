@@ -102,6 +102,7 @@ export function PriceChart({
       )}
       {ranges?.length ? (
         <View
+          collapsable={false}
           role="group"
           accessibilityLabel={rangesLabel ?? messages.changePeriod}
           testID={testID ? `${testID}-range` : undefined}
