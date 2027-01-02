@@ -7,7 +7,7 @@ import React, {
 import type { View } from 'react-native';
 import type { ButtonProps } from '../button/types';
 import { useTheme } from '../theme/use-theme';
-import { CONTROL_SIZE, resolveChatComposerPalette } from './shared';
+import { CONTROL_SIZE } from './shared';
 import type { ComposerIconButtonProps } from './types';
 import type { RefComponent } from '../styles/native-refs';
 
@@ -35,7 +35,7 @@ export function createComposerIconButton(
     },
     ref,
   ) {
-    const palette = resolveChatComposerPalette(useTheme());
+    const theme = useTheme();
     const accent = tone === 'accent';
     return (
       <Button
@@ -46,10 +46,7 @@ export function createComposerIconButton(
         iconOnly
         icon={icon}
         iconSize={iconSize ?? Math.max(16, size - 16)}
-        colors={{
-          background: accent ? palette.send.rest.background : 'transparent',
-          foreground: accent ? palette.onAccent : palette.iconPrimary,
-        }}
+        colors={accent ? undefined : { background: 'transparent', foreground: theme.colors.text }}
         accessibilityLabel={accessibilityLabel}
         aria-expanded={ariaExpanded}
         aria-haspopup={ariaHasPopup === true ? 'menu' : ariaHasPopup || undefined}

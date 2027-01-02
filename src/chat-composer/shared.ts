@@ -14,14 +14,7 @@ import { surfaceFillOn, hairlineOn, surfaceTextOn } from '../styles/surface-leve
  * the progress ring arithmetic — is imported from `composer-panel/shared`
  * rather than retyped.
  */
-import {
-  BUTTON_SHADOW,
-  colorRamp,
-  ACCENT_TABLE,
-  resolveButtonPalette,
-  resolveButtonRamps,
-} from '../button/shared';
-import type { ButtonPalette } from '../button/shared';
+import { BUTTON_SHADOW, colorRamp, ACCENT_TABLE, resolveButtonRamps } from '../button/shared';
 import { MENU_SHADOW } from '../floating/menu-palette';
 import { RiBearSmileLine } from '../icons/remix/RiBearSmileLine';
 import { RiBarChartHorizontalLine } from '../icons/remix/RiBarChartHorizontalLine';
@@ -89,12 +82,8 @@ export interface ChatComposerPalette {
   accent: string;
   accentSoft: string;
   accentStrong: string;
-  /** Legible over `accent`. */
-  onAccent: string;
   /** The recording dot and the destructive menu row. */
   destructive: string;
-  /** `bg-button-primary`, every state — the send disc. */
-  send: ButtonPalette;
   shadow: string;
   shadowPanel: string;
   focusRing: string;
@@ -124,9 +113,7 @@ export function resolveChatComposerPalette(theme: Theme, backing?: string): Chat
     // own surface's luminance instead of being an alpha of an unknown backdrop.
     accentSoft: mixColors(surface, accent[500], dark ? 0.2 : 0.12),
     accentStrong: dark ? accent[400] : accent[600],
-    onAccent: theme.colors.primaryForeground,
     destructive: colorRamp(theme.colors.negative, ACCENT_TABLE)[dark ? 400 : 500],
-    send: resolveButtonPalette('solid', theme, 'accent'),
     shadow: dark ? BUTTON_SHADOW.dark : BUTTON_SHADOW.light,
     shadowPanel: dark ? MENU_SHADOW.dark : MENU_SHADOW.light,
     focusRing: accent[500],

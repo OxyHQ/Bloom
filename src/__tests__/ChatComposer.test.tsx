@@ -20,6 +20,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import { Button } from '../button/Button.web';
 import { BloomScope } from '../appearance';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Surface } from '../surface/Surface.web';
@@ -100,6 +101,32 @@ function keyDown(el: HTMLElement, key: string, init: KeyboardEventInit = {}) {
 // ---------------------------------------------------------------------------
 //  Pure helpers
 // ---------------------------------------------------------------------------
+
+it.each(['light', 'dark'] as const)(
+  'keeps the standard solid accent pair on the %s send button',
+  (mode) => {
+    mount(
+      <>
+        <Button
+          appearance="solid"
+          tone="accent"
+          icon={RiAddLine}
+          iconOnly
+          accessibilityLabel="Reference"
+          testID="solid"
+        />
+        <ChatComposer testID="message" value="Hi" onSend={jest.fn()} />
+      </>,
+      mode,
+    );
+    for (const color of ['fg', 'bg', 'fg-hover', 'bg-hover', 'fg-active', 'bg-active']) {
+      const key = `--bloom-btn-${color}`;
+      const expected = byTestId('solid').style.getPropertyValue(key);
+      expect(expected).toBeTruthy();
+      expect(byTestId('message-send').style.getPropertyValue(key)).toBe(expected);
+    }
+  },
+);
 
 describe('formatRecordingTime', () => {
   it('formats m:ss, and h:mm:ss only once there is an hour', () => {
