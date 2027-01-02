@@ -16,6 +16,12 @@ likes retain the existing pop and count-roll animations, haptics and accessibili
 Resting glyphs and counts are white while active actions keep their semantic tone.
 Horizontal `md` remains the default. `size` inherits `BloomScope`; an explicit size
 wins. No animated nodes are mounted on idle actions in either orientation.
+
+With `quickSend`, lift a long press over the trigger to keep the recipients
+available for a tap. On Android, Back dismisses the tray without sending.
+Builds with predictive Back preview the dismissal as you swipe. Cancel the
+swipe to keep the same choices. Reduced motion keeps the tray still.
+
 Use `showZeroCounts` for a media rail that keeps its `0` labels visible and rolls
 the first `0→1` change. Post bars continue to hide zero counts by default.
 
