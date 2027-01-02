@@ -44,7 +44,7 @@ export class QuickHold {
     readonly options: QuickSendOptions,
     readonly source: ComponentRef<typeof View>,
     private readonly origin: Point | undefined,
-    readonly more: (() => void) | undefined,
+    readonly more: { label: string; onPress: () => void } | undefined,
     private readonly close: () => void,
   ) {
     this.held = !!origin;

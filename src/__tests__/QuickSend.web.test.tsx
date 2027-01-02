@@ -9,6 +9,7 @@ jest.mock('react-native', () => ({
 jest.mock('../portal', () => jest.requireActual('../portal/index.web'));
 jest.mock('../surface/Surface', () => jest.requireActual('../surface/Surface.web'));
 
+import { DropdownMenu, DropdownMenuTrigger } from '../dropdown-menu/DropdownMenu.web';
 import { EngagementAction, EngagementBar } from '../engagement-bar';
 import { OxySendPlaneFill } from '../icons/oxy/OxySendPlaneFill';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -92,6 +93,72 @@ function key(key: string, shiftKey = false) {
   });
 }
 
+function withShareMenu(quick = true) {
+  const menu = jest.fn();
+  act(() =>
+    root.render(
+      <BloomThemeProvider mode="light">
+        <EngagementBar>
+          <DropdownMenu onOpenChange={menu}>
+            <DropdownMenuTrigger asChild label="Share">
+              <EngagementAction
+                icon={OxySendPlaneFill}
+                accessibilityLabel="Share"
+                quickSend={quick ? { label: 'Quick send', recent: recipients } : undefined}
+              />
+            </DropdownMenuTrigger>
+          </DropdownMenu>
+        </EngagementBar>
+      </BloomThemeProvider>,
+    ),
+  );
+  const control = container.querySelector<HTMLElement>('[role="button"][aria-label="Share"]');
+  if (!control) throw new Error('Missing share action');
+  trigger = control;
+  trigger.getBoundingClientRect = () => new DOMRect(12, 168, 32, 28);
+  act(() => trigger.focus());
+  return menu;
+}
+
+it.each([true, false])(
+  'keeps the menu as the primary action, including its keyboard open (quick: %s)',
+  async (quick) => {
+    const menu = withShareMenu(quick);
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    key('ArrowUp');
+    await tick();
+    await tick();
+    expect(menu.mock.calls).toEqual([[true]]);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    key('F10', true);
+    await tick();
+    expect(recipients).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
+    act(() => trigger.click());
+    expect(menu.mock.calls).toEqual([[true], [false]]);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  },
+);
+
+it('lets a menu trigger offer recipients on Shift+F10 and restores the menu after dismissal', async () => {
+  const menu = withShareMenu();
+  key('F10', true);
+  await tick();
+  await tick();
+  await tick();
+  expect(menu).not.toHaveBeenCalled();
+  expect(panel()).not.toBeNull();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+  key('Escape');
+  await tick();
+  expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(send).not.toHaveBeenCalled();
+  expect(focus()).toBe('Share');
+});
+
 it('retains tap and cancels a hold before requesting people during scroll', async () => {
   pointer('pointerdown');
   pointer('pointerup');
@@ -155,6 +222,22 @@ it.each([true, false])(
   },
 );
 
+it('focuses the first recipient during the material fade so the first arrow selects the next person', async () => {
+  const menu = withShareMenu();
+  key('F10', true);
+  await tick();
+  await tick();
+  const frame = panel()?.closest<HTMLElement>('[style*="--bloom-surface-presence-ms"]');
+  expect(frame?.style.getPropertyValue('--bloom-surface-presence-ms')).toBe('145ms');
+  expect(focus()).toBe('Alex');
+  key('ArrowRight');
+  await tick(180);
+  expect(focus()).toBe('Bea');
+  act(() => (document.activeElement as HTMLElement).click());
+  expect(send.mock.calls).toEqual([['Bea']]);
+  expect(menu).not.toHaveBeenCalled();
+});
+
 it.each([
   ['ltr', 'ArrowRight'],
   ['rtl', 'ArrowLeft'],
@@ -167,6 +250,10 @@ it.each([
   await tick();
   expect(focus()).toBe('Alex');
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  // A portaled row may have no enclosing RN Web direction provider. The
+  // anchor is on the physical left, so a mirrored row must use a right inset.
+  const frame = panel()?.closest<HTMLElement>('[style*="width: 232px"]');
+  expect(frame?.style[dir === 'rtl' ? 'right' : 'left']).toBe(dir === 'rtl' ? '118px' : '10px');
   key(next);
   expect(focus()).toBe('Bea');
   key('End');

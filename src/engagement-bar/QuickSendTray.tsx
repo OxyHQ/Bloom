@@ -15,7 +15,7 @@ import { Avatar } from '../avatar/Avatar';
 import { pushFloatingEscape } from '../floating/escape-stack';
 import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
-import { useIsRtl } from '../hooks/use-is-rtl';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { rovingMove, rovingTarget } from '../hooks/roving-focus';
 import { OxyDotsHorizontal } from '../icons/oxy/OxyDotsHorizontal';
@@ -27,12 +27,18 @@ import { Portal } from '../portal';
 import { Circle } from '../skeleton/Skeleton';
 import { IS_WEB } from '../styles/platform';
 import { Surface } from '../surface/Surface';
+import {
+  surfacePresenceVars,
+  useEnteredPresence,
+  useSurfacePresenceContent,
+} from '../surface/use-surface-presence';
 import { useTheme } from '../theme';
 import { contains, LIMIT, type Box, type QuickHold } from './quick-hold';
 import { FACE, GAP, recipientLayout } from './recipient-layout';
 import type { QuickRecipient } from './types';
 
-const reveal = FadeIn.duration(145);
+const REVEAL_MS = 145;
+const reveal = FadeIn.duration(REVEAL_MS);
 const slots = ['first', 'second', 'third', 'fourth'];
 
 export function QuickSendTray({ hold }: { hold: QuickHold }) {
@@ -43,6 +49,7 @@ export function QuickSendTray({ hold }: { hold: QuickHold }) {
   const [anchor, setAnchor] = useState<(Box & { rtl: boolean; safe: typeof safe }) | null>(null);
   const [people, setPeople] = useState<QuickRecipient[] | null>(null);
   const rtl = useIsRtl();
+  const direction = useDirectionProps();
   useLayoutEffect(() => {
     let live = true;
     hold.source.measureInWindow((x, y, width, height) => {
@@ -99,7 +106,9 @@ export function QuickSendTray({ hold }: { hold: QuickHold }) {
         ) : (
           <>
             <Backdrop dimOpacity={0.2} blurIntensity={0} onPress={hold.dismiss} />
-            <View style={[styles.panel, placement]}>{recipients}</View>
+            <View {...direction} style={[styles.panel, placement]}>
+              {recipients}
+            </View>
           </>
         )}
       </OverlayRoot>
@@ -140,6 +149,28 @@ function TrayPreview({
   );
 }
 
+// Reanimated hides entering web nodes at mount. Fading the material and
+// content separately keeps the first button focusable from the first frame.
+function WebTrayEntrance({ children }: { children: ReactNode }) {
+  const host = useRef<ComponentRef<typeof View>>(null);
+  const reduced = usePrefersReducedMotion();
+  const presence = useEnteredPresence(true, !reduced) || reduced ? 1 : 0;
+  const duration = reduced ? 0 : REVEAL_MS;
+  useSurfacePresenceContent(host, { presence, duration });
+  return (
+    <View ref={host} style={surfacePresenceVars(presence, duration)}>
+      {children}
+    </View>
+  );
+}
+
+function NativeTrayEntrance({ children }: { children: ReactNode }) {
+  const reduced = usePrefersReducedMotion();
+  return <Animated.View entering={reduced ? undefined : reveal}>{children}</Animated.View>;
+}
+
+const TrayEntrance = IS_WEB ? WebTrayEntrance : NativeTrayEntrance;
+
 function Recipients({
   hold,
   people,
@@ -152,7 +183,6 @@ function Recipients({
   rtl: boolean;
 }) {
   const theme = useTheme();
-  const reduced = usePrefersReducedMotion();
   const panel = useRef<ComponentRef<typeof View>>(null);
   const first = useAccessibilityFocus<ComponentRef<typeof View>>(people !== null);
   const [aimed, setAimed] = useState<QuickRecipient | null>(null);
@@ -163,8 +193,8 @@ function Recipients({
         ? [
             {
               id: '',
-              name: hold.options.label,
-              onSend: hold.more ?? (() => {}),
+              name: hold.more?.label ?? hold.options.label,
+              onSend: hold.more?.onPress ?? (() => {}),
               picture: undefined,
             },
           ]
@@ -246,7 +276,7 @@ function Recipients({
   }, [first, options]);
 
   return (
-    <Animated.View entering={reduced ? undefined : reveal}>
+    <TrayEntrance>
       <Surface radius={FACE / 2 + GAP} style={styles.row}>
         <View
           collapsable={false}
@@ -291,7 +321,7 @@ function Recipients({
               ))}
         </View>
       </Surface>
-    </Animated.View>
+    </TrayEntrance>
   );
 }
 
