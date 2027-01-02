@@ -38,7 +38,8 @@ internal class GlassMenuSession(
   insets: Rect,
 ) {
   private val motion = GlassMotion()
-  private val content = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }
+  private var content = newContent()
+  private fun newContent() = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }
   private val target = RectF()
   private val source = RectF()
   private val throughRect = RectF()
@@ -73,6 +74,9 @@ internal class GlassMenuSession(
   private var dismissOnUp = false
   // Submenu navigation: the submenu panel being shown (null at the root), and the content reveal.
   private var levelItems: GlassMenuItemRecord? = null
+  private var levelBack: GlassLevelBack<GlassMenuContent>? = null
+  private val otherLevelBounds = RectF()
+  private val previewBounds = RectF()
   private val nav = GlassSpring(0.001f, 0.01f)
   // Stacked submenu: the panel over the root, and the root's recede amount.
   private var child: GlassSubmenuLayer? = null
@@ -87,14 +91,13 @@ internal class GlassMenuSession(
   private val horizontal = GlassMenuRange(insets.left.toFloat(), windowWidth - insets.right.toFloat(), 16f * density)
   private val vertical = GlassMenuRange(insets.top.toFloat(), windowHeight - insets.bottom.toFloat(), 8f * density)
   private var parentScroll = 0f
-  private var opensAbove = false
   private val opensFromRight: Boolean
 
   var expanded = true
     private set
   val needsFrame: Boolean
     get() = animating || !plateAlpha.isSettled || !plateTop.isSettled || !plateHeight.isSettled || !plateLeft.isSettled || !plateRight.isSettled ||
-      !jelly.isSettled || !nav.isSettled || !parentDim.isSettled || child?.needsFrame == true
+      !jelly.isSettled || !nav.isSettled || !parentDim.isSettled || child?.needsFrame == true || levelBack?.moving == true
 
   init {
     availableWidth = horizontal.size
@@ -134,9 +137,15 @@ internal class GlassMenuSession(
     plateRight.reset(0f)
   }
 
-  private fun anchoredTop(height: Float): Float {
-    opensAbove = vertical.opensAbove(source.top, source.bottom, height)
-    return vertical.fit(if (opensAbove) source.bottom - height else source.top, height)
+  private fun opensAbove(height: Float) = vertical.opensAbove(source.top, source.bottom, height)
+
+  private fun anchoredTop(height: Float) =
+    vertical.fit(if (opensAbove(height)) source.bottom - height else source.top, height)
+
+  private fun fitLevel(width: Float, height: Float, out: RectF) {
+    val left = horizontal.fit(if (opensFromRight) target.right - width else target.left, width)
+    val top = anchoredTop(height)
+    out.set(left, top, left + width, top + height)
   }
 
   fun refreshItems() {
@@ -150,9 +159,7 @@ internal class GlassMenuSession(
     plateAlpha.reset(0f)
     rowsDirty = true
     if (height != target.height() || content.width != target.width()) {
-      val left = horizontal.fit(if (opensFromRight) target.right - content.width else target.left, content.width)
-      val top = anchoredTop(height)
-      target.set(left, top, left + content.width, top + height)
+      fitLevel(content.width, height, target)
       updateCaptureBounds()
       motion.updateTarget(target, CornerRadius * density)
       animating = true
@@ -168,6 +175,8 @@ internal class GlassMenuSession(
   }
 
   fun close() {
+    endLevelPreview()
+    gesturing = false
     expanded = false
     animating = true
     plateVisible = false
@@ -193,10 +202,24 @@ internal class GlassMenuSession(
   private var gesturing = false
   private var gestureProgress = 0f
 
-  fun backGestureStart() {
-    if (closing() || levelItems != null) return
+  fun backGestureStart(fromRight: Boolean = false) {
+    if (closing() || !expanded || gesturing) return
     gesturing = true
     gestureProgress = 0f
+    if (levelItems != null) {
+      // The current submenu remains authoritative for touch and accessibility
+      // until invoke. Measure the preview only once, never on a progress frame.
+      val parent = newContent()
+      parent.dark = content.dark
+      parent.ink = content.ink
+      parent.setItems(anchor.items, anchor.menuWidth, availableWidth, anchor.fontFamily)
+      val height = min(parent.height, vertical.size)
+      fitLevel(parent.width, height, otherLevelBounds)
+      levelBack = GlassLevelBack(content, scroll, parent, min(parentScroll, parent.height - height), fromRight)
+      updateCaptureBounds()
+      return
+    }
+    endLevelPreview()
     // Root: the close timeline is set up and scrubbed by the finger (the same timeline the tap uses).
     if (child == null) {
       motion.retarget(false)
@@ -209,7 +232,16 @@ internal class GlassMenuSession(
     if (!gesturing) return
     gestureProgress = progress.coerceIn(0f, 1f)
     val layer = child
-    if (layer != null) {
+    val preview = levelBack
+    if (preview != null) {
+      preview.drag(gestureProgress)
+      previewBounds.set(
+        preview.between(target.left, otherLevelBounds.left), preview.between(target.top, otherLevelBounds.top),
+        preview.between(target.right, otherLevelBounds.right), preview.between(target.bottom, otherLevelBounds.bottom),
+      )
+      motion.updateTarget(previewBounds, CornerRadius * density)
+      animating = true
+    } else if (layer != null) {
       // Android's progress runs 0 (open) to 1 (back); the layer's runs 1 (open) to 0 (in the row).
       layer.dragTo(1f - gestureProgress)
     } else {
@@ -223,7 +255,12 @@ internal class GlassMenuSession(
     if (!gesturing) return
     gesturing = false
     val layer = child
-    if (layer != null) layer.reopen() else {
+    val preview = levelBack
+    if (preview != null) {
+      content = preview.finish(false, GlassMotion.RowsRevealSpring)
+      motion.updateTarget(target, CornerRadius * density)
+      animating = true
+    } else if (layer != null) layer.reopen() else {
       // The root's timeline reopens with the normal open timeline, from where the scrub left it.
       motion.endScrub(false)
       animating = true
@@ -234,6 +271,7 @@ internal class GlassMenuSession(
   // Returns true when the back event was taken (the menu stays open, or finishes its own close).
   fun backGestureInvoke(): Boolean {
     if (child == null && levelItems != null) {
+      gesturing = false
       leaveLevel()
       return true
     }
@@ -256,6 +294,11 @@ internal class GlassMenuSession(
     val settled = if (animating) motion.advanceBy(seconds) else true
     if (settled) animating = false
     nav.advance(seconds)
+    levelBack?.let { preview ->
+      preview.advance(seconds)
+      rowsDirty = true
+      if (!gesturing && settled && !preview.moving) endLevelPreview()
+    }
     parentDim.advance(seconds)
     // A drag holds the layer where the finger leaves it: it is removed only when the gesture is over.
     // The root recedes with the layer's progress: one state, so the two cannot drift apart.
@@ -285,6 +328,7 @@ internal class GlassMenuSession(
   private fun updateCaptureBounds() {
     captureBounds.set(source)
     captureBounds.union(target)
+    if (levelBack != null) captureBounds.union(otherLevelBounds)
     captureBounds.inset(-CaptureMargin * density, -CaptureMargin * density)
     lockedFieldStep = max(
       NeckSigma * density / FieldCellsPerSigma,
@@ -294,7 +338,7 @@ internal class GlassMenuSession(
 
   private fun liveBounds(out: RectF) {
     out.set(motion.frame.bounds)
-    jelly.deformMenu(out, if (opensFromRight) -1f else 1f, if (opensAbove) -1f else 1f, density, anchor.config.jelly)
+    jelly.deformMenu(out, if (opensFromRight) -1f else 1f, if (opensAbove(target.height())) -1f else 1f, density, anchor.config.jelly)
   }
 
   fun draw(canvas: Canvas, backdrop: GlassBackdrop, limits: Rect) {
@@ -435,10 +479,35 @@ internal class GlassMenuSession(
     if (rowsDirty || !node.hasDisplayList()) {
       rowsDirty = false
       node.setPosition(0, 0, width, height)
-      content.draw(node.beginRecording(width, height), scroll) { it === openedRow }
+      drawRows(node.beginRecording(width, height))
       node.endRecording()
     }
     return node
+  }
+
+  private fun drawRows(canvas: Canvas) {
+    val preview = levelBack
+    if (preview == null) {
+      content.draw(canvas, scroll) { it === openedRow }
+      return
+    }
+    // Both pages share the moving viewport. Undo the surface resize for the
+    // text, clip at the moving seam, and keep each list's own scroll offset.
+    val width = max(shown.width(), 1f)
+    val height = max(shown.height(), 1f)
+    val save = canvas.save()
+    canvas.scale(target.width() / width, target.height() / height)
+    fun page(rows: GlassMenuContent, offset: Float, scrollY: Float) {
+      if (abs(offset) >= width) return
+      val clip = canvas.save()
+      canvas.clipRect(max(0f, offset), 0f, min(width, width + offset), height)
+      canvas.translate(offset + (if (opensFromRight) width - rows.width else 0f), 0f)
+      rows.draw(canvas, scrollY) { it.rect.bottom <= scrollY || it.rect.top >= scrollY + height }
+      canvas.restoreToCount(clip)
+    }
+    page(preview.parent, preview.parentOffset(width), preview.parentScroll)
+    page(preview.submenu, preview.childOffset(width), preview.submenuScroll)
+    canvas.restoreToCount(save)
   }
 
   private fun recordPlate(): RenderNode? {
@@ -482,11 +551,13 @@ internal class GlassMenuSession(
     canvas.scale(shown.width() / target.width(), shown.height() / target.height())
     updatePlateRect()
     content.drawPlate(canvas, plateRect, plateAlpha.value, plateRect.centerX(), anchor.config.highlightOpacity, 0f)
-    content.draw(canvas, scroll)
+    drawRows(canvas)
     canvas.restoreToCount(save)
   }
 
   fun onTouch(event: MotionEvent) {
+    // A new press during the release animation belongs to the committed page.
+    if (!gesturing && event.actionMasked == MotionEvent.ACTION_DOWN) endLevelPreview()
     val layer = child
     // A tap while the submenu is opening or closing is queued, not lost: it runs when the transition ends.
     if (layer != null && (layer.closing || !layer.isOpen)) {
@@ -560,15 +631,28 @@ internal class GlassMenuSession(
   }
 
   private fun leaveLevel() {
+    val preview = levelBack
+    if (preview != null) {
+      content = preview.finish(true, GlassMotion.RowsRevealSpring)
+      // Preserve the outgoing page and its capture area until the slide settles.
+      otherLevelBounds.set(target)
+    }
     scroll = parentScroll
     levelItems = null
     navigateLevel()
   }
 
+  private fun endLevelPreview() {
+    if (levelBack == null) return
+    levelBack = null
+    rowsDirty = true
+    updateCaptureBounds()
+  }
+
   private fun navigateLevel() {
     refreshItems()
     overlay.rowsChanged()
-    nav.reset(0f)
+    nav.reset(if (levelBack != null) 1f else 0f)
     nav.target(1f, GlassMotion.RowsRevealSpring)
     rowsDirty = true
     animating = true
@@ -718,6 +802,7 @@ internal class GlassMenuSession(
 
   fun select(index: Int): Boolean {
     val row = accessibleRows().firstOrNull { it.index == index && it.selectable } ?: return false
+    if (!gesturing) endLevelPreview()
     activate(row)
     return true
   }
